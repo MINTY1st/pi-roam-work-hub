@@ -124,7 +124,7 @@ type DisclosureProps = { readonly label: string; readonly open?: boolean; readon
 export function Disclosure({ label, open = false, children }: DisclosureProps) {
 	return (
 		<Collapsible.Root defaultOpen={open}>
-			<Collapsible.Trigger>{label}</Collapsible.Trigger>
+			<Collapsible.Trigger render={<Button density="compact" hierarchy="secondary" />}>{label}</Collapsible.Trigger>
 			<Collapsible.Panel>
 				<div className={styles.disclosed}>{children}</div>
 			</Collapsible.Panel>

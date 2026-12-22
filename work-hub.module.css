@@ -38,8 +38,14 @@
 	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-medium);
 }
 
-.hubLink {
+/* A title may be long: its link wraps, where a button's label wouldn't. */
+.content .hubLink {
+	block-size: auto;
 	max-inline-size: 100%;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	text-align: start;
+	white-space: normal;
 }
 
 .section {

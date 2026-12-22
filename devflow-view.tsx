@@ -195,8 +195,10 @@ function RunChecks({ run }: { readonly run: DevflowRun }) {
 				semantic={testsPassed < testsTotal ? "warning" : "neutral"}
 				value={testsPassed}
 			>
-				<Meter.Label>{text("tests")}</Meter.Label>
-				<Meter.Value>{() => text("testCount", testsPassed, testsTotal)}</Meter.Value>
+				<Stack align="center" direction="row" gap="auto">
+					<Meter.Label>{text("tests")}</Meter.Label>
+					<Meter.Value>{() => text("testCount", testsPassed, testsTotal)}</Meter.Value>
+				</Stack>
 				<Meter.Track>
 					<Meter.Indicator />
 				</Meter.Track>
