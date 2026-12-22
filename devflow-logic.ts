@@ -1,5 +1,6 @@
 // A devflow run's six stages, its approval gate and its numbers. Pure; an owner's decision is made here only.
 
+import { markdownLine } from "./domain.ts";
 import type {
 	DevflowProgress,
 	DevflowRun,
@@ -131,4 +132,36 @@ export function applyProgress(run: DevflowRun, progress: Omit<DevflowProgress, "
 					stage.stage === moved.currentStage ? { ...stage, summary: stageSummary } : stage,
 				);
 	return { ...moved, stages, testsPassed, testsTotal, mustFixCount: progress.mustFixCount ?? run.mustFixCount };
+}
+
+/** Runs in the order an owner needs them: at the gate, sent back, under way, done; the latest first in each. */
+export function sortedRuns(runs: readonly DevflowRun[]) {
+	const latest = runs.toSorted((left, right) => right.updatedAtMs - left.updatedAtMs);
+	const at = (status: DevflowRun["gateStatus"]) => latest.filter(({ gateStatus }) => gateStatus === status);
+	return {
+		urgent: [...at("awaiting_approval"), ...at("changes_requested")],
+		underWay: latest.filter(({ gateStatus }) => gateStatus === "running" || gateStatus === "approved"),
+		completed: at("completed"),
+	};
+}
+
+/** A run as Markdown, to paste into a chat or an issue. */
+export function runStatus(run: DevflowRun, projectTitle: string): string {
+	const lines = [
+		`# ${markdownLine(run.title)}`,
+		"",
+		`- Project: ${markdownLine(projectTitle)}`,
+		`- Gate: ${run.gateStatus} at ${run.currentStage}`,
+		`- Tests: ${run.testsPassed}/${run.testsTotal}`,
+		`- Must-fix findings: ${run.mustFixCount}`,
+	];
+	if (run.branch !== "") lines.push(`- Branch: ${markdownLine(run.branch)}`);
+	if (run.prUrl !== null) lines.push(`- Pull request: ${run.prUrl}`);
+	lines.push("", "## Stages", "");
+	for (const { stage, status, summary } of run.stages)
+		lines.push(`- ${stage}: ${status}${summary === "" ? "" : ` (${markdownLine(summary)})`}`);
+	if (run.decisions.length > 0) lines.push("", "## Decisions", "");
+	for (const { atMs, action, stage, note } of run.decisions)
+		lines.push(`- ${new Date(atMs).toISOString()} ${action} ${stage}${note === "" ? "" : `: ${markdownLine(note)}`}`);
+	return `${lines.join("\n")}\n`;
 }

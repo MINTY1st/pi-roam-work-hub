@@ -1,0 +1,414 @@
+/* The work hub: its shell, board, time line, diagram and devflow cards. Elanor's tokens only. */
+
+.app {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	block-size: 100%;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.navigation,
+.scrollRow,
+.tabs {
+	display: flex;
+	flex: none;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-inline-size: 100%;
+	overflow-x: auto;
+}
+
+.navigation {
+	align-items: center;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.navigation > *,
+.tabs > *,
+.scrollRow > * {
+	flex: none;
+}
+
+.content {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-medium);
+}
+
+.hubLink {
+	max-inline-size: 100%;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.disclosed {
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.choiceLabel {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.day {
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-default);
+	color: inherit;
+	background: var(--semantic-color-background-surface);
+	font: inherit;
+}
+
+.quiet {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.muted {
+	color: var(--semantic-color-text-secondary);
+}
+
+.late {
+	color: var(--semantic-color-text-negative);
+	font-weight: var(--semantic-font-weight-emphasis);
+}
+
+.written {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.metrics,
+.cards {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.metrics {
+	grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+}
+
+.cards {
+	grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+}
+
+.plainList,
+.plainRow,
+.agendaDay {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plainRow {
+	flex-flow: row wrap;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.subdued {
+	color: var(--semantic-color-text-secondary);
+	background: none;
+}
+
+.facts {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: var(--semantic-dimension-space-gap-small) 0 0;
+}
+
+.facts dt {
+	color: var(--semantic-color-text-secondary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.facts dd {
+	margin: 0;
+}
+
+/* The board */
+
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.board {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(15rem, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+	overflow-x: auto;
+}
+
+.column {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+/* The time line */
+
+.timeline {
+	inline-size: 100%;
+	border-collapse: collapse;
+}
+
+.timeline :is(th, td) {
+	padding: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	text-align: start;
+	vertical-align: top;
+	font-weight: inherit;
+}
+
+.track {
+	inline-size: 60%;
+}
+
+.scale {
+	display: flex;
+	justify-content: space-between;
+	color: var(--semantic-color-text-secondary);
+}
+
+.rail {
+	position: relative;
+	block-size: 1rem;
+	margin-block-start: var(--semantic-dimension-space-gap-x-small);
+	overflow: hidden;
+}
+
+.bar {
+	position: absolute;
+	inset-block: 0.2rem;
+	min-inline-size: 6px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-primary-information);
+}
+
+.bar[data-milestone="true"] {
+	background: var(--semantic-color-background-fill-primary-positive);
+}
+
+.bar[data-late="true"] {
+	background: var(--semantic-color-background-fill-primary-negative);
+}
+
+.today {
+	position: absolute;
+	inset-block: 0;
+	border-inline-start: var(--semantic-dimension-border-width-medium) dashed var(--semantic-color-border-warning);
+}
+
+.agendaDay {
+	margin-block: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-information);
+}
+
+/* The diagram */
+
+.diagram {
+	overflow: auto;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+}
+
+.diagram svg {
+	display: block;
+}
+
+.diagram text {
+	font-family: var(--semantic-font-family-ui);
+	font-size: 12px;
+	fill: var(--semantic-color-text-primary);
+}
+
+.edge {
+	fill: none;
+	stroke: var(--semantic-color-icon-secondary);
+	stroke-width: 1.5;
+}
+
+.arrow {
+	fill: var(--semantic-color-icon-secondary);
+}
+
+.node {
+	fill: var(--semantic-color-background-fill-secondary);
+	stroke: var(--semantic-color-border-primary);
+	stroke-width: 1.5;
+}
+
+[data-kind="actor"] > .node {
+	stroke: var(--semantic-color-border-information);
+}
+
+[data-kind="store"] > .node {
+	stroke: var(--semantic-color-border-positive);
+}
+
+[data-kind="decision"] > .node {
+	stroke: var(--semantic-color-border-warning);
+}
+
+[data-kind="artifact"] > .node {
+	stroke-dasharray: 5 3;
+}
+
+.diagram .nodeKind,
+.diagram .nodeSubtitle,
+.diagram .edgeLabel {
+	font-size: 11px;
+	fill: var(--semantic-color-text-secondary);
+}
+
+.diagram .nodeLabel {
+	font-weight: var(--semantic-font-weight-emphasis);
+}
+
+.diagram .edgeLabel {
+	paint-order: stroke;
+	stroke: var(--semantic-color-background-surface);
+	stroke-width: 4px;
+}
+
+/* The devflow runs */
+
+.runs {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.urgent {
+	border-inline-start: var(--semantic-dimension-border-width-large) solid var(--semantic-color-border-warning);
+}
+
+.stepper {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.stepper > li {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-x-small);
+	border-block-start: var(--semantic-dimension-border-width-large) solid var(--semantic-color-border-secondary);
+	overflow-wrap: anywhere;
+}
+
+.stepper > [data-status="passed"] {
+	border-color: var(--semantic-color-border-positive);
+}
+
+.stepper > [data-status="active"] {
+	border-color: var(--semantic-color-border-information);
+}
+
+.stepper > [data-status="changes_requested"] {
+	border-color: var(--semantic-color-border-negative);
+}
+
+.stepName {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.stepStatus,
+.stepSummary {
+	color: var(--semantic-color-text-secondary);
+}
+
+.stepDot {
+	inline-size: 0.6rem;
+	block-size: 0.6rem;
+	border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-icon-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+}
+
+.meter {
+	flex: 1 1 14rem;
+	max-inline-size: 24rem;
+}
+
+.branch {
+	font-family: var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+}
+
+.gate {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+/* The handoff */
+
+.handoff {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+	gap: var(--semantic-dimension-space-gap-large);
+	align-items: start;
+}
+
+.previewItem {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.railEntry {
+	justify-content: flex-start;
+	inline-size: 100%;
+}

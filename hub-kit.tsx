@@ -1,0 +1,331 @@
+// What the hub's views share: the hub as its owner holds it, its links, and its form parts.
+
+import {
+	Button,
+	ButtonLink,
+	Collapsible,
+	Dropdown,
+	Field,
+	Heading,
+	IconButton,
+	Input,
+	Stack,
+	TextArea,
+} from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import {
+	type Action,
+	CodeIcon,
+	ConfirmPopover,
+	DeleteIcon,
+	ErrorLine,
+	type Held,
+	homePath,
+	useLinkHref,
+	useLinks,
+	useMessages,
+	usePopup,
+} from "@earendil-works/pi-roam/v1/web";
+import { createContext, type ReactNode, use, useId } from "react";
+import { type ProjectId, WorkHubApp } from "./contract.ts";
+import { isSessionId } from "./domain.ts";
+import { messages } from "./messages.ts";
+import { LIMITS, type WorkHubRemote } from "./own.ts";
+import styles from "./work-hub.module.css";
+import { type WorkHubRoute, workHubRoute } from "./work-hub-route.ts";
+
+/** The catalog's texts in the reader's language. */
+export function useTexts() {
+	return useMessages(messages).t;
+}
+
+export const READ_HUB = ["snapshot"] as const;
+export type HeldHub = Held<typeof WorkHubRemote, typeof READ_HUB>;
+
+export const HubContext = createContext<HeldHub | null>(null);
+
+/** The hub the app holds: its data and its methods. Only the app's own views read it, under its provider. */
+export function useHub() {
+	const held = use(HubContext);
+	if (held === null) throw new Error("a work hub view is outside the app");
+	return { ...held.data.snapshot, hub: held.plain };
+}
+
+/** The page's path of one of the hub's views. */
+export function hubPath(route: WorkHubRoute): string {
+	return homePath(workHubRoute.format(route), WorkHubApp);
+}
+
+type HubLinkProps = {
+	readonly route: WorkHubRoute;
+	readonly current?: boolean;
+	readonly children: ReactNode;
+};
+
+/** A link to one of the hub's views, marked where it is the one shown. */
+export function HubLink({ route, current = false, children }: HubLinkProps) {
+	const linkHref = useLinkHref();
+	return (
+		<ButtonLink
+			aria-current={current ? "page" : undefined}
+			className={styles.hubLink}
+			hierarchy={current ? "secondary" : "tertiary"}
+			href={linkHref(hubPath(route))}
+		>
+			{children}
+		</ButtonLink>
+	);
+}
+
+/** Opens the session something is worked on in, in the coding app. */
+export function SessionLink({ sessionId }: { readonly sessionId: string | null }) {
+	const text = useTexts();
+	const links = useLinks();
+	if (sessionId === null || !isSessionId(sessionId)) return null;
+	// A session is a workspace of the same id; whether this one exists, the coding app says.
+	const workspace = sessionId as WorkspaceId;
+	return (
+		<ButtonLink
+			density="compact"
+			hierarchy="tertiary"
+			href={links.href({ kind: "workspace", workspace }, { kind: "app", app: CodingApp })}
+			iconStart={<CodeIcon />}
+		>
+			{text("openSession")}
+		</ButtonLink>
+	);
+}
+
+type SectionProps = {
+	readonly title: string;
+	readonly actions?: ReactNode;
+	readonly children: ReactNode;
+};
+
+export function Section({ title, actions, children }: SectionProps) {
+	const titleId = useId();
+	return (
+		<section aria-labelledby={titleId} className={styles.section}>
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
+				<Heading id={titleId} level={2} size={4}>
+					{title}
+				</Heading>
+				{actions}
+			</Stack>
+			{children}
+		</section>
+	);
+}
+
+type DisclosureProps = { readonly label: string; readonly open?: boolean; readonly children: ReactNode };
+
+/** A part folded away until it is asked for. */
+export function Disclosure({ label, open = false, children }: DisclosureProps) {
+	return (
+		<Collapsible.Root defaultOpen={open}>
+			<Collapsible.Trigger>{label}</Collapsible.Trigger>
+			<Collapsible.Panel>
+				<div className={styles.disclosed}>{children}</div>
+			</Collapsible.Panel>
+		</Collapsible.Root>
+	);
+}
+
+type TextFieldProps = {
+	readonly label: string;
+	readonly value: string;
+	readonly onChange: (value: string) => void;
+	readonly max: number;
+	/** Shown under the field: what it is for. */
+	readonly hint?: string;
+	/** What is wrong with the value, which the field then says. */
+	readonly problem?: string;
+	readonly required?: boolean;
+	/** A field of several lines. */
+	readonly rows?: number;
+	/** Leaves the label to screen readers, where the place says it already. */
+	readonly quiet?: boolean;
+};
+
+export function TextField({ label, value, onChange, max, hint, problem, rows, quiet, required }: TextFieldProps) {
+	const wrong = problem !== undefined;
+	return (
+		<Field.Root className={styles.field} invalid={wrong}>
+			<Field.Label className={quiet ? styles.quiet : undefined}>{label}</Field.Label>
+			{rows === undefined ? (
+				<Input maxLength={max} onValueChange={onChange} required={required} value={value} />
+			) : (
+				<TextArea maxLength={max} onValueChange={onChange} required={required} rows={rows} value={value} />
+			)}
+			{hint === undefined ? null : <Field.Description>{hint}</Field.Description>}
+			{wrong ? <Field.Error match>{problem}</Field.Error> : null}
+		</Field.Root>
+	);
+}
+
+type DayFieldProps = Pick<TextFieldProps, "label" | "value" | "onChange" | "problem">;
+
+/** A day, in the browser's own picker; empty is none. */
+export function DayField({ label, value, onChange, problem }: DayFieldProps) {
+	const wrong = problem !== undefined;
+	return (
+		<Field.Root className={styles.field} invalid={wrong}>
+			<Field.Label>{label}</Field.Label>
+			<Field.Control className={styles.day} onValueChange={onChange} type="date" value={value} />
+			{wrong ? <Field.Error match>{problem}</Field.Error> : null}
+		</Field.Root>
+	);
+}
+
+export type Option<Value extends string> = { readonly value: Value; readonly label: string };
+
+type ChoiceProps<Value extends string> = {
+	readonly label: string;
+	readonly value: Value | null;
+	/** Shown while there is no value. */
+	readonly placeholder?: string;
+	readonly options: readonly Option<Value>[];
+	readonly onPick: (value: Value) => void;
+	readonly disabled?: boolean;
+	/** Leaves the label to screen readers. */
+	readonly quiet?: boolean;
+};
+
+/** One of a few values, in a dropdown with its label. */
+export function Choice<Value extends string>(choice: ChoiceProps<Value>) {
+	const { label, value, placeholder, options, onPick, disabled, quiet = false } = choice;
+	const popup = usePopup();
+	return (
+		<div className={styles.field}>
+			{quiet ? null : (
+				<span aria-hidden="true" className={styles.choiceLabel}>
+					{label}
+				</span>
+			)}
+			<Dropdown.Root<Value>
+				disabled={disabled}
+				items={options}
+				onOpenChange={popup.onOpenChange}
+				onValueChange={(next) => {
+					if (next !== null && next !== value) onPick(next);
+				}}
+				open={popup.open}
+				value={value}
+			>
+				<Dropdown.Trigger aria-label={label}>
+					<Dropdown.Value placeholder={placeholder} />
+					<Dropdown.Icon />
+				</Dropdown.Trigger>
+				<ChoiceList options={options} />
+			</Dropdown.Root>
+		</div>
+	);
+}
+
+function ChoiceList({ options }: { readonly options: readonly Option<string>[] }) {
+	return (
+		<Dropdown.Portal>
+			<Dropdown.Positioner>
+				<Dropdown.Popup>
+					<Dropdown.List>
+						{options.map((option) => (
+							<Dropdown.Item key={option.value} value={option.value}>
+								<Dropdown.ItemText>{option.label}</Dropdown.ItemText>
+								<Dropdown.ItemIndicator />
+							</Dropdown.Item>
+						))}
+					</Dropdown.List>
+				</Dropdown.Popup>
+			</Dropdown.Positioner>
+		</Dropdown.Portal>
+	);
+}
+
+/** The values of an enum as a dropdown's options, each named by `nameOf`. */
+export function optionsOf<Value extends string>(
+	values: readonly Value[],
+	nameOf: (value: Value) => string,
+): Option<Value>[] {
+	return values.map((value) => ({ value, label: nameOf(value) }));
+}
+
+type RemoveButtonProps = {
+	readonly name: string;
+	readonly warning?: string;
+	readonly onConfirm: Parameters<typeof ConfirmPopover>[0]["onConfirm"];
+};
+
+/** Deletes something once the owner confirmed it. */
+export function RemoveButton({ name, warning, onConfirm }: RemoveButtonProps) {
+	const text = useTexts();
+	return (
+		<ConfirmPopover
+			act={text("removeAct")}
+			onConfirm={onConfirm}
+			text={warning ?? text("removeWarning", name)}
+			title={text("remove", name)}
+			trigger={
+				<IconButton aria-label={text("remove", name)} density="compact" semantic="negative">
+					<DeleteIcon />
+				</IconButton>
+			}
+		/>
+	);
+}
+
+type FormFootProps = {
+	readonly action: Action;
+	readonly act: string;
+	readonly disabled?: boolean;
+	readonly onCancel?: () => void;
+};
+
+/** A form's end: what the server refused, Cancel, and the form's act. */
+export function FormFoot({ action, act, disabled = false, onCancel }: FormFootProps) {
+	const text = useTexts();
+	return (
+		<Stack gap="small">
+			{action.error === undefined ? null : <ErrorLine text={action.error} />}
+			<Stack direction="row" gap="small">
+				<Button density="compact" disabled={disabled} pending={action.pending} type="submit">
+					{act}
+				</Button>
+				{onCancel === undefined ? null : (
+					<Button density="compact" hierarchy="secondary" onClick={onCancel}>
+						{text("cancel")}
+					</Button>
+				)}
+			</Stack>
+		</Stack>
+	);
+}
+
+type ProjectChoiceProps = { readonly value: ProjectId | null; readonly onPick: (projectId: ProjectId) => void };
+
+/** The project something new goes into. */
+export function ProjectChoice({ value, onPick }: ProjectChoiceProps) {
+	const text = useTexts();
+	const { projects } = useHub();
+	const options = projects.map(({ projectId, title }) => ({ value: projectId, label: title }));
+	return <Choice<ProjectId> label={text("projectField")} onPick={onPick} options={options} value={value} />;
+}
+
+type SessionFieldProps = { readonly value: string; readonly onChange: (sessionId: string) => void };
+
+/** Whether a session field's text can be sent: empty, or a session's ID. */
+export const isSessionText = (value: string) => value.trim() === "" || isSessionId(value.trim());
+
+export function SessionField({ value, onChange }: SessionFieldProps) {
+	const text = useTexts();
+	return (
+		<TextField
+			hint={text("noSession")}
+			label={text("sessionField")}
+			max={LIMITS.id}
+			onChange={onChange}
+			problem={isSessionText(value) ? undefined : text("sessionProblem")}
+			value={value}
+		/>
+	);
+}
