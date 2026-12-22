@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { DevflowRunId, ProjectId } from "../contract.ts";
+import { applyProgress, decideGate, firstStages, summaryOf } from "../devflow-logic.ts";
+import type { DevflowRun, StageStatus } from "../own.ts";
+
+const statuses = (run: Pick<DevflowRun, "stages">): StageStatus[] => run.stages.map(({ status }) => status);
+
+const run = (change: Partial<DevflowRun> = {}): DevflowRun => ({
+	runId: "run" as DevflowRunId,
+	projectId: "project" as ProjectId,
+	taskId: null,
+	sessionId: null,
+	title: "Build it",
+	branch: "",
+	prUrl: null,
+	currentStage: "design",
+	gateStatus: "awaiting_approval",
+	testsPassed: 0,
+	testsTotal: 0,
+	mustFixCount: 0,
+	stages: firstStages(),
+	decisions: [],
+	createdAtMs: 1,
+	updatedAtMs: 1,
+	...change,
+});
+/** What `decideGate` answers, which must not be a refusal. */
+function decided(...decision: Parameters<typeof decideGate>): DevflowRun {
+	const answer = decideGate(...decision);
+	if (typeof answer === "string") assert.fail(answer);
+	return answer;
+}
+
+test("T009 a new run has the six stages in order, the first one active", () => {
+	assert.deepEqual(
+		firstStages().map(({ stage }) => stage),
+		["design", "implement", "verify", "stage1", "stage2", "pr"],
+	);
+	assert.deepEqual(statuses(run()), ["active", "pending", "pending", "pending", "pending", "pending"]);
+	assert.ok(firstStages().every(({ summary }) => summary === ""));
+});
+
+test("T010 approving passes the stage and starts the next one; approving the PR completes the run", () => {
+	const before = run();
+	const next = decided(before, { stage: "design", action: "approve", note: " Good ", overrideMustFix: false }, 7);
+	assert.equal(next.currentStage, "implement");
+	assert.equal(next.gateStatus, "approved");
+	assert.deepEqual(statuses(next), ["passed", "active", "pending", "pending", "pending", "pending"]);
+	assert.deepEqual(next.decisions, [
+		{ action: "approve", stage: "design", note: "Good", actor: "owner", overrideMustFix: false, atMs: 7 },
+	]);
+	assert.deepEqual(before, run(), "the run it was given is unchanged");
+	const last = decided(run({ currentStage: "pr" }), { stage: "pr", action: "approve", note: "" }, 8);
+	assert.equal(last.gateStatus, "completed");
+	assert.equal(last.currentStage, "pr");
+	assert.equal(statuses(last)[5], "passed");
+	assert.match(
+		String(decideGate(next, { stage: "design", action: "approve", note: "" }, 9)),
+		/at implement, not design/,
+	);
+	assert.match(String(decideGate(last, { stage: "pr", action: "approve", note: "" }, 9)), /completed/);
+});
+
+test("T011 must-fix findings hold an approval back unless the owner overrides them, which is logged", () => {
+	const held = run({ mustFixCount: 2 });
+	assert.match(String(decideGate(held, { stage: "design", action: "approve", note: "" }, 1)), /2 must-fix/);
+	assert.match(
+		String(decideGate(held, { stage: "design", action: "approve", note: "", overrideMustFix: false }, 1)),
+		/2 must-fix/,
+	);
+	const next = decided(held, { stage: "design", action: "approve", note: "Known", overrideMustFix: true }, 5);
+	assert.equal(next.gateStatus, "approved");
+	assert.equal(next.decisions[0]?.overrideMustFix, true);
+	const clean = decided(run(), { stage: "design", action: "approve", note: "", overrideMustFix: true }, 5);
+	assert.equal(clean.decisions[0]?.overrideMustFix, false, "nothing was overridden");
+});
+
+test("T012 requesting changes needs a reason, returns the stage and is logged", () => {
+	for (const note of ["", "  \n\t"])
+		assert.match(String(decideGate(run(), { stage: "design", action: "request_changes", note }, 1)), /reason/);
+	const waiting = run({ currentStage: "verify", mustFixCount: 3 });
+	const next = decided(waiting, { stage: "verify", action: "request_changes", note: "Add a test" }, 9);
+	assert.equal(next.gateStatus, "changes_requested");
+	assert.equal(next.currentStage, "verify");
+	assert.equal(statuses(next)[2], "changes_requested");
+	assert.deepEqual(next.decisions, [
+		{
+			action: "request_changes",
+			stage: "verify",
+			note: "Add a test",
+			actor: "owner",
+			overrideMustFix: false,
+			atMs: 9,
+		},
+	]);
+	const full = run({ decisions: Array.from({ length: 50 }, () => next.decisions[0] ?? assert.fail()) });
+	assert.match(String(decideGate(full, { stage: "design", action: "request_changes", note: "Once more" }, 1)), /50/);
+});
+
+test("T013 the summary counts the runs that wait for the owner and those with must-fix findings", () => {
+	const runs = [
+		run(),
+		run({ mustFixCount: 4 }),
+		run({ gateStatus: "running", mustFixCount: 1 }),
+		run({ gateStatus: "changes_requested" }),
+		run({ gateStatus: "completed", mustFixCount: 2 }),
+	];
+	const summary = summaryOf(
+		[{ status: "active" }, { status: "paused" }],
+		[{ column: "in_progress" }, { column: "done" }],
+		runs,
+	);
+	assert.deepEqual(summary, {
+		activeProjectsCount: 1,
+		inProgressTasksCount: 1,
+		pendingApprovalsCount: 2,
+		mustFixRunsCount: 2,
+	});
+	assert.equal(summaryOf([], [], []).pendingApprovalsCount, 0);
+});
+
+const progressed = (...progress: Parameters<typeof applyProgress>): DevflowRun => {
+	const answer = applyProgress(...progress);
+	if (typeof answer === "string") assert.fail(answer);
+	return answer;
+};
+
+test("T031 (rules) progress moves the stages and opens the gate, and never gets past a gate that waits", () => {
+	const running = run({ gateStatus: "running" });
+	const verify = progressed(running, {
+		currentStage: "verify",
+		stageSummary: "All green",
+		testsPassed: 3,
+		testsTotal: 4,
+	});
+	assert.deepEqual(statuses(verify), ["passed", "passed", "active", "pending", "pending", "pending"]);
+	assert.equal(verify.stages[2]?.summary, "All green");
+	assert.deepEqual([verify.testsPassed, verify.testsTotal], [3, 4]);
+	const back = progressed(verify, { currentStage: "implement" });
+	assert.deepEqual(statuses(back), ["passed", "active", "pending", "pending", "pending", "pending"]);
+	assert.match(String(applyProgress(running, { testsPassed: 1 })), /1 of 0 tests/);
+
+	const waiting = progressed(verify, { gateStatus: "awaiting_approval", mustFixCount: 1 });
+	assert.equal(waiting.gateStatus, "awaiting_approval");
+	assert.match(String(applyProgress(waiting, { currentStage: "stage1" })), /waits for the owner/);
+	assert.match(String(applyProgress(waiting, { gateStatus: "running" })), /waits for the owner/);
+	assert.equal(progressed(waiting, { mustFixCount: 0 }).mustFixCount, 0);
+
+	const returned = decided(waiting, { stage: "verify", action: "request_changes", note: "Again" }, 2);
+	const resumed = progressed(returned, { gateStatus: "running" });
+	assert.equal(statuses(resumed)[2], "active");
+	assert.match(String(applyProgress(resumed, { currentStage: "stage1" })), /verify needs the owner's approval/);
+	const around = progressed(resumed, { currentStage: "design" });
+	assert.match(String(applyProgress(around, { currentStage: "pr" })), /verify needs the owner's approval/);
+	const approved = decided(
+		progressed(resumed, { gateStatus: "awaiting_approval", mustFixCount: 0 }),
+		{ stage: "verify", action: "approve", note: "" },
+		3,
+	);
+	assert.equal(progressed(approved, { currentStage: "stage2" }).gateStatus, "running");
+	const completed = run({ gateStatus: "completed", currentStage: "pr" });
+	assert.match(String(applyProgress(completed, { currentStage: "design" })), /completed/);
+});
