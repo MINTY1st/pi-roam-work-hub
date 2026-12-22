@@ -182,10 +182,10 @@ export const WorkHubSnapshot = obj({
 });
 export type WorkHubSnapshot = Static<typeof WorkHubSnapshot>;
 
-const Title = str({ min: 1, max: LIMITS.title });
+export const Title = str({ min: 1, max: LIMITS.title });
 const LongText = str({ max: LIMITS.text });
 const LinkedSession = union([str({ min: 1, max: LIMITS.id }), nul()]);
-const DateText = union([str({ min: 10, max: 10 }), nul()]);
+export const DateText = union([str({ min: 10, max: 10 }), nul()]);
 const PrUrl = union([str({ min: 1, max: LIMITS.url }), nul()]);
 const Count = int({ min: 0, max: 1_000_000 });
 const Tags = arr(str({ min: 1, max: 32 }), { max: LIMITS.tags });
@@ -197,13 +197,14 @@ export const ProjectDraft = obj({
 });
 export type ProjectDraft = Static<typeof ProjectDraft>;
 
-export const ProjectChange = obj({
-	projectId: ProjectId,
+const PROJECT_FIELDS = {
 	title: opt(Title),
 	summary: opt(str({ max: LIMITS.summary })),
 	background: opt(str({ max: LIMITS.background })),
 	status: opt(ProjectStatus),
-});
+};
+export const ProjectFields = obj(PROJECT_FIELDS);
+export const ProjectChange = obj({ projectId: ProjectId, ...PROJECT_FIELDS });
 export type ProjectChange = Static<typeof ProjectChange>;
 
 /** A spec to add, or with its id to replace. */
