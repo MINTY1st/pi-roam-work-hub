@@ -94,6 +94,49 @@ async function assertFits({ browser }: OpenedPage, where: string): Promise<void>
 	assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, where);
 }
 
+type Placed = {
+	readonly nav: { readonly left: number; readonly right: number; readonly bottom: number; readonly rem: number };
+	readonly content: { readonly left: number; readonly top: number };
+	readonly direction: string;
+	readonly cut: boolean;
+};
+
+const placed = ({ browser }: OpenedPage) =>
+	browser.evaluate<Placed>(`(() => {
+		const nav = document.querySelector('nav[aria-label="Work Hub views"]');
+		const content = nav.nextElementSibling.getBoundingClientRect();
+		const { left, right, bottom, width } = nav.getBoundingClientRect();
+		const rem = width / parseFloat(getComputedStyle(document.documentElement).fontSize);
+		return {
+			nav: { left, right, bottom, rem },
+			content: { left: content.left, top: content.top },
+			direction: getComputedStyle(nav).flexDirection,
+			cut: nav.scrollWidth > nav.clientWidth,
+		};
+	})()`);
+
+/** The navigation is a column 14rem wide at the page's left, with the view beside it. */
+async function assertSideNavigation(started: OpenedPage, where: string): Promise<void> {
+	const { nav, content, direction, cut } = await placed(started);
+	assert.deepEqual(
+		{ direction, left: nav.left, rem: nav.rem, cut },
+		{ direction: "column", left: 0, rem: 14, cut: false },
+		where,
+	);
+	assert.ok(content.left >= nav.right && content.top < nav.bottom, `${where}: the view is beside the navigation`);
+}
+
+/** The navigation is a row across the page's top, with the view under it. */
+async function assertTopNavigation(started: OpenedPage, where: string): Promise<void> {
+	const { nav, content, direction } = await placed(started);
+	assert.deepEqual(
+		{ direction, left: nav.left, contentLeft: content.left },
+		{ direction: "row", left: 0, contentLeft: 0 },
+		where,
+	);
+	assert.ok(content.top >= nav.bottom, `${where}: the view is under the navigation`);
+}
+
 async function look(started: OpenedPage, name: string): Promise<void> {
 	await started.browser.screenshot(join(SHOTS, `work-hub-${name}.png`));
 }
@@ -139,6 +182,7 @@ it("T043 an owner goes from notes to an approved gate on a desktop", { skip: BRO
 	const hub = await hubOf(started);
 	await browser.click(ENTRY);
 	await press(started, "Duet handoff");
+	await assertSideNavigation(started, "handoff");
 	await browser.type("input[required]", "Search revamp");
 	await browser.type('textarea[rows="12"]', NOTES);
 	await browser.click('main [role="switch"]');
@@ -160,6 +204,8 @@ it("T043 an owner goes from notes to an approved gate on a desktop", { skip: BRO
 	await press(started, "Board & timeline");
 	await press(started, "Move Build the index to In progress");
 	await browser.wait(`document.querySelector('[data-hub-column="in_progress"] [data-hub-task]')`);
+	await assertSideNavigation(started, "board");
+	await assertFits(started, "board");
 	await look(started, "desktop-board");
 	const first = hub.snapshot.value.tasks.find(({ title }) => title === "Build the index");
 	assert.equal(first?.column, "in_progress");
@@ -179,6 +225,14 @@ it("T043 an owner goes from notes to an approved gate on a desktop", { skip: BRO
 	await press(started, "Overview");
 	await assertFits(started, "overview");
 	await look(started, "desktop-overview");
+
+	await hub.createProject({ title: TITLE }, context);
+	await press(started, "Projects");
+	await press(started, TITLE);
+	await shows(started, "Background");
+	await assertSideNavigation(started, "a project of a long title");
+	await assertFits(started, "a project of a long title");
+	await look(started, "desktop-long-title");
 	await assertQuiet(started);
 });
 
@@ -215,6 +269,7 @@ it("T044 every view fits a phone, and works there", { skip: BROWSER_SKIP }, asyn
 	for (const [name, words] of views) {
 		await press(started, name);
 		await shows(started, words);
+		await assertTopNavigation(started, name);
 		await assertFits(started, name);
 		await look(started, `phone-${name.toLowerCase().replaceAll(/[^a-z]+/g, "-")}`);
 	}
