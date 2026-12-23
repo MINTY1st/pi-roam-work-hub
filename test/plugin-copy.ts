@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const LEFT_OUT = new Set(["node_modules", ".git", "test"]);
+const LEFT_OUT = new Set(["node_modules", ".git", "docs", "test"]);
 
 /** Copies the plugin into a new temporary folder, the test's to remove. */
 export async function pluginCopy(): Promise<string> {

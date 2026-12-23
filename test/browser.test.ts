@@ -1,34 +1,27 @@
-// The hub in Chromium on a real server: an owner's whole way through it at both widths, and that it goes on after the
-// page's connection was cut. Runs with `npm run test:browser`; its screenshots go to `PI_ROAM_SHOTS`.
+// An owner's whole way through the hub in Chromium at both widths, and that it goes on after the page's connection was
+// cut. Runs with `npm run test:browser`; its screenshots go to `PI_ROAM_SHOTS`.
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
-import {
-	BROWSER_SKIP,
-	DESKTOP,
-	type OpenedPage,
-	openPage,
-	owner,
-	PHONE,
-	SHOTS,
-	type Viewport,
-	within,
-} from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import type { ProjectId } from "../contract.ts";
-import { WorkHubRemote } from "../own.ts";
-import { pluginCopy } from "./plugin-copy.ts";
+import {
+	assertFits,
+	assertQuiet,
+	assertSideNavigation,
+	assertTopNavigation,
+	closed,
+	ENTRY,
+	type Hub,
+	hubOf,
+	look,
+	opened,
+	press,
+	shows,
+} from "./browser-kit.ts";
 
-/** Keeps the page's sockets, so a test can cut them. */
-const KEEP_SOCKETS = `
-	window.testSockets = [];
-	window.WebSocket = class extends WebSocket {
-		constructor(...given) { super(...given); window.testSockets.push(this); }
-	};
-`;
+afterEach(closed);
 
-const ENTRY = 'a[aria-label^="Work Hub"]';
 const TITLE = "Search revamp for everyone who waits too long for their answers";
 const NOTES = [
 	"## Specs",
@@ -39,114 +32,6 @@ const NOTES = [
 	"- [ ] Build the index",
 	"- [ ] Move the readers",
 ].join("\n");
-
-let plugin: string | undefined;
-let page: OpenedPage | undefined;
-
-afterEach(async () => {
-	await page?.close(context);
-	page = undefined;
-	if (plugin !== undefined) await rm(plugin, { recursive: true, force: true });
-	plugin = undefined;
-});
-
-async function opened(viewport: Viewport): Promise<OpenedPage> {
-	plugin = await pluginCopy();
-	const started = await openPage({ plugins: [plugin], as: owner, viewport }, context);
-	page = started;
-	await started.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_SOCKETS });
-	await started.open("/");
-	await started.browser.wait(`document.querySelector('${ENTRY}')`);
-	return started;
-}
-
-/** The hub as another page of the same owner holds it. */
-async function hubOf({ server }: OpenedPage) {
-	const client = await server.client(await owner(server, context), context);
-	const hub = client.hold(WorkHubRemote, {}, context);
-	await until(hub.snapshot, ({ version }) => version === 1, within("the hub", context));
-	return hub;
-}
-type Hub = Awaited<ReturnType<typeof hubOf>>;
-
-/** Presses the control of that name: a button, a link, a tab. */
-async function press({ browser }: OpenedPage, name: string): Promise<void> {
-	const find = `[...document.querySelectorAll("button, a, [role=option]")].find((one) =>
-		one.checkVisibility() && (one.ariaLabel ?? one.textContent.trim()) === ${JSON.stringify(name)})`;
-	await browser.wait(`(() => {
-		document.querySelector("[data-test-press]")?.removeAttribute("data-test-press");
-		const found = ${find};
-		found?.setAttribute("data-test-press", "");
-		return found !== undefined && !found.disabled;
-	})()`);
-	await browser.click("[data-test-press]");
-}
-
-const shows = ({ browser }: OpenedPage, words: string) =>
-	browser.wait(`document.body.innerText.includes(${JSON.stringify(words)})`);
-
-/** Nothing on the page is wider than the page. */
-async function assertFits({ browser }: OpenedPage, where: string): Promise<void> {
-	const wide = await browser.evaluate<string[]>(`[...document.querySelectorAll("body, [data-hub-content], main")]
-		.filter((one) => one.scrollWidth > one.clientWidth + 1)
-		.map((one) => one.tagName + "." + one.className + " " + one.scrollWidth + " > " + one.clientWidth)`);
-	assert.deepEqual(wide, [], where);
-	assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, where);
-}
-
-type Placed = {
-	readonly nav: { readonly left: number; readonly right: number; readonly bottom: number; readonly rem: number };
-	readonly content: { readonly left: number; readonly top: number };
-	readonly direction: string;
-	readonly cut: boolean;
-};
-
-const placed = ({ browser }: OpenedPage) =>
-	browser.evaluate<Placed>(`(() => {
-		const nav = document.querySelector('nav[aria-label="Work Hub views"]');
-		const content = nav.nextElementSibling.getBoundingClientRect();
-		const { left, right, bottom, width } = nav.getBoundingClientRect();
-		const rem = width / parseFloat(getComputedStyle(document.documentElement).fontSize);
-		return {
-			nav: { left, right, bottom, rem },
-			content: { left: content.left, top: content.top },
-			direction: getComputedStyle(nav).flexDirection,
-			cut: nav.scrollWidth > nav.clientWidth,
-		};
-	})()`);
-
-/** The navigation is a column 14rem wide at the page's left, with the view beside it. */
-async function assertSideNavigation(started: OpenedPage, where: string): Promise<void> {
-	const { nav, content, direction, cut } = await placed(started);
-	assert.deepEqual(
-		{ direction, left: nav.left, rem: nav.rem, cut },
-		{ direction: "column", left: 0, rem: 14, cut: false },
-		where,
-	);
-	assert.ok(content.left >= nav.right && content.top < nav.bottom, `${where}: the view is beside the navigation`);
-}
-
-/** The navigation is a row across the page's top, with the view under it. */
-async function assertTopNavigation(started: OpenedPage, where: string): Promise<void> {
-	const { nav, content, direction } = await placed(started);
-	assert.deepEqual(
-		{ direction, left: nav.left, contentLeft: content.left },
-		{ direction: "row", left: 0, contentLeft: 0 },
-		where,
-	);
-	assert.ok(content.top >= nav.bottom, `${where}: the view is under the navigation`);
-}
-
-async function look(started: OpenedPage, name: string): Promise<void> {
-	await started.browser.screenshot(join(SHOTS, `work-hub-${name}.png`));
-}
-
-/** Neither the page nor the server reported anything. */
-async function assertQuiet({ browser, server }: OpenedPage): Promise<void> {
-	assert.deepEqual(await browser.leave(), []);
-	assert.deepEqual(browser.errors, []);
-	assert.deepEqual([server.errors, server.pageErrors], [[], []]);
-}
 
 const DIAGRAM = {
 	title: "How a search runs",
