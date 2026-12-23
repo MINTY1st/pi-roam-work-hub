@@ -122,6 +122,7 @@ export const japanese: WorkHubMessages = {
 	noProjects: "案件はまだありません。新しく作るか、ブリーフから起票してください。",
 	projectStatus: (status) => PROJECTS[status],
 	statusOf: (name) => `${name} の状態`,
+	briefIdLabel: (briefId) => `ブリーフ ${briefId}`,
 	projectCounts: (specs, adrs, tasks) =>
 		`仕様 ${formatNumber(specs)} 件・判断 ${formatNumber(adrs)} 件・未完了タスク ${formatNumber(tasks)} 件`,
 	removeProjectWarning: (name) => `「${name}」を、タスクとパイプライン実行ごと完全に削除します。`,

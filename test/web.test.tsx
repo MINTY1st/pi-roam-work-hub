@@ -339,3 +339,32 @@ for (const language of ["en", "ja"] as const) {
 		}
 	});
 }
+
+for (const [language, label] of [
+	["en", "Brief ABC-01"],
+	["ja", "ブリーフ ABC-01"],
+] as const) {
+	it(`T089 a project shows the ID of its brief on its card and its page, and none without one (${language})`, async () => {
+		const named = aProject({ briefId: "ABC-01" });
+		await opened(aHub({ projects: [named] }), { language, route: { view: "projects" } });
+		await waitFor(() => assert.equal(shows("Search revamp"), true), SOON);
+		assert.equal(document.querySelector("[data-hub-brief-id]")?.textContent, label);
+		document.querySelector<HTMLElement>("main li a")?.click();
+		await waitFor(() => assert.equal(document.querySelector("main h1")?.textContent, "Search revamp"), SOON);
+		assert.equal(document.querySelector("[data-hub-brief-id]")?.textContent, label);
+		hub.set(aHub({ projects: [aProject()] }));
+		await waitFor(() => assert.equal(has("[data-hub-brief-id]"), false), SOON);
+		assert.equal(document.querySelector("main h1")?.textContent, "Search revamp");
+	});
+}
+
+it("T089 a stage shows its whole summary, its line breaks kept", async () => {
+	const summary = "Plan\n\n1. Build the index\n2. Move the readers";
+	const stages = aRun().stages.map((stage, index) => (index === 0 ? { ...stage, summary } : stage));
+	await opened(aHub({ projects: [aProject()], devflows: [aRun({ stages })] }), {
+		route: { view: "devflow", runId: null },
+	});
+	await waitFor(() => assert.equal(has("[data-hub-step-summary]"), true), SOON);
+	const [shown, ...more] = document.querySelectorAll<HTMLElement>("[data-hub-step-summary]");
+	assert.deepEqual([shown?.dataset.hubStepSummary, shown?.textContent, more.length], ["design", summary, 0]);
+});

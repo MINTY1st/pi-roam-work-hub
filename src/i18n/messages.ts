@@ -145,6 +145,7 @@ const english = {
 	noProjects: "No projects yet. Create one, or start from a brief.",
 	projectStatus: (status: ProjectStatus) => PROJECTS[status],
 	statusOf: (name: string) => `Status of ${name}`,
+	briefIdLabel: (briefId: string) => `Brief ${briefId}`,
 	projectCounts: (specs: number, adrs: number, tasks: number) =>
 		`${some(specs, "spec", "specs")} · ${some(adrs, "decision", "decisions")} · ${some(tasks, "open task", "open tasks")}`,
 	removeProjectWarning: (name: string) => `“${name}” is deleted for good, with its tasks and pipeline runs.`,
