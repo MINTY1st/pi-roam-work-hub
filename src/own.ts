@@ -148,6 +148,8 @@ const Nullable = union([str(), nul()]);
 
 export const Project = obj({
 	projectId: ProjectId,
+	/** The ID its brief came with, for good: one project at most has it. */
+	briefId: Nullable,
 	title: str(),
 	summary: str(),
 	background: str(),
@@ -375,7 +377,7 @@ export const OWNER_METHODS = {
 
 /** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
 export const WorkHubRemote = workHubPlugin.remote("hub", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -403,7 +405,7 @@ export type ReadAnswer = Static<typeof ReadAnswer>;
 
 /** The hub for one session's agents: held by that session's worker, each call asking for Work on This device. */
 export const WorkHubAgentRemote = workHubPlugin.remote("agent", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

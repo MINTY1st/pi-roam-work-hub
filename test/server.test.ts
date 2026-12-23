@@ -42,8 +42,8 @@ import {
 	type WorkHubSnapshot,
 } from "../src/own.ts";
 import { SAMPLE_PROJECT_ID } from "../src/server/sample-project.ts";
-import { DevflowRunsTableV1 } from "../src/server/tables.ts";
-import { withStore, writeOldRun } from "./old-store.ts";
+import { DevflowRunsTableV1, ProjectsTableV1 } from "../src/server/tables.ts";
+import { withStore, writeOldProject, writeOldRun } from "./old-store.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 const SESSION = "01900000-0000-7000-8000-000000000001" as SessionId;
@@ -415,6 +415,58 @@ it("T056 reads the runs that the first release stored as two-stage ones, and goe
 				kept?.decisions.map(({ note }) => note),
 				["Good", "Go"],
 			);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+/** A project as the first releases stored it: no column for a brief's ID. */
+const OLD_PROJECT = {
+	projectId: "project" as ProjectId,
+	title: "Search",
+	summary: "Find things",
+	background: "Slow today",
+	status: "paused",
+	specs: [{ specId: "spec", title: "Fast", detail: "Under 50 ms" }],
+	adrs: [
+		{
+			adrId: "adr",
+			title: "Use SQLite",
+			status: "accepted",
+			context: "",
+			decision: "One file",
+			rationale: "",
+			alternatives: "",
+			updatedAtMs: 2,
+		},
+	],
+	diagram: {
+		title: "Flow",
+		direction: "tb",
+		nodes: [{ id: "page", label: "Page", subtitle: "", kind: "actor" }],
+		edges: [],
+	},
+	createdAtMs: 1,
+	updatedAtMs: 2,
+} satisfies Omit<Project, "briefId">;
+
+it("T077 reads the projects that the first releases stored as ones without a brief's ID, and edits them", async () => {
+	assert.equal(ProjectsTableV1.fingerprint, "1fe01cb7c817932e", "the table as the first releases declared it");
+	const folder = await mkdtemp(join(tmpdir(), "work-hub-store-"));
+	const path = join(folder, "store.db");
+	const { projectId } = OLD_PROJECT;
+	try {
+		await writeOldProject(path, OLD_PROJECT);
+		await withStore(path, async (store) => {
+			assert.deepEqual(store.snapshot.value.projects, [{ ...OLD_PROJECT, briefId: null }]);
+			await store.updateProject({ projectId, title: "Search again" }, context);
+		});
+		await withStore(path, async (store) => {
+			const [kept] = store.snapshot.value.projects;
+			assert.ok(kept && kept.updatedAtMs > OLD_PROJECT.updatedAtMs);
+			const { updatedAtMs } = kept;
+			assert.deepEqual(kept, { ...OLD_PROJECT, title: "Search again", briefId: null, updatedAtMs });
 		});
 	} finally {
 		await rm(folder, { recursive: true, force: true });

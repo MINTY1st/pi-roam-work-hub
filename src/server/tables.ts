@@ -39,7 +39,8 @@ import {
 } from "../own.ts";
 import { workHubPlugin } from "../plugin.ts";
 
-export const ProjectsTable = workHubPlugin.table("projects", {
+/** The projects as the first releases stored them. Never edited: stores hold its rows. */
+export const ProjectsTableV1 = workHubPlugin.table("projects", {
 	version: 1,
 	columns: {
 		projectId: ProjectId,
@@ -55,6 +56,8 @@ export const ProjectsTable = workHubPlugin.table("projects", {
 	},
 	key: ["projectId"],
 });
+
+export const ProjectsTable = evolveTable(ProjectsTableV1, (table) => table.add("briefId", opt(str())));
 
 export const TasksTable = workHubPlugin.table("tasks", {
 	version: 1,
@@ -142,7 +145,7 @@ type ProjectRow = RowIn<typeof ProjectsTable>;
 type TaskRow = RowIn<typeof TasksTable>;
 type RunRow = RowIn<typeof DevflowRunsTable>;
 
-export const projectOf = (row: ProjectRow): Project => ({ ...row });
+export const projectOf = (row: ProjectRow): Project => ({ ...row, briefId: row.briefId ?? null });
 
 export const taskOf = (row: TaskRow): Task => ({
 	...row,
@@ -164,6 +167,11 @@ function withoutNulls<Value extends object>(value: Value): Partial<WithoutNulls<
 	return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== null)) as Partial<
 		WithoutNulls<Value>
 	>;
+}
+
+export function projectRow(project: Project): PutIn<typeof ProjectsTable> {
+	const { briefId, ...columns } = project;
+	return { ...columns, ...withoutNulls({ briefId }) };
 }
 
 export function taskRow(task: Task): PutIn<typeof TasksTable> {

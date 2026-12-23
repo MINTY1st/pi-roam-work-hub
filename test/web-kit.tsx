@@ -37,6 +37,7 @@ const AT = Date.UTC(2026, 11, 1);
 export function aProject(more: Partial<Project> = {}): Project {
 	return {
 		projectId: PROJECT,
+		briefId: null,
 		title: "Search revamp",
 		summary: "Faster search",
 		background: "People wait too long.",

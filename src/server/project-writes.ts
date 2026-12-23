@@ -15,7 +15,7 @@ import {
 	type Spec,
 	type SpecDraft,
 } from "../own.ts";
-import { DevflowRunsTable, ProjectsTable, projectOf, type Tables, TasksTable } from "./tables.ts";
+import { DevflowRunsTable, ProjectsTable, projectOf, projectRow, type Tables, TasksTable } from "./tables.ts";
 
 /** One transaction of the store's, with the time all of its writes carry. */
 export interface Write {
@@ -63,8 +63,9 @@ export async function createProject(write: Write, draft: WholeProject): Promise<
 	const { transaction, tables, atMs } = write;
 	assertRoom((await all(transaction.rows(tables.projects, query(ProjectsTable)))).length, LIMITS.projects, "projects");
 	const { projectId = uuidv7() as ProjectId } = draft;
-	transaction.put(tables.projects, {
+	const project: Project = {
 		projectId,
+		briefId: null,
 		title: titleOf(draft.title),
 		summary: draft.summary ?? "",
 		background: draft.background ?? "",
@@ -74,7 +75,8 @@ export async function createProject(write: Write, draft: WholeProject): Promise<
 		diagram: draft.diagram ?? NO_DIAGRAM,
 		createdAtMs: atMs,
 		updatedAtMs: atMs,
-	});
+	};
+	transaction.put(tables.projects, projectRow(project));
 	return { projectId };
 }
 
@@ -85,7 +87,8 @@ async function changeProject(
 	change: (project: Project) => Partial<Project>,
 ): Promise<void> {
 	const project = await projectNamed(write, projectId);
-	write.transaction.put(write.tables.projects, { ...project, ...change(project), updatedAtMs: write.atMs });
+	const next: Project = { ...project, ...change(project), briefId: project.briefId, updatedAtMs: write.atMs };
+	write.transaction.put(write.tables.projects, projectRow(next));
 }
 
 export async function updateProject(write: Write, { projectId, ...change }: ProjectChange): Promise<null> {
