@@ -107,6 +107,19 @@ it("T078 hands a brief's ID on with the brief, and reads it back", async () => {
 	assert.deepEqual([made.taskIds.length, read.devflows.length], [2, 1]);
 });
 
+it("T082 gives agents no way to change a project's brief ID", async () => {
+	const { refusal, project } = await answer(
+		`const { projectId } = await ${TOOLS}handoff({ title: "Search", requirements: "- [ ] One", briefId: "ABC-01" });
+		const change = { title: "Taken over", briefId: "ABC-02" };
+		const refusal = await ${TOOLS}write_knowledge({ projectId, project: change }).then(() => "ok", () => "refused");
+		await ${TOOLS}write_knowledge({ projectId, project: { summary: "Find things" }, specs: [{ title: "Fast" }] });
+		return { refusal, project: (await ${TOOLS}read({ projectId })).project };`,
+	);
+	assert.equal(refusal, "refused");
+	assert.deepEqual([project.briefId, project.title, project.summary], ["ABC-01", "Search", "Find things"]);
+	assert.equal(project.specs[0]?.title, "Fast");
+});
+
 it("T030 writes knowledge, a diagram and the board, linking the session it works in", async () => {
 	const hub = await ownersHub();
 	const { projectId } = await hub.createProject({ title: "Search" }, context);

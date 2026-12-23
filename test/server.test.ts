@@ -577,6 +577,39 @@ it("T081 checks a brief's ID in the store too, whoever calls it", async () => {
 	}
 });
 
+it("T082 keeps a project's brief ID, or its lack of one, through every edit", async () => {
+	const { hub } = await openHub();
+	const node = { id: "page", label: "Page", subtitle: "", kind: "actor" as const };
+	for (const brief of [{ ...BRIEF, briefId: "ABC-01" }, BRIEF]) {
+		const { projectId } = await hub.intakeHandoff(brief, context);
+		const { briefId } = project(hub, projectId);
+		for (const other of ["ABC-02", null]) {
+			const change = { projectId, title: "Taken over", briefId: other };
+			assert.equal(await outcome(hub.updateProject(change, context)), "invalid", String(other));
+		}
+		assert.equal(project(hub, projectId).title, "Search");
+
+		const texts = { title: "Find", summary: "Find things", background: "Slow today", status: "paused" } as const;
+		await hub.updateProject({ projectId, ...texts }, context);
+		const { specId } = await hub.putSpec({ projectId, spec: { title: "Fast" } }, context);
+		await hub.putSpec({ projectId, spec: { title: "Offline" } }, context);
+		await hub.removeSpec({ projectId, specId }, context);
+		const { adrId } = await hub.putAdr({ projectId, adr: { title: "Use SQLite" } }, context);
+		await hub.putAdr({ projectId, adr: { title: "Use one file" } }, context);
+		await hub.removeAdr({ projectId, adrId }, context);
+		const diagram = { title: "Flow", direction: "lr" as const, nodes: [node], edges: [] };
+		await hub.setDiagram({ projectId, diagram }, context);
+
+		const { specs, adrs, ...edited } = project(hub, projectId);
+		assert.deepEqual({ ...edited, ...texts, diagram, briefId }, edited);
+		assert.deepEqual(
+			[...specs, ...adrs].map(({ title }) => title),
+			["Offline", "Use one file"],
+		);
+	}
+	assert.deepEqual(hub.snapshot.value.projects.map(({ briefId }) => briefId).sort(), ["ABC-01", null]);
+});
+
 it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
 	const { hub } = await openHub();
 	const answer = await hub.loadSampleProject({}, context);
