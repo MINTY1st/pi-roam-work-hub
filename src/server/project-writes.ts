@@ -3,7 +3,7 @@
 
 import { eq, invalid, query, type Tx, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ProjectId } from "../contract.ts";
-import { diagramProblem } from "../domain/domain.ts";
+import { diagramProblem, isBriefId } from "../domain/domain.ts";
 import {
 	type Adr,
 	type AdrDraft,
@@ -15,7 +15,15 @@ import {
 	type Spec,
 	type SpecDraft,
 } from "../own.ts";
-import { DevflowRunsTable, type ProjectRow, ProjectsTable, projectOf, projectRow, type Tables, TasksTable } from "./tables.ts";
+import {
+	DevflowRunsTable,
+	type ProjectRow,
+	ProjectsTable,
+	projectOf,
+	projectRow,
+	type Tables,
+	TasksTable,
+} from "./tables.ts";
 
 /** One transaction of the store's, with the time all of its writes carry. */
 export interface Write {
@@ -59,9 +67,13 @@ const NO_DIAGRAM: Diagram = { title: "", direction: "lr", nodes: [], edges: [] }
 /** A project that comes with its knowledge, as a brief's or the sample does. */
 type WholeProject = ProjectDraft & Partial<Pick<Project, "projectId" | "briefId" | "specs" | "adrs" | "diagram">>;
 
-/** Refuses a brief that a project came from already, and names that project. */
+const BRIEF_ID_RULE =
+	"a brief's ID is 3 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit";
+
+/** Refuses a brief whose ID is none, or that a project came from already, and names that project. */
 function assertNewBrief(briefId: string | null, projects: readonly ProjectRow[]): void {
 	if (briefId === null) return;
+	if (!isBriefId(briefId)) refuse(BRIEF_ID_RULE);
 	const first = projects.find((project) => project.briefId === briefId);
 	if (first !== undefined) refuse(`the brief ${briefId} already has the project ${first.projectId}`);
 }

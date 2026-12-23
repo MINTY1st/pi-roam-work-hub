@@ -43,6 +43,7 @@ import {
 } from "../src/own.ts";
 import { SAMPLE_PROJECT_ID } from "../src/server/sample-project.ts";
 import { DevflowRunsTableV1, ProjectsTableV1 } from "../src/server/tables.ts";
+import { BAD_BRIEF_IDS } from "./brief-ids.ts";
 import { withStore, writeOldProject, writeOldRun } from "./old-store.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
@@ -548,6 +549,32 @@ it("T080 starts a project each time from a brief without an ID", async () => {
 		hub.snapshot.value.projects.map(({ briefId }) => briefId),
 		[null, null],
 	);
+});
+
+it("T081 refuses a brief whose ID has another form, and writes nothing of it", async () => {
+	const { hub } = await openHub();
+	for (const briefId of BAD_BRIEF_IDS)
+		assert.equal(
+			await outcome(hub.intakeHandoff({ ...BRIEF, briefId }, context)),
+			"invalid",
+			JSON.stringify(briefId),
+		);
+	assert.deepEqual(counts(hub), [0, 0, 0]);
+	for (const briefId of ["ABC", "x".repeat(64)]) await hub.intakeHandoff({ ...BRIEF, briefId }, context);
+	assert.deepEqual(counts(hub), [2, 2, 2]);
+});
+
+it("T081 checks a brief's ID in the store too, whoever calls it", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "work-hub-store-"));
+	try {
+		await withStore(join(folder, "store.db"), async (store) => {
+			for (const briefId of BAD_BRIEF_IDS)
+				assert.equal(await outcome(store.intakeHandoff({ ...BRIEF, briefId }, context)), "invalid", briefId);
+			assert.deepEqual(store.snapshot.value.projects, []);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
 });
 
 it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
