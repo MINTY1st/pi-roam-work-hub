@@ -19,19 +19,20 @@ import {
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { workHubPlugin } from "../src/plugin.ts";
 import { serveStore, WorkHubStore } from "../src/server/store.ts";
-import { DevflowRunsTableV1 } from "../src/server/tables.ts";
+import { DevflowRunsTableV1, ProjectsTableV1 } from "../src/server/tables.ts";
 
 type ColumnsOf<Definition> = Definition extends TableDefinition<infer Columns, infer _> ? Columns : never;
 type OldRun = PutRowOf<ColumnsOf<typeof DevflowRunsTableV1>>;
+type OldProject = PutRowOf<ColumnsOf<typeof ProjectsTableV1>>;
 
-/** The store's own name, so its table is the one that `serveStore` opens. */
+/** The store's own name, so its tables are the ones that `serveStore` opens. */
 const OldStore = workHubPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: { put: method(obj({})) },
 });
 
-const oldFacet = (run: OldRun) =>
+const oldRunFacet = (run: OldRun) =>
 	defineFacet((host) => {
 		host.serve(OldStore, (_params, self) => {
 			const runs = self.table(DevflowRunsTableV1);
@@ -39,6 +40,20 @@ const oldFacet = (run: OldRun) =>
 				put: (_request, callContext) =>
 					self.tx(async (transaction) => {
 						transaction.put(runs, run);
+						return null;
+					}, callContext),
+			};
+		});
+	});
+
+const oldProjectFacet = (project: OldProject) =>
+	defineFacet((host) => {
+		host.serve(OldStore, (_params, self) => {
+			const projects = self.table(ProjectsTableV1);
+			return {
+				put: (_request, callContext) =>
+					self.tx(async (transaction) => {
+						transaction.put(projects, project);
 						return null;
 					}, callContext),
 			};
@@ -68,11 +83,17 @@ async function on(
 	}
 }
 
-/** Writes `run` into a store file at `path` with the first release's table. */
-export const writeOldRun = (path: string, run: OldRun): Promise<void> =>
-	on(path, oldFacet(run), async (host) => {
+const writeOld = (path: string, facet: Facet<PiRoamPrincipal>): Promise<void> =>
+	on(path, facet, async (host) => {
 		await (await host.get(OldStore, {}, context)).put({}, context);
 	});
+
+/** Writes `run` into a store file at `path` with the first release's table. */
+export const writeOldRun = (path: string, run: OldRun): Promise<void> => writeOld(path, oldRunFacet(run));
+
+/** Writes `project` into a store file at `path` with the first release's table. */
+export const writeOldProject = (path: string, project: OldProject): Promise<void> =>
+	writeOld(path, oldProjectFacet(project));
 
 type Store = Awaited<ReturnType<typeof storeOf>>;
 const storeOf = (host: Host<PiRoamPrincipal>) => host.get(WorkHubStore, {}, context);

@@ -1,6 +1,6 @@
 {
 	"name": "@minty1st/pi-roam-work-hub",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"description": "Pi Roam plugin. A work hub for the owner: project knowledge, decision records and diagrams, a Kanban board and timeline, pipelines with approval gates, and brief intake from Markdown notes.",
 	"type": "module",
 	"license": "MIT",

@@ -14,6 +14,7 @@ const DAY_MS = 24 * HOUR_MS;
 
 const PROJECT = {
 	projectId: SAMPLE_PROJECT_ID,
+	briefId: null,
 	title: "Offline Search Index",
 	summary: "Full-text search over local notes that answers at once, without a network.",
 	background: [

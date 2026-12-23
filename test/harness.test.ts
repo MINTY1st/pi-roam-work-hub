@@ -6,7 +6,7 @@ import { rm } from "node:fs/promises";
 import { afterEach, beforeEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	owner as machineOwner,
 	type PagePerson,
@@ -19,7 +19,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { WorkHubToolsKind } from "../src/contract.ts";
-import { PIPELINE_PRESETS, WorkHubRemote } from "../src/own.ts";
+import type { BriefStatusFound } from "../src/domain/brief-status.ts";
+import { type GateStatus, PIPELINE_PRESETS, WorkHubRemote } from "../src/own.ts";
 import { TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS, workHubTools } from "../src/worker/agent-tools.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
@@ -92,6 +93,78 @@ it("T029 starts a project from notes and reads it back, and the owner sees it at
 		["Index", "backlog"],
 		["Sketch", "done"],
 	]);
+});
+
+it("T078 hands a brief's ID on with the brief, and reads it back", async () => {
+	const { refusal, made, read } = await answer(
+		`const brief = { title: "Search", requirements: "${REQUIREMENTS}", pipelinePreset: "simple", briefId: "ABC-01" };
+		try {
+			const made = await ${TOOLS}handoff(brief);
+			return { made, read: await ${TOOLS}read({ projectId: made.projectId }) };
+		} catch (error) { return { refusal: String(error.message ?? error) }; }`,
+	);
+	assert.equal(refusal, undefined);
+	assert.equal(read.project.briefId, "ABC-01");
+	assert.deepEqual([made.taskIds.length, read.devflows.length], [2, 1]);
+});
+
+it("T082 gives agents no way to change a project's brief ID", async () => {
+	const { refusal, project } = await answer(
+		`const { projectId } = await ${TOOLS}handoff({ title: "Search", requirements: "- [ ] One", briefId: "ABC-01" });
+		const change = { title: "Taken over", briefId: "ABC-02" };
+		const refusal = await ${TOOLS}write_knowledge({ projectId, project: change }).then(() => "ok", () => "refused");
+		await ${TOOLS}write_knowledge({ projectId, project: { summary: "Find things" }, specs: [{ title: "Fast" }] });
+		return { refusal, project: (await ${TOOLS}read({ projectId })).project };`,
+	);
+	assert.equal(refusal, "refused");
+	assert.deepEqual([project.briefId, project.title, project.summary], ["ABC-01", "Search", "Find things"]);
+	assert.equal(project.specs[0]?.title, "Fast");
+});
+
+it("T088 lets agents write a plan of 2,000 characters into a stage, and no longer one", async () => {
+	const { said, summary } = await answer(
+		`const { projectId, runId } = await ${TOOLS}handoff({ title: "Search", requirements: "- [ ] One", pipelinePreset: "standard" });
+		const report = (stageSummary) => ${TOOLS}update_devflow({ update: { runId, stageSummary } }).then(() => "ok", () => "refused");
+		const said = [await report("x".repeat(2000)), await report("y".repeat(2001))];
+		const { devflows } = await ${TOOLS}read({ projectId });
+		return { said, summary: devflows[0].stages[0].summary.length };`,
+	);
+	assert.deepEqual([said, summary], [["ok", "refused"], 2000]);
+});
+
+it("T090 a brief goes from an agent's handoff to the owner's approval, and its status follows", async () => {
+	const hub = await ownersHub();
+	const { runId, refusal } = await answer(
+		`const { runId } = await ${TOOLS}handoff({ title: "Search", requirements: "- [ ] One", pipelinePreset: "standard", briefId: "ABC-01" });
+		await ${TOOLS}update_devflow({ update: { runId, stageSummary: "The plan", gateStatus: "awaiting_approval" } });
+		const refusal = await ${TOOLS}update_devflow({ update: { runId, currentStage: "implement" } }).then(() => "ok", () => "refused");
+		return { runId, refusal };`,
+	);
+	assert.equal(refusal, "refused");
+	const commands = await server.host.registry(ServerCommands, context);
+	/** The run as the command tells it, once that is what the owner's page shows. */
+	const told = async (gateStatus: GateStatus) => {
+		await until(hub.snapshot, ({ devflows }) => devflows[0]?.gateStatus === gateStatus, within(gateStatus, context));
+		const command = commands.value.get("work-hub-status") ?? assert.fail("no command");
+		const { runs } = (await command.run(context, { briefId: "ABC-01" })) as BriefStatusFound;
+		const [shown] = hub.snapshot.value.devflows;
+		const [run] = runs;
+		assert.deepEqual(
+			[run?.runId, run?.currentStage, run?.gateStatus, run?.stages],
+			[shown?.runId, shown?.currentStage, shown?.gateStatus, shown?.stages],
+		);
+		return run;
+	};
+	const waiting = await told("awaiting_approval");
+	assert.deepEqual([waiting?.currentStage, waiting?.stages[0]?.summary], ["plan", "The plan"]);
+	assert.equal(waiting?.lastDecision, null);
+
+	await hub.decideGate({ runId, stage: "plan", action: "approve", note: "Go" }, context);
+	const approved = await told("approved");
+	assert.equal(approved?.currentStage, "implement");
+	const { atMs, ...decision } = approved?.lastDecision ?? assert.fail("no decision");
+	assert.deepEqual(decision, { action: "approve", stage: "plan", note: "Go" });
+	assert.equal(atMs, hub.snapshot.value.devflows[0]?.decisions[0]?.atMs);
 });
 
 it("T030 writes knowledge, a diagram and the board, linking the session it works in", async () => {

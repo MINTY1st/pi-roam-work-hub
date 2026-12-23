@@ -22,7 +22,11 @@ export function Stepper({ title, current, stages }: StepperProps) {
 						{text("stage", stage)}
 					</span>
 					<span className={styles.stepStatus}>{text("stageStatus", status)}</span>
-					{summary === "" ? null : <span className={styles.stepSummary}>{summary}</span>}
+					{summary === "" ? null : (
+						<span className={styles.stepSummary} data-hub-step-summary={stage}>
+							{summary}
+						</span>
+					)}
 				</li>
 			))}
 		</ol>

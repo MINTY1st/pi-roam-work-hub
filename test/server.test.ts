@@ -3,18 +3,21 @@
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { afterEach, beforeEach, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
+	type JsonValue,
 	type PiRoamPrincipal,
 	type SessionId,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	owner as machineOwner,
 	type PagePerson,
@@ -42,8 +45,9 @@ import {
 	type WorkHubSnapshot,
 } from "../src/own.ts";
 import { SAMPLE_PROJECT_ID } from "../src/server/sample-project.ts";
-import { DevflowRunsTableV1 } from "../src/server/tables.ts";
-import { withStore, writeOldRun } from "./old-store.ts";
+import { DevflowRunsTableV1, ProjectsTableV1 } from "../src/server/tables.ts";
+import { BAD_BRIEF_IDS } from "./brief-ids.ts";
+import { withStore, writeOldProject, writeOldRun } from "./old-store.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 const SESSION = "01900000-0000-7000-8000-000000000001" as SessionId;
@@ -421,6 +425,58 @@ it("T056 reads the runs that the first release stored as two-stage ones, and goe
 	}
 });
 
+/** A project as the first releases stored it: no column for a brief's ID. */
+const OLD_PROJECT = {
+	projectId: "project" as ProjectId,
+	title: "Search",
+	summary: "Find things",
+	background: "Slow today",
+	status: "paused",
+	specs: [{ specId: "spec", title: "Fast", detail: "Under 50 ms" }],
+	adrs: [
+		{
+			adrId: "adr",
+			title: "Use SQLite",
+			status: "accepted",
+			context: "",
+			decision: "One file",
+			rationale: "",
+			alternatives: "",
+			updatedAtMs: 2,
+		},
+	],
+	diagram: {
+		title: "Flow",
+		direction: "tb",
+		nodes: [{ id: "page", label: "Page", subtitle: "", kind: "actor" }],
+		edges: [],
+	},
+	createdAtMs: 1,
+	updatedAtMs: 2,
+} satisfies Omit<Project, "briefId">;
+
+it("T077 reads the projects that the first releases stored as ones without a brief's ID, and edits them", async () => {
+	assert.equal(ProjectsTableV1.fingerprint, "1fe01cb7c817932e", "the table as the first releases declared it");
+	const folder = await mkdtemp(join(tmpdir(), "work-hub-store-"));
+	const path = join(folder, "store.db");
+	const { projectId } = OLD_PROJECT;
+	try {
+		await writeOldProject(path, OLD_PROJECT);
+		await withStore(path, async (store) => {
+			assert.deepEqual(store.snapshot.value.projects, [{ ...OLD_PROJECT, briefId: null }]);
+			await store.updateProject({ projectId, title: "Search again" }, context);
+		});
+		await withStore(path, async (store) => {
+			const [kept] = store.snapshot.value.projects;
+			assert.ok(kept && kept.updatedAtMs > OLD_PROJECT.updatedAtMs);
+			const { updatedAtMs } = kept;
+			assert.deepEqual(kept, { ...OLD_PROJECT, title: "Search again", briefId: null, updatedAtMs });
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
 it("T057 makes a run or a brief's run of the preset asked for, standard when none is, and keeps it", async () => {
 	const { hub } = await openHub();
 	const { projectId } = await hub.createProject({ title: "Search" }, context);
@@ -455,6 +511,171 @@ const counts = ({ snapshot }: Hub): number[] => {
 	const { projects, tasks, devflows } = snapshot.value;
 	return [projects.length, tasks.length, devflows.length];
 };
+
+/** The smallest brief there is, with a run. */
+const BRIEF = { title: "Search", specs: [], adrs: [], tasks: [{ title: "Index" }], devflow: { branch: "" } };
+
+it("T078 starts a project whole from a brief with an ID, and keeps the ID over a restart", async () => {
+	const { hub } = await openHub();
+	assert.equal(await outcome(hub.intakeHandoff({ ...BRIEF, briefId: "ABC-01" }, context)), "ok");
+	assert.deepEqual(counts(hub), [1, 1, 1]);
+	const kept = hub.snapshot.value;
+	assert.equal(kept.projects[0]?.briefId, "ABC-01");
+	server = await server.restart(context);
+	assert.deepEqual((await openHub()).hub.snapshot.value, kept);
+});
+
+it("T079 refuses a second project from the same brief, naming the first, until that is deleted", async () => {
+	const { hub } = await openHub();
+	const brief = { ...BRIEF, briefId: "ABC-01" };
+	const { projectId } = await hub.intakeHandoff(brief, context);
+	const kept = hub.snapshot.value;
+	const said = await hub.intakeHandoff(brief, context).then(
+		() => "ok",
+		(error: Error) => error.message,
+	);
+	assert.match(said, new RegExp(`the brief ABC-01 already has the project ${projectId}`));
+	assert.deepEqual(hub.snapshot.value, kept, "nothing was written");
+
+	await hub.deleteProject({ projectId }, context);
+	const both = await Promise.all([1, 2].map(() => outcome(hub.intakeHandoff(brief, context))));
+	assert.deepEqual(both.sort(), ["invalid", "ok"]);
+	assert.deepEqual(counts(hub), [1, 1, 1]);
+	assert.notEqual(hub.snapshot.value.projects[0]?.projectId, projectId);
+});
+
+it("T080 starts a project each time from a brief without an ID", async () => {
+	const { hub } = await openHub();
+	for (const _ of [1, 2]) await hub.intakeHandoff(BRIEF, context);
+	assert.deepEqual(counts(hub), [2, 2, 2]);
+	assert.deepEqual(
+		hub.snapshot.value.projects.map(({ briefId }) => briefId),
+		[null, null],
+	);
+});
+
+it("T081 refuses a brief whose ID has another form, and writes nothing of it", async () => {
+	const { hub } = await openHub();
+	for (const briefId of BAD_BRIEF_IDS)
+		assert.equal(
+			await outcome(hub.intakeHandoff({ ...BRIEF, briefId }, context)),
+			"invalid",
+			JSON.stringify(briefId),
+		);
+	assert.deepEqual(counts(hub), [0, 0, 0]);
+	for (const briefId of ["ABC", "x".repeat(64)]) await hub.intakeHandoff({ ...BRIEF, briefId }, context);
+	assert.deepEqual(counts(hub), [2, 2, 2]);
+});
+
+it("T081 checks a brief's ID in the store too, whoever calls it", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "work-hub-store-"));
+	try {
+		await withStore(join(folder, "store.db"), async (store) => {
+			for (const briefId of BAD_BRIEF_IDS)
+				assert.equal(await outcome(store.intakeHandoff({ ...BRIEF, briefId }, context)), "invalid", briefId);
+			assert.deepEqual(store.snapshot.value.projects, []);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("T082 keeps a project's brief ID, or its lack of one, through every edit", async () => {
+	const { hub } = await openHub();
+	const node = { id: "page", label: "Page", subtitle: "", kind: "actor" as const };
+	for (const brief of [{ ...BRIEF, briefId: "ABC-01" }, BRIEF]) {
+		const { projectId } = await hub.intakeHandoff(brief, context);
+		const { briefId } = project(hub, projectId);
+		for (const other of ["ABC-02", null]) {
+			const change = { projectId, title: "Taken over", briefId: other };
+			assert.equal(await outcome(hub.updateProject(change, context)), "invalid", String(other));
+		}
+		assert.equal(project(hub, projectId).title, "Search");
+
+		const texts = { title: "Find", summary: "Find things", background: "Slow today", status: "paused" } as const;
+		await hub.updateProject({ projectId, ...texts }, context);
+		const { specId } = await hub.putSpec({ projectId, spec: { title: "Fast" } }, context);
+		await hub.putSpec({ projectId, spec: { title: "Offline" } }, context);
+		await hub.removeSpec({ projectId, specId }, context);
+		const { adrId } = await hub.putAdr({ projectId, adr: { title: "Use SQLite" } }, context);
+		await hub.putAdr({ projectId, adr: { title: "Use one file" } }, context);
+		await hub.removeAdr({ projectId, adrId }, context);
+		const diagram = { title: "Flow", direction: "lr" as const, nodes: [node], edges: [] };
+		await hub.setDiagram({ projectId, diagram }, context);
+
+		const { specs, adrs, ...edited } = project(hub, projectId);
+		assert.deepEqual({ ...edited, ...texts, diagram, briefId }, edited);
+		assert.deepEqual(
+			[...specs, ...adrs].map(({ title }) => title),
+			["Offline", "Use one file"],
+		);
+	}
+	assert.deepEqual(hub.snapshot.value.projects.map(({ briefId }) => briefId).sort(), ["ABC-01", null]);
+});
+
+const STATUS = "work-hub-status";
+
+/** Runs the status command over the data directory's socket, as another process of the owner's does. */
+async function askSocket(given?: JsonValue) {
+	const socket = connect(join(server.dataDir, "server.sock"));
+	socket.write(`${JSON.stringify({ kind: "command", name: STATUS, args: given })}\n`);
+	return JSON.parse(await text(socket));
+}
+
+const BAD_STATUS_ARGS: readonly (JsonValue | undefined)[] = [
+	undefined,
+	null,
+	"ABC-01",
+	{},
+	{ briefId: 1 },
+	{ briefId: null },
+	{ briefId: "ABC-01", projectId: "project" },
+	...BAD_BRIEF_IDS.map((briefId) => ({ briefId })),
+];
+
+it("T087 answers a brief's status to a command of the server's, which writes nothing", async () => {
+	const { hub } = await openHub();
+	const { projectId, runId } = await hub.intakeHandoff({ ...BRIEF, briefId: "ABC-01" }, context);
+	const kept = hub.snapshot.value;
+	const commands = await server.host.registry(ServerCommands, context);
+	assert.ok(commands.value.has(STATUS), "the command is there");
+	const ask = (given?: JsonValue) => commands.value.get(STATUS)?.run(context, given) ?? assert.fail("no command");
+
+	const found = await ask({ briefId: "ABC-01" });
+	const shown = found as { kind: string; project: { projectId: string }; runs: { runId: string }[] };
+	assert.deepEqual([shown.kind, shown.project.projectId, shown.runs[0]?.runId], ["found", projectId, runId]);
+	assert.deepEqual(await askSocket({ briefId: "ABC-01" }), { kind: "answer", value: found });
+	const none = { version: 1, kind: "not-found", briefId: "abc-01" };
+	assert.deepEqual(await askSocket({ briefId: "abc-01" }), { kind: "answer", value: none });
+
+	for (const given of BAD_STATUS_ARGS) {
+		assert.equal(await outcome(ask(given)), "invalid", JSON.stringify(given));
+		const { kind, error } = await askSocket(given);
+		assert.equal(kind, "failed", JSON.stringify(given));
+		assert.match(error, /work-hub-status: /);
+	}
+	assert.deepEqual(hub.snapshot.value, kept, "nothing was written");
+
+	server = await server.restart(context);
+	assert.deepEqual(
+		await askSocket({ briefId: "ABC-01" }),
+		{ kind: "answer", value: found },
+		"the first call after it",
+	);
+	assert.deepEqual(server.errors, []);
+});
+
+it("T088 keeps a stage's summary of 2,000 characters whole, and a project's own at 400", async () => {
+	const { hub } = await openHub();
+	const { projectId, runId } = await hub.intakeHandoff({ ...BRIEF, briefId: "ABC-01" }, context);
+	assert.ok(runId !== null);
+	const plan = "Step\n".repeat(400);
+	const report = (stageSummary: string) => outcome(hub.updateDevflow({ runId, stageSummary }, context));
+	assert.deepEqual([plan.length, await report(plan), await report(`${plan}x`)], [2000, "ok", "invalid"]);
+	assert.equal(hub.snapshot.value.devflows[0]?.stages[0]?.summary, plan);
+	const describe = (summary: string) => outcome(hub.updateProject({ projectId, summary }, context));
+	assert.deepEqual([await describe("x".repeat(400)), await describe("x".repeat(401))], ["ok", "invalid"]);
+});
 
 it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
 	const { hub } = await openHub();

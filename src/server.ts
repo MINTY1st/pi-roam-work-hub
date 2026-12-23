@@ -20,6 +20,7 @@ import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { WORK_HUB_SWITCHES, WorkHubToolsKind } from "./contract.ts";
 import { type ReadAnswer, type ReadQuery, WorkHubAgentRemote, WorkHubRemote, type WorkHubSnapshot } from "./own.ts";
 import { workHubPlugin } from "./plugin.ts";
+import { serveStatusCommand } from "./server/status-command.ts";
 import { serveStore, WorkHubStore } from "./server/store.ts";
 
 /** The tools' switches, a value per tools thing. */
@@ -80,6 +81,7 @@ async function assertHoldsWork(session: SessionId, context: ServerContext): Prom
 
 export default defineFacet((host) => {
 	serveStore(host);
+	serveStatusCommand(host);
 	serveToolSwitches(host, WorkHubToolsKind, WORK_HUB_SWITCHES, WorkHubSwitches);
 	host.serve(
 		WorkHubRemote,

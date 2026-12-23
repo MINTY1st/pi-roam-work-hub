@@ -35,6 +35,8 @@ export const LIMITS = {
 	decisions: 50,
 	title: 160,
 	summary: 400,
+	/** A stage's summary may be the plan itself. */
+	stageSummary: 2000,
 	text: 2000,
 	background: 8000,
 	url: 500,
@@ -148,6 +150,8 @@ const Nullable = union([str(), nul()]);
 
 export const Project = obj({
 	projectId: ProjectId,
+	/** The ID its brief came with, for good: one project at most has it. */
+	briefId: Nullable,
 	title: str(),
 	summary: str(),
 	background: str(),
@@ -221,6 +225,9 @@ const LinkedSession = union([str({ min: 1, max: LIMITS.id }), nul()]);
 export const DateText = union([str({ min: 10, max: 10 }), nul()]);
 const PrUrl = union([str({ min: 1, max: LIMITS.url }), nul()]);
 const Count = int({ min: 0, max: 1_000_000 });
+/** The ID a brief came with from outside: 3 to 64 characters, its case kept. */
+export const BRIEF_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$";
+export const BriefId = str({ min: 3, max: 64, pattern: BRIEF_ID_PATTERN });
 const Tags = arr(str({ min: 1, max: 32 }), { max: LIMITS.tags });
 
 export const ProjectDraft = obj({
@@ -304,7 +311,7 @@ export const DevflowProgress = obj({
 	sessionId: opt(LinkedSession),
 	prUrl: opt(PrUrl),
 	currentStage: opt(StageKey),
-	stageSummary: opt(str({ max: LIMITS.summary })),
+	stageSummary: opt(str({ max: LIMITS.stageSummary })),
 	gateStatus: opt(oneOf("running", "awaiting_approval")),
 	testsPassed: opt(Count),
 	testsTotal: opt(Count),
@@ -324,6 +331,8 @@ export type GateDecisionDraft = Static<typeof GateDecisionDraft>;
 
 export const HandoffDraft = obj({
 	title: Title,
+	/** The brief's own ID: a second project from the same brief is refused. */
+	briefId: opt(BriefId),
 	summary: opt(str({ max: LIMITS.summary })),
 	background: opt(str({ max: LIMITS.background })),
 	specs: arr(obj({ title: Title, detail: opt(LongText) }), { max: LIMITS.specs }),
@@ -375,7 +384,7 @@ export const OWNER_METHODS = {
 
 /** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
 export const WorkHubRemote = workHubPlugin.remote("hub", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -403,7 +412,7 @@ export type ReadAnswer = Static<typeof ReadAnswer>;
 
 /** The hub for one session's agents: held by that session's worker, each call asking for Work on This device. */
 export const WorkHubAgentRemote = workHubPlugin.remote("agent", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0] - 2026-12-23
+
+**Back up Pi Roam's data directory before you update.** This version adds a column to the stored projects, and 0.1.1 can't open them after that.
+
+### Added
+
+- A project can keep the ID of the brief it came from. The `handoff` tool takes it as `briefId`, refuses a second project from the same brief, and names the first one. The project's card and page show it.
+- The server command `work-hub-status` tells the owner's own scripts how far the project of one brief is. It only reads. See the README for who can run it.
+
+### Changed
+
+- A stage's summary can have 2,000 characters instead of 400, so it can hold a plan. The page keeps its line breaks and scrolls a long one.
+
 ## [0.1.1] - 2026-12-23
 
 First public npm release via Trusted Publishing (after `0.1.0` was staged on npm).

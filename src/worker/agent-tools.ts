@@ -29,6 +29,7 @@ import {
 import { parseHandoff } from "../domain/handoff-parser.ts";
 import {
 	AdrDraft,
+	BriefId,
 	DateText,
 	DevflowDraft,
 	DevflowProgress,
@@ -178,8 +179,8 @@ function devflowTool(hub: Hub) {
 		name: UPDATE_DEVFLOW_TOOL,
 		description:
 			"Reports a pipeline run: `create` starts one at the first stage of its `preset` (simple, standard or two_stage; " +
-			"standard when left out), or `update` reports on one by runId (currentStage of its preset, stageSummary, " +
-			" test and must-fix counts, PR link, gateStatus running or awaiting_approval). Give one of the two. " +
+			"standard when left out), or `update` reports on one by runId (currentStage of its preset, stageSummary " +
+			"of up to 2,000 characters: for a plan or design, write the plan itself; test and must-fix counts, PR link, gateStatus running or awaiting_approval). Give one of the two. " +
 			"Only the owner approves, requests changes or completes; a stage moves on after that.",
 		parameters: obj({ create: opt(DevflowDraft), update: opt(DevflowProgress), linkCurrentSession: LinkSession }),
 		structuredOutputSchema: obj({ runId: DevflowRunId }),
@@ -208,9 +209,11 @@ function handoffTool(hub: Hub) {
 			"Starts a project from a brief in Markdown (notes, minutes, a brainstorm): list items under a Specs, Tasks or Decisions heading and " +
 			"check boxes anywhere become its specs, tasks and decision records, the rest its background. All of it is " +
 			"written, or nothing. `pipelinePreset` (simple, standard or two_stage) or `devflowBranch`, its branch, starts a " +
-			"pipeline run too.",
+			"pipeline run too. Pass `briefId` when the brief has an ID; if it is refused as a duplicate, read the project it " +
+			"names instead of creating another.",
 		parameters: obj({
 			title: Title,
+			briefId: opt(BriefId),
 			summary: opt(str({ max: LIMITS.summary })),
 			requirements: str({ max: LIMITS.background }),
 			priority: opt(TaskPriority),

@@ -188,6 +188,40 @@ it("T044 every view fits a phone, and works there", { skip: BROWSER_SKIP }, asyn
 	await assertQuiet(started);
 });
 
+for (const viewport of [DESKTOP, PHONE]) {
+	const where = viewport === PHONE ? "a phone" : "a desktop";
+	it(`T089 a long plan keeps its lines and scrolls inside its stage on ${where}`, { skip: BROWSER_SKIP }, async () => {
+		const started = await opened(viewport);
+		const { browser } = started;
+		const hub = await hubOf(started);
+		const brief = { title: TITLE, specs: [], adrs: [], tasks: [{ title: "Index" }], briefId: "x".repeat(64) };
+		const { projectId, runId } = await hub.intakeHandoff({ ...brief, devflow: { branch: "" } }, context);
+		assert.ok(runId !== null);
+		const plan = `${"unbroken-".repeat(20)}\n${"Step\n".repeat(300)}`;
+		await hub.updateDevflow({ runId, stageSummary: plan }, context);
+		await browser.click(ENTRY);
+		await press(started, "Projects");
+		await press(started, TITLE);
+		await browser.wait(`document.querySelector("[data-hub-brief-id]")`);
+		await assertFits(started, "a brief's ID");
+		await press(started, "Pipelines");
+		await browser.wait(`document.querySelector("[data-hub-step-summary]")`);
+		const box = await browser.evaluate<Record<string, boolean>>(`(() => {
+			const one = document.querySelector("[data-hub-step-summary]");
+			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+			const lines = one.innerText.split("\\n").length;
+			one.scrollTop = 50;
+			return { keepsLines: lines > 300, isLow: one.clientHeight > 0 && one.clientHeight <= 10 * rem + 1,
+				scrolls: one.scrollTop === 50, isNarrow: one.scrollWidth <= one.clientWidth + 1 };
+		})()`);
+		assert.deepEqual(box, { keepsLines: true, isLow: true, scrolls: true, isNarrow: true });
+		await assertFits(started, "a long plan");
+		await look(started, `${viewport === PHONE ? "phone" : "desktop"}-long-plan`);
+		assert.equal(hub.snapshot.value.projects[0]?.projectId, projectId);
+		await assertQuiet(started);
+	});
+}
+
 it("T045 shows a run that came to its gate after the connection was cut", { skip: BROWSER_SKIP }, async () => {
 	const started = await opened(DESKTOP);
 	const { browser } = started;

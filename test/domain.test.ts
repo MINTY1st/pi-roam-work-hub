@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diagramProblem, isDateRange, isHttpsUrl, isIsoDate, isSessionId, projectBrief } from "../src/domain/domain.ts";
+import {
+	diagramProblem,
+	isBriefId,
+	isDateRange,
+	isHttpsUrl,
+	isIsoDate,
+	isSessionId,
+	projectBrief,
+} from "../src/domain/domain.ts";
 import type { Diagram, DiagramEdge, DiagramNode, Project } from "../src/own.ts";
+import { BAD_BRIEF_IDS } from "./brief-ids.ts";
 
 test("T001 a PR link is an https URL of at most 500 characters", () => {
 	assert.equal(isHttpsUrl("https://github.com/acme/app/pull/12"), true);
@@ -46,6 +55,11 @@ test("T003 a session id is 1 to 128 letters, digits, hyphens or underscores", ()
 	for (const good of ["a", "0192f0c1-7a2b-7c3d_X", "s".repeat(128)]) assert.equal(isSessionId(good), true, good);
 	for (const refused of ["", " ", "a b", "a/b", "../a", "a\nb", "a\n", "a\u0000", "é", "s".repeat(129)])
 		assert.equal(isSessionId(refused), false, JSON.stringify(refused));
+});
+
+test("T081 a brief's ID is 3 to 64 letters, digits, dots, hyphens or underscores, a letter or digit first", () => {
+	for (const good of ["ABC", "abc-01", "1.2_3", "a--", "x".repeat(64)]) assert.equal(isBriefId(good), true, good);
+	for (const refused of BAD_BRIEF_IDS) assert.equal(isBriefId(refused), false, JSON.stringify(refused));
 });
 
 const node = (id: string): DiagramNode => ({ id, label: id.toUpperCase(), subtitle: "", kind: "service" });

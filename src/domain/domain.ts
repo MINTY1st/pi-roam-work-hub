@@ -1,6 +1,6 @@
 // The hub's rules for a value a schema can't say, and the brief of a project. All pure.
 
-import { type Adr, type Diagram, LIMITS, type Project, type Spec } from "../own.ts";
+import { type Adr, BRIEF_ID_PATTERN, type Diagram, LIMITS, type Project, type Spec } from "../own.ts";
 
 /** Whether `text` is an `https://` URL that is safe as a link: no other scheme, no blanks, no credentials. */
 export function isHttpsUrl(text: string): boolean {
@@ -24,6 +24,13 @@ export function isDateRange(startDate: string | null, dueDate: string | null): b
 /** Whether `text` may be a Pi Roam session's id. */
 export function isSessionId(text: string): boolean {
 	return /^[A-Za-z0-9_-]{1,128}$/.test(text);
+}
+
+const BRIEF_ID = new RegExp(BRIEF_ID_PATTERN);
+
+/** Whether `text` may be a brief's ID. */
+export function isBriefId(text: string): boolean {
+	return BRIEF_ID.test(text);
 }
 
 function repeated(ids: readonly string[]): string | undefined {

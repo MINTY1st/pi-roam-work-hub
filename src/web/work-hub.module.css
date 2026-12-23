@@ -397,6 +397,13 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+.stepSummary {
+	max-block-size: 10rem;
+	overflow-y: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
 .stepDot {
 	inline-size: 0.6rem;
 	block-size: 0.6rem;

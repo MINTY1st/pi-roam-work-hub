@@ -3,7 +3,7 @@
 
 import { eq, invalid, query, type Tx, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ProjectId } from "../contract.ts";
-import { diagramProblem } from "../domain/domain.ts";
+import { diagramProblem, isBriefId } from "../domain/domain.ts";
 import {
 	type Adr,
 	type AdrDraft,
@@ -15,7 +15,15 @@ import {
 	type Spec,
 	type SpecDraft,
 } from "../own.ts";
-import { DevflowRunsTable, ProjectsTable, projectOf, type Tables, TasksTable } from "./tables.ts";
+import {
+	DevflowRunsTable,
+	type ProjectRow,
+	ProjectsTable,
+	projectOf,
+	projectRow,
+	type Tables,
+	TasksTable,
+} from "./tables.ts";
 
 /** One transaction of the store's, with the time all of its writes carry. */
 export interface Write {
@@ -57,14 +65,28 @@ export async function projectNamed({ transaction, tables }: Write, projectId: Pr
 const NO_DIAGRAM: Diagram = { title: "", direction: "lr", nodes: [], edges: [] };
 
 /** A project that comes with its knowledge, as a brief's or the sample does. */
-type WholeProject = ProjectDraft & Partial<Pick<Project, "projectId" | "specs" | "adrs" | "diagram">>;
+type WholeProject = ProjectDraft & Partial<Pick<Project, "projectId" | "briefId" | "specs" | "adrs" | "diagram">>;
+
+const BRIEF_ID_RULE =
+	"a brief's ID is 3 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit";
+
+/** Refuses a brief whose ID is none, or that a project came from already, and names that project. */
+function assertNewBrief(briefId: string | null, projects: readonly ProjectRow[]): void {
+	if (briefId === null) return;
+	if (!isBriefId(briefId)) refuse(BRIEF_ID_RULE);
+	const first = projects.find((project) => project.briefId === briefId);
+	if (first !== undefined) refuse(`the brief ${briefId} already has the project ${first.projectId}`);
+}
 
 export async function createProject(write: Write, draft: WholeProject): Promise<{ projectId: ProjectId }> {
 	const { transaction, tables, atMs } = write;
-	assertRoom((await all(transaction.rows(tables.projects, query(ProjectsTable)))).length, LIMITS.projects, "projects");
-	const { projectId = uuidv7() as ProjectId } = draft;
-	transaction.put(tables.projects, {
+	const rows = await all(transaction.rows(tables.projects, query(ProjectsTable)));
+	const { projectId = uuidv7() as ProjectId, briefId = null } = draft;
+	assertNewBrief(briefId, rows);
+	assertRoom(rows.length, LIMITS.projects, "projects");
+	const project: Project = {
 		projectId,
+		briefId,
 		title: titleOf(draft.title),
 		summary: draft.summary ?? "",
 		background: draft.background ?? "",
@@ -74,7 +96,8 @@ export async function createProject(write: Write, draft: WholeProject): Promise<
 		diagram: draft.diagram ?? NO_DIAGRAM,
 		createdAtMs: atMs,
 		updatedAtMs: atMs,
-	});
+	};
+	transaction.put(tables.projects, projectRow(project));
 	return { projectId };
 }
 
@@ -85,7 +108,8 @@ async function changeProject(
 	change: (project: Project) => Partial<Project>,
 ): Promise<void> {
 	const project = await projectNamed(write, projectId);
-	write.transaction.put(write.tables.projects, { ...project, ...change(project), updatedAtMs: write.atMs });
+	const next: Project = { ...project, ...change(project), briefId: project.briefId, updatedAtMs: write.atMs };
+	write.transaction.put(write.tables.projects, projectRow(next));
 }
 
 export async function updateProject(write: Write, { projectId, ...change }: ProjectChange): Promise<null> {

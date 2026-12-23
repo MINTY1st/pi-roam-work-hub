@@ -37,10 +37,21 @@ function ProjectChip({ status }: { readonly status: ProjectStatus }) {
 	);
 }
 
+/** The ID of the brief a project came from; nothing for a project without one. */
+function BriefIdChip({ briefId }: Pick<Project, "briefId">) {
+	const text = useTexts();
+	if (briefId === null) return null;
+	return (
+		<Chip.Root data-hub-brief-id={briefId} variant="soft">
+			<Chip.Label>{text("briefIdLabel", briefId)}</Chip.Label>
+		</Chip.Root>
+	);
+}
+
 export function ProjectCard({ project }: { readonly project: Project }) {
 	const text = useTexts();
 	const { tasks } = useHub();
-	const { projectId, title, summary, status, specs, adrs } = project;
+	const { projectId, briefId, title, summary, status, specs, adrs } = project;
 	const open = tasks.filter((task) => task.projectId === projectId && task.column !== "done").length;
 	return (
 		<Card render={<li />}>
@@ -48,6 +59,7 @@ export function ProjectCard({ project }: { readonly project: Project }) {
 				<Stack align="center" direction="row" gap="small" wrap="wrap">
 					<HubLink route={{ view: "project", projectId, tab: "knowledge" }}>{title}</HubLink>
 					<ProjectChip status={status} />
+					<BriefIdChip briefId={briefId} />
 				</Stack>
 				{summary === "" ? null : <Text>{summary}</Text>}
 				<Text className={styles.muted}>{text("projectCounts", specs.length, adrs.length, open)}</Text>
@@ -165,7 +177,7 @@ function ProjectPart({ project, tab }: { readonly project: Project; readonly tab
 function ProjectHead({ project }: { readonly project: Project }) {
 	const action = useAction();
 	const [editing, setEditing] = useState(false);
-	const { title, summary, status } = project;
+	const { briefId, title, summary, status } = project;
 	if (editing) return <ProjectForm onClose={() => setEditing(false)} project={project} />;
 	return (
 		<Stack align="stretch" gap="small">
@@ -175,6 +187,7 @@ function ProjectHead({ project }: { readonly project: Project }) {
 						{title}
 					</Heading>
 					<ProjectChip status={status} />
+					<BriefIdChip briefId={briefId} />
 				</Stack>
 				<ProjectActions action={action} onEdit={() => setEditing(true)} project={project} />
 			</Stack>
