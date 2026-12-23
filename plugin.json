@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "minty.work-hub",
+	"version": "0.1.0",
+	"title": "Work Hub",
+	"description": "Project knowledge, a board, devflow approval gates and handoffs, for the owner only.",
+	"icon": "view_column_2",
+	"requires": ["pi.chrome"]
+}

@@ -1,0 +1,203 @@
+// The agents' tools with an agent on a faux model: its scripts write the hub and the owner sees it, no script decides a
+// gate, and the tools go with Work on This device and with their switches.
+
+import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
+import { afterEach, beforeEach, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	owner as machineOwner,
+	type PagePerson,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { WorkHubToolsKind } from "../contract.ts";
+import { WorkHubRemote } from "../own.ts";
+import { pluginCopy } from "./plugin-copy.ts";
+
+const WRITES = ["write_knowledge", "write_diagram", "manage_tasks", "update_devflow", "handoff"] as const;
+const TOOLS = "tools.minty__work_hub__tools__";
+
+let plugin: string;
+let server: TestServer;
+let harness: TestHarness;
+let owner: PagePerson;
+
+beforeEach(async () => {
+	plugin = await pluginCopy();
+	server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+	owner = await machineOwner(server, context);
+	harness = await testHarness(server, { plugins: [plugin] }, context);
+});
+
+afterEach(async () => {
+	try {
+		await harness?.close(context);
+	} finally {
+		await server?.close(context);
+		await rm(plugin, { recursive: true, force: true });
+	}
+});
+
+/** Runs `code` as the agent's script; the text of what it came to. */
+async function script(code: string): Promise<string> {
+	harness.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("Done.")]),
+	]);
+	assert.equal((await harness.ask("Go on.", context)).status, "done");
+	const text = harness.results().at(-1)?.text;
+	assert.ok(text !== undefined, "the script answered");
+	return text;
+}
+
+/** The JSON a script returned. */
+async function answer(code: string) {
+	const text = await script(code);
+	assert.ok(text.includes("{"), text);
+	return JSON.parse(text.slice(text.indexOf("{")));
+}
+
+/** The owner's own page of the hub. */
+async function ownersHub() {
+	const hub = (await server.client(owner, context)).hold(WorkHubRemote, {}, context);
+	await until(hub.snapshot, ({ version }) => version === 1, within("the hub", context));
+	return hub;
+}
+
+const REQUIREMENTS = "Slow today\\n## Specs\\n- Fast: under 50 ms\\n## Tasks\\n- [ ] Index\\n- [x] Sketch";
+
+it("T029 starts a project from notes and reads it back, and the owner sees it at once", async () => {
+	const hub = await ownersHub();
+	const { made, read } = await answer(
+		`const made = await ${TOOLS}handoff({ title: "Search", requirements: "${REQUIREMENTS}" });
+		const read = await ${TOOLS}read({ projectId: made.projectId });
+		return { made, read };`,
+	);
+	assert.deepEqual([made.taskIds.length, made.runId], [2, null]);
+	assert.deepEqual([read.project.title, read.project.background], ["Search", "Slow today"]);
+	assert.deepEqual([read.project.specs[0]?.title, read.project.specs[0]?.detail], ["Fast", "under 50 ms"]);
+	await until(hub.snapshot, ({ projects }) => projects.length === 1, within("the project", context));
+	const { projects, tasks } = hub.snapshot.value;
+	assert.equal(projects[0]?.projectId, made.projectId);
+	assert.deepEqual(tasks.map(({ title, column }) => [title, column]).sort(), [
+		["Index", "backlog"],
+		["Sketch", "done"],
+	]);
+});
+
+it("T030 writes knowledge, a diagram and the board, linking the session it works in", async () => {
+	const hub = await ownersHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const { knowledge, tasks } = await answer(
+		`const projectId = "${projectId}";
+		const knowledge = await ${TOOLS}write_knowledge({ projectId, project: { summary: "Find things" },
+			specs: [{ title: "Fast" }, { title: "Offline" }], adrs: [{ title: "Use SQLite", status: "accepted" }] });
+		await ${TOOLS}write_knowledge({ projectId, removeSpecs: [knowledge.specIds[1]] });
+		await ${TOOLS}write_diagram({ projectId, diagram: { title: "Flow", direction: "lr",
+			nodes: [{ id: "page", label: "Page", subtitle: "", kind: "actor" }, { id: "index", label: "Index", subtitle: "", kind: "store" }],
+			edges: [{ id: "asks", from: "page", to: "index", label: "asks" }] } });
+		const tasks = await ${TOOLS}manage_tasks({ create: [{ projectId, title: "Index" }, { projectId, title: "Extra" }], linkCurrentSession: true });
+		await ${TOOLS}manage_tasks({ update: [{ taskId: tasks.taskIds[0], column: "review" }], remove: [tasks.taskIds[1]] });
+		return { knowledge, tasks };`,
+	);
+	await until(
+		hub.snapshot,
+		({ tasks: [task, extra] }) => task?.column === "review" && extra === undefined,
+		within("the board", context),
+	);
+	const [project] = hub.snapshot.value.projects;
+	assert.deepEqual([project?.summary, project?.specs.map(({ title }) => title)], ["Find things", ["Fast"]]);
+	assert.deepEqual([project?.adrs[0]?.adrId, project?.adrs[0]?.status], [knowledge.adrIds[0], "accepted"]);
+	assert.deepEqual([project?.diagram.nodes.length, project?.diagram.edges[0]?.label], [2, "asks"]);
+	assert.deepEqual(
+		hub.snapshot.value.tasks.map(({ taskId, sessionId }) => [taskId, sessionId]),
+		[[tasks.taskIds[0], sessionOf(harness.workspace)]],
+	);
+});
+
+it("T031 reports a devflow run up to its gate, and has no way through the gate", async () => {
+	const hub = await ownersHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const { runId, refusals, names } = await answer(
+		`const { runId } = await ${TOOLS}update_devflow({ create: { projectId: "${projectId}", title: "Search" } });
+		await ${TOOLS}update_devflow({ update: { runId, testsPassed: 9, testsTotal: 10, mustFixCount: 1, gateStatus: "awaiting_approval" } });
+		const refusals = {};
+		const tries = { approved: { gateStatus: "approved" }, changes_requested: { gateStatus: "changes_requested" },
+			completed: { gateStatus: "completed" }, running: { gateStatus: "running", currentStage: "implement" } };
+		for (const [name, change] of Object.entries(tries)) {
+			refusals[name] = await ${TOOLS}update_devflow({ update: { runId, ...change } }).then(() => "ok", () => "refused");
+		}
+		const names = Object.keys(tools).filter((name) => name.startsWith("minty__work_hub") && /gate|approve|decide/.test(name));
+		return { runId, refusals, names };`,
+	);
+	assert.deepEqual(refusals, {
+		approved: "refused",
+		changes_requested: "refused",
+		completed: "refused",
+		running: "refused",
+	});
+	assert.deepEqual(names, []);
+	await until(hub.snapshot, ({ summary }) => summary.pendingApprovalsCount === 1, within("the gate", context));
+	const [run] = hub.snapshot.value.devflows;
+	assert.deepEqual([run?.runId, run?.testsPassed, run?.testsTotal, run?.mustFixCount], [runId, 9, 10, 1]);
+	assert.deepEqual([run?.currentStage, run?.gateStatus, run?.decisions], ["design", "awaiting_approval", []]);
+});
+
+it("T032 refuses reads and writes once the session's agents lose Work on This device", async () => {
+	const hub = await ownersHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const tries = `const outcome = (call) => call.then(() => "ok", (error) => String(error.message ?? error));
+		return { read: await outcome(${TOOLS}read({})),
+			write: await outcome(${TOOLS}manage_tasks({ create: [{ projectId: "${projectId}", title: "Index" }] })) };`;
+	assert.deepEqual(await answer(tries), { read: "ok", write: "ok" });
+	const party = { kind: "agent", session: sessionOf(harness.workspace) } as const;
+	await server.host.root(
+		async (scope) => {
+			const { thing } = await scope.get(OneThing, { kind: ThisDevice.name });
+			const device = await until(thing, (id) => id !== "", within("This device", scope));
+			const here = await scope.get(Workspace, { workspace: harness.workspace });
+			assert.ok(here.setRole, "the owner may share");
+			await here.setRole({ party, role: "none", thing: device }, scope);
+		},
+		context,
+		{ principal: owner },
+	);
+	const { read, write } = await answer(tries);
+	assert.match(read, /Work on This device/);
+	assert.match(write, /Work on This device/);
+	assert.equal(hub.snapshot.value.tasks.length, 1);
+});
+
+it("T033 takes a tool from the agents while its switch is off, and leaves the others", async () => {
+	const names = `return { names: Object.keys(tools).filter((name) => name.startsWith("minty__work_hub__tools__")).sort(),
+		read: (await ${TOOLS}read({})).summary };`;
+	const before = await answer(names);
+	assert.ok(before.names.includes("minty__work_hub__tools__write_knowledge"));
+	await server.host.root(
+		async (scope) => {
+			const { thing } = await scope.get(OneThing, { kind: WorkHubToolsKind.name });
+			const held = await until(thing, (id) => id !== "", within("the tools", scope));
+			const pi = await (await scope.get(Things, {})).pi({}, scope);
+			const kind = await scope.get(WorkHubToolsKind.contract, { workspace: pi, thing: held as never });
+			const edit = withTicks(kind, "edit");
+			assert.ok(edit, "the owner may switch");
+			for (const tool of WRITES) await edit.switchTool({ tool, on: false }, scope);
+		},
+		context,
+		{ principal: owner },
+	);
+	const after = await answer(names);
+	assert.deepEqual(
+		before.names.filter((name: string) => !after.names.includes(name)),
+		WRITES.map((tool) => `minty__work_hub__tools__${tool}`).sort(),
+	);
+	assert.equal(after.read.activeProjectsCount, 0);
+});

@@ -1,0 +1,372 @@
+// What the hub's own facets share: the shapes of its data and the two objects on the server. `WorkHubRemote` is the
+// owner's page; `WorkHubAgentRemote` a session's agents', which has no way to decide a gate. The shapes that are stored
+// (`Spec`, `Adr`, `Diagram`, `DevflowStage`, `GateDecision`) carry no bounds, so a changed rule needs no migration; the
+// methods' arguments do, and `domain.ts` checks what a schema can't say.
+
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	Server,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import { DevflowRunId, ProjectId, TaskId } from "./contract.ts";
+import { workHubPlugin } from "./plugin.ts";
+
+/** How much the hub keeps: a page holds all of it as one value. */
+export const LIMITS = {
+	projects: 200,
+	tasks: 500,
+	devflows: 500,
+	specs: 100,
+	adrs: 100,
+	nodes: 30,
+	edges: 60,
+	tags: 10,
+	decisions: 50,
+	title: 160,
+	summary: 400,
+	text: 2000,
+	background: 8000,
+	url: 500,
+	branch: 200,
+	id: 128,
+} as const;
+
+export const PROJECT_STATUSES = ["active", "paused", "completed", "archived"] as const;
+export const ADR_STATUSES = ["proposed", "accepted", "superseded", "deprecated"] as const;
+export const NODE_KINDS = ["actor", "service", "store", "decision", "artifact"] as const;
+export const TASK_COLUMNS = ["backlog", "in_progress", "review", "done"] as const;
+export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+export const DEVFLOW_STAGES = ["design", "implement", "verify", "stage1", "stage2", "pr"] as const;
+
+export const ProjectStatus = oneOf(...PROJECT_STATUSES);
+export type ProjectStatus = Static<typeof ProjectStatus>;
+export const AdrStatus = oneOf(...ADR_STATUSES);
+export type AdrStatus = Static<typeof AdrStatus>;
+export const DiagramDirection = oneOf("lr", "tb");
+export type DiagramDirection = Static<typeof DiagramDirection>;
+export const NodeKind = oneOf(...NODE_KINDS);
+export type NodeKind = Static<typeof NodeKind>;
+export const TaskColumn = oneOf(...TASK_COLUMNS);
+export type TaskColumn = Static<typeof TaskColumn>;
+export const TaskPriority = oneOf(...TASK_PRIORITIES);
+export type TaskPriority = Static<typeof TaskPriority>;
+export const StageKey = oneOf(...DEVFLOW_STAGES);
+export type StageKey = Static<typeof StageKey>;
+export const StageStatus = oneOf("pending", "active", "passed", "changes_requested");
+export type StageStatus = Static<typeof StageStatus>;
+export const GateStatus = oneOf("running", "awaiting_approval", "approved", "changes_requested", "completed");
+export type GateStatus = Static<typeof GateStatus>;
+export const GateAction = oneOf("approve", "request_changes");
+export type GateAction = Static<typeof GateAction>;
+
+export const Spec = obj({ specId: str(), title: str(), detail: str() });
+export type Spec = Static<typeof Spec>;
+
+export const Adr = obj({
+	adrId: str(),
+	title: str(),
+	status: AdrStatus,
+	context: str(),
+	decision: str(),
+	rationale: str(),
+	alternatives: str(),
+	updatedAtMs: int(),
+});
+export type Adr = Static<typeof Adr>;
+
+export const DiagramNode = obj({ id: str(), label: str(), subtitle: str(), kind: NodeKind });
+export type DiagramNode = Static<typeof DiagramNode>;
+export const DiagramEdge = obj({ id: str(), from: str(), to: str(), label: str() });
+export type DiagramEdge = Static<typeof DiagramEdge>;
+export const Diagram = obj({
+	title: str(),
+	direction: DiagramDirection,
+	nodes: arr(DiagramNode),
+	edges: arr(DiagramEdge),
+});
+export type Diagram = Static<typeof Diagram>;
+
+export const DevflowStage = obj({ stage: StageKey, status: StageStatus, summary: str() });
+export type DevflowStage = Static<typeof DevflowStage>;
+
+/** One decision at a gate. Only an owner makes one, so the actor has one value. */
+export const GateDecision = obj({
+	action: GateAction,
+	stage: StageKey,
+	note: str(),
+	actor: lit("owner"),
+	/** Whether it was approved although must-fix findings were left. */
+	overrideMustFix: bool(),
+	atMs: int(),
+});
+export type GateDecision = Static<typeof GateDecision>;
+
+const Nullable = union([str(), nul()]);
+
+export const Project = obj({
+	projectId: ProjectId,
+	title: str(),
+	summary: str(),
+	background: str(),
+	status: ProjectStatus,
+	specs: arr(Spec),
+	adrs: arr(Adr),
+	diagram: Diagram,
+	createdAtMs: int(),
+	updatedAtMs: int(),
+});
+export type Project = Static<typeof Project>;
+
+export const Task = obj({
+	taskId: TaskId,
+	projectId: ProjectId,
+	title: str(),
+	description: str(),
+	column: TaskColumn,
+	priority: TaskPriority,
+	order: int(),
+	sessionId: Nullable,
+	startDate: Nullable,
+	dueDate: Nullable,
+	tags: arr(str()),
+	createdAtMs: int(),
+	updatedAtMs: int(),
+});
+export type Task = Static<typeof Task>;
+
+export const DevflowRun = obj({
+	runId: DevflowRunId,
+	projectId: ProjectId,
+	taskId: Nullable,
+	sessionId: Nullable,
+	title: str(),
+	branch: str(),
+	prUrl: Nullable,
+	currentStage: StageKey,
+	gateStatus: GateStatus,
+	testsPassed: int(),
+	testsTotal: int(),
+	mustFixCount: int(),
+	stages: arr(DevflowStage),
+	decisions: arr(GateDecision),
+	createdAtMs: int(),
+	updatedAtMs: int(),
+});
+export type DevflowRun = Static<typeof DevflowRun>;
+
+export const WorkHubSummary = obj({
+	activeProjectsCount: int(),
+	inProgressTasksCount: int(),
+	pendingApprovalsCount: int(),
+	mustFixRunsCount: int(),
+});
+export type WorkHubSummary = Static<typeof WorkHubSummary>;
+
+export const WorkHubSnapshot = obj({
+	version: lit(1),
+	projects: arr(Project),
+	tasks: arr(Task),
+	devflows: arr(DevflowRun),
+	summary: WorkHubSummary,
+});
+export type WorkHubSnapshot = Static<typeof WorkHubSnapshot>;
+
+export const Title = str({ min: 1, max: LIMITS.title });
+const LongText = str({ max: LIMITS.text });
+const LinkedSession = union([str({ min: 1, max: LIMITS.id }), nul()]);
+export const DateText = union([str({ min: 10, max: 10 }), nul()]);
+const PrUrl = union([str({ min: 1, max: LIMITS.url }), nul()]);
+const Count = int({ min: 0, max: 1_000_000 });
+const Tags = arr(str({ min: 1, max: 32 }), { max: LIMITS.tags });
+
+export const ProjectDraft = obj({
+	title: Title,
+	summary: opt(str({ max: LIMITS.summary })),
+	background: opt(str({ max: LIMITS.background })),
+});
+export type ProjectDraft = Static<typeof ProjectDraft>;
+
+const PROJECT_FIELDS = {
+	title: opt(Title),
+	summary: opt(str({ max: LIMITS.summary })),
+	background: opt(str({ max: LIMITS.background })),
+	status: opt(ProjectStatus),
+};
+export const ProjectFields = obj(PROJECT_FIELDS);
+export const ProjectChange = obj({ projectId: ProjectId, ...PROJECT_FIELDS });
+export type ProjectChange = Static<typeof ProjectChange>;
+
+/** A spec to add, or with its id to replace. */
+export const SpecDraft = obj({ specId: opt(str({ min: 1, max: LIMITS.id })), title: Title, detail: opt(LongText) });
+export type SpecDraft = Static<typeof SpecDraft>;
+
+/** A decision record to add, or with its id to replace. */
+export const AdrDraft = obj({
+	adrId: opt(str({ min: 1, max: LIMITS.id })),
+	title: Title,
+	status: opt(AdrStatus),
+	context: opt(LongText),
+	decision: opt(LongText),
+	rationale: opt(LongText),
+	alternatives: opt(LongText),
+});
+export type AdrDraft = Static<typeof AdrDraft>;
+
+const NodeId = str({ min: 1, max: 64 });
+export const DiagramDraft = obj({
+	title: str({ max: LIMITS.title }),
+	direction: DiagramDirection,
+	nodes: arr(obj({ id: NodeId, label: str({ min: 1, max: 80 }), subtitle: str({ max: 120 }), kind: NodeKind })),
+	edges: arr(obj({ id: NodeId, from: NodeId, to: NodeId, label: str({ max: 80 }) })),
+});
+
+const TASK_FIELDS = {
+	description: opt(LongText),
+	column: opt(TaskColumn),
+	priority: opt(TaskPriority),
+	sessionId: opt(LinkedSession),
+	startDate: opt(DateText),
+	dueDate: opt(DateText),
+	tags: opt(Tags),
+};
+export const TaskDraft = obj({ projectId: ProjectId, title: Title, ...TASK_FIELDS });
+export type TaskDraft = Static<typeof TaskDraft>;
+/** A task's change. `order` is its place among the tasks of its column, from 0. */
+export const TaskChange = obj({
+	taskId: TaskId,
+	title: opt(Title),
+	order: opt(int({ min: 0, max: LIMITS.tasks })),
+	...TASK_FIELDS,
+});
+export type TaskChange = Static<typeof TaskChange>;
+
+export const DevflowDraft = obj({
+	projectId: ProjectId,
+	title: Title,
+	branch: opt(str({ max: LIMITS.branch })),
+	taskId: opt(union([TaskId, nul()])),
+	sessionId: opt(LinkedSession),
+	prUrl: opt(PrUrl),
+});
+export type DevflowDraft = Static<typeof DevflowDraft>;
+
+/** A run's progress. The gate can be opened for approval or left running here, never decided. */
+export const DevflowProgress = obj({
+	runId: DevflowRunId,
+	title: opt(Title),
+	branch: opt(str({ max: LIMITS.branch })),
+	sessionId: opt(LinkedSession),
+	prUrl: opt(PrUrl),
+	currentStage: opt(StageKey),
+	stageSummary: opt(str({ max: LIMITS.summary })),
+	gateStatus: opt(oneOf("running", "awaiting_approval")),
+	testsPassed: opt(Count),
+	testsTotal: opt(Count),
+	mustFixCount: opt(Count),
+});
+export type DevflowProgress = Static<typeof DevflowProgress>;
+
+export const GateDecisionDraft = obj({
+	runId: DevflowRunId,
+	/** The stage the owner saw at the gate: a decision on another one is refused, so no click decides twice. */
+	stage: StageKey,
+	action: GateAction,
+	note: str({ max: LIMITS.text }),
+	overrideMustFix: opt(bool()),
+});
+export type GateDecisionDraft = Static<typeof GateDecisionDraft>;
+
+export const HandoffDraft = obj({
+	title: Title,
+	summary: opt(str({ max: LIMITS.summary })),
+	background: opt(str({ max: LIMITS.background })),
+	specs: arr(obj({ title: Title, detail: opt(LongText) }), { max: LIMITS.specs }),
+	adrs: arr(obj({ title: Title, decision: opt(LongText) }), { max: LIMITS.adrs }),
+	tasks: arr(obj({ title: Title, done: opt(bool()) }), { min: 1, max: 100 }),
+	priority: opt(TaskPriority),
+	dueDate: opt(DateText),
+	sessionId: opt(LinkedSession),
+	/** A devflow run made with it, on this branch. */
+	devflow: opt(obj({ branch: str({ max: LIMITS.branch }) })),
+});
+export type HandoffDraft = Static<typeof HandoffDraft>;
+
+export const HandoffAnswer = obj({
+	projectId: ProjectId,
+	taskIds: arr(TaskId),
+	runId: union([DevflowRunId, nul()]),
+});
+export type HandoffAnswer = Static<typeof HandoffAnswer>;
+
+/** What the owner's page and a session's agents may both write. */
+export const SHARED_METHODS = {
+	updateProject: method(ProjectChange),
+	putSpec: method(obj({ projectId: ProjectId, spec: SpecDraft }), obj({ specId: str() })),
+	removeSpec: method(obj({ projectId: ProjectId, specId: str() })),
+	putAdr: method(obj({ projectId: ProjectId, adr: AdrDraft }), obj({ adrId: str() })),
+	removeAdr: method(obj({ projectId: ProjectId, adrId: str() })),
+	setDiagram: method(obj({ projectId: ProjectId, diagram: DiagramDraft })),
+	createTask: method(TaskDraft, obj({ taskId: TaskId })),
+	updateTask: method(TaskChange),
+	deleteTask: method(obj({ taskId: TaskId })),
+	createDevflow: method(DevflowDraft, obj({ runId: DevflowRunId })),
+	updateDevflow: method(DevflowProgress),
+	intakeHandoff: method(HandoffDraft, HandoffAnswer),
+};
+
+/** What only an owner may do. */
+export const OWNER_METHODS = {
+	createProject: method(ProjectDraft, obj({ projectId: ProjectId })),
+	deleteProject: method(obj({ projectId: ProjectId })),
+	deleteDevflow: method(obj({ runId: DevflowRunId })),
+	decideGate: method(GateDecisionDraft),
+};
+
+/** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
+export const WorkHubRemote = workHubPlugin.remote("hub", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { snapshot: WorkHubSnapshot },
+	methods: { ...SHARED_METHODS, ...OWNER_METHODS },
+});
+
+/** What an agent asks to read: everything in short, or one project (or run) whole. */
+export const ReadQuery = obj({
+	projectId: opt(ProjectId),
+	runId: opt(DevflowRunId),
+	column: opt(TaskColumn),
+});
+export type ReadQuery = Static<typeof ReadQuery>;
+
+export const ReadAnswer = obj({
+	projects: arr(obj({ projectId: ProjectId, title: str(), summary: str(), status: ProjectStatus })),
+	/** The project asked for, whole; none when no project was. */
+	project: union([Project, nul()]),
+	tasks: arr(Task),
+	devflows: arr(DevflowRun),
+	summary: WorkHubSummary,
+});
+export type ReadAnswer = Static<typeof ReadAnswer>;
+
+/** The hub for one session's agents: held by that session's worker, each call asking for Work on This device. */
+export const WorkHubAgentRemote = workHubPlugin.remote("agent", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: { read: method(ReadQuery, ReadAnswer), ...SHARED_METHODS },
+});

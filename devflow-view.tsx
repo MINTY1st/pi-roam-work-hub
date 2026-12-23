@@ -1,0 +1,306 @@
+// The devflow runs: those that need the owner first, each with its stages, its checks and the owner's gate.
+
+import {
+	Button,
+	ButtonLink,
+	Card,
+	Chip,
+	CopyButton,
+	Form,
+	Heading,
+	Meter,
+	Stack,
+	Text,
+} from "@earendil-works/elanor-react";
+import { AddIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
+import { useState } from "react";
+import type { ProjectId } from "./contract.ts";
+import { runStatus, sortedRuns } from "./devflow-logic.ts";
+import { isHttpsUrl } from "./domain.ts";
+import { Gate } from "./gate-form.tsx";
+import {
+	Disclosure,
+	FormFoot,
+	HubLink,
+	isSessionText,
+	ProjectChoice,
+	RemoveButton,
+	Section,
+	SessionField,
+	SessionLink,
+	TextField,
+	useHub,
+	useTexts,
+} from "./hub-kit.tsx";
+import { type DevflowRun, type GateStatus, LIMITS } from "./own.ts";
+import { Stepper } from "./stepper.tsx";
+import styles from "./work-hub.module.css";
+
+const GATE_TONES = {
+	running: "neutral",
+	awaiting_approval: "warning",
+	approved: "positive",
+	changes_requested: "negative",
+	completed: "neutral",
+} as const;
+
+export function GateChip({ status }: { readonly status: GateStatus }) {
+	const text = useTexts();
+	return (
+		<Chip.Root semantic={GATE_TONES[status]} variant="soft">
+			<Chip.Label>{text("gateStatus", status)}</Chip.Label>
+		</Chip.Root>
+	);
+}
+
+/** Every run, or the one an address names. */
+export function DevflowView({ runId }: { readonly runId: string | null }) {
+	const text = useTexts();
+	const { devflows } = useHub();
+	if (runId === null) return <RunLists runs={devflows} />;
+	const run = devflows.find((candidate) => candidate.runId === runId);
+	return (
+		<Stack align="stretch" gap="medium">
+			<div>
+				<HubLink route={{ view: "devflow", runId: null }}>{text("allRuns")}</HubLink>
+			</div>
+			{run === undefined ? <Text>{text("gone")}</Text> : <RunCard run={run} />}
+		</Stack>
+	);
+}
+
+export function RunsOf({ projectId }: { readonly projectId: ProjectId }) {
+	const { devflows } = useHub();
+	return <RunLists projectId={projectId} runs={devflows.filter((run) => run.projectId === projectId)} />;
+}
+
+type RunListsProps = { readonly runs: readonly DevflowRun[]; readonly projectId?: ProjectId };
+
+function RunLists({ runs, projectId }: RunListsProps) {
+	const text = useTexts();
+	const { projects } = useHub();
+	const [adding, setAdding] = useState(false);
+	const { urgent, underWay, completed } = sortedRuns(runs);
+	return (
+		<Stack align="stretch" gap="large">
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
+				<Heading level={projectId === undefined ? 1 : 2} size={3}>
+					{text("gates")}
+				</Heading>
+				<Button
+					density="compact"
+					disabled={projects.length === 0}
+					hierarchy="secondary"
+					iconStart={<AddIcon />}
+					onClick={() => setAdding(true)}
+				>
+					{text("newRun")}
+				</Button>
+			</Stack>
+			{adding ? <RunForm onClose={() => setAdding(false)} projectId={projectId} /> : null}
+			{runs.length === 0 ? <Text>{text("noRuns")}</Text> : null}
+			{urgent.length === 0 ? null : (
+				<Section title={text("needsAttention")}>
+					<RunCards runs={urgent} />
+				</Section>
+			)}
+			{underWay.length === 0 ? null : (
+				<Section title={text("otherRuns")}>
+					<RunCards runs={underWay} />
+				</Section>
+			)}
+			{completed.length === 0 ? null : (
+				<Disclosure label={text("completedRuns", completed.length)}>
+					<RunCards runs={completed} />
+				</Disclosure>
+			)}
+		</Stack>
+	);
+}
+
+function RunCards({ runs }: { readonly runs: readonly DevflowRun[] }) {
+	return (
+		<div className={styles.runs}>
+			{runs.map((run) => (
+				<RunCard key={run.runId} run={run} />
+			))}
+		</div>
+	);
+}
+
+function RunCard({ run }: { readonly run: DevflowRun }) {
+	const { runId, gateStatus, currentStage, title, stages } = run;
+	const isUrgent = gateStatus === "awaiting_approval" || gateStatus === "changes_requested";
+	return (
+		<Card
+			className={isUrgent ? styles.urgent : undefined}
+			data-hub-run={runId}
+			render={<article aria-label={title} />}
+		>
+			<Stack align="stretch" gap="medium">
+				<RunHead run={run} />
+				<Stepper current={currentStage} stages={stages} title={title} />
+				<RunChecks run={run} />
+				<RunLinks run={run} />
+				{gateStatus === "awaiting_approval" ? <Gate key={currentStage} run={run} /> : null}
+				<Decisions run={run} />
+			</Stack>
+		</Card>
+	);
+}
+
+function RunHead({ run }: { readonly run: DevflowRun }) {
+	const text = useTexts();
+	const { hub, projects } = useHub();
+	const { runId, projectId, title, gateStatus } = run;
+	const project = projects.find((candidate) => candidate.projectId === projectId);
+	return (
+		<Stack align="start" direction="row" gap="auto" wrap="wrap">
+			<Stack align="center" direction="row" gap="small" wrap="wrap">
+				<HubLink route={{ view: "devflow", runId }}>{title}</HubLink>
+				<GateChip status={gateStatus} />
+				{project === undefined ? null : (
+					<HubLink route={{ view: "project", projectId, tab: "devflow" }}>{project.title}</HubLink>
+				)}
+			</Stack>
+			<Stack direction="row" gap="xxSmall">
+				<CopyButton
+					copiedLabel={text("copied")}
+					density="compact"
+					errorLabel={text("copyFailed")}
+					value={runStatus(run, project?.title ?? "")}
+				>
+					{text("copyStatus")}
+				</CopyButton>
+				<RemoveButton
+					name={title}
+					onConfirm={async (context) => {
+						await hub.deleteDevflow({ runId }, context);
+					}}
+				/>
+			</Stack>
+		</Stack>
+	);
+}
+
+function RunChecks({ run }: { readonly run: DevflowRun }) {
+	const text = useTexts();
+	const { testsPassed, testsTotal, mustFixCount } = run;
+	return (
+		<Stack align="center" direction="row" gap="medium" wrap="wrap">
+			<Meter.Root
+				className={styles.meter}
+				getAriaValueText={() => text("testCount", testsPassed, testsTotal)}
+				max={Math.max(testsTotal, 1)}
+				semantic={testsPassed < testsTotal ? "warning" : "neutral"}
+				value={testsPassed}
+			>
+				<Stack align="center" direction="row" gap="auto">
+					<Meter.Label>{text("tests")}</Meter.Label>
+					<Meter.Value>{() => text("testCount", testsPassed, testsTotal)}</Meter.Value>
+				</Stack>
+				<Meter.Track>
+					<Meter.Indicator />
+				</Meter.Track>
+			</Meter.Root>
+			<Chip.Root data-hub-must-fix={mustFixCount} semantic={mustFixCount > 0 ? "warning" : "neutral"} variant="soft">
+				<Chip.Label>{text("mustFix", mustFixCount)}</Chip.Label>
+			</Chip.Root>
+		</Stack>
+	);
+}
+
+function RunLinks({ run }: { readonly run: DevflowRun }) {
+	const text = useTexts();
+	const { branch, prUrl, sessionId } = run;
+	return (
+		<Stack align="center" direction="row" gap="small" wrap="wrap">
+			{branch === "" ? null : (
+				<>
+					<code className={styles.branch}>{branch}</code>
+					<CopyButton
+						aria-label={text("copyBranch")}
+						copiedLabel={text("copied")}
+						density="compact"
+						errorLabel={text("copyFailed")}
+						value={branch}
+					/>
+				</>
+			)}
+			{prUrl !== null && isHttpsUrl(prUrl) ? (
+				<ButtonLink
+					density="compact"
+					hierarchy="tertiary"
+					href={prUrl}
+					iconStart={<OpenInNewIcon />}
+					rel="noopener noreferrer"
+					target="_blank"
+				>
+					{text("openPr")}
+				</ButtonLink>
+			) : null}
+			<SessionLink sessionId={sessionId} />
+		</Stack>
+	);
+}
+
+/** What the owner decided at this run's gates, the latest first. */
+function Decisions({ run }: { readonly run: DevflowRun }) {
+	const text = useTexts();
+	const { decisions } = run;
+	if (decisions.length === 0) return null;
+	return (
+		<Disclosure label={text("history", decisions.length)}>
+			<ol className={styles.plainList}>
+				{decisions.toReversed().map(({ atMs, action, stage, note, overrideMustFix }) => (
+					<li key={`${atMs}-${stage}-${action}`}>
+						<span>{text("decided", action, stage, overrideMustFix)}</span>{" "}
+						<time className={styles.muted} dateTime={new Date(atMs).toISOString()}>
+							{text("moment", atMs)}
+						</time>
+						{note === "" ? null : <p className={styles.written}>{note}</p>}
+					</li>
+				))}
+			</ol>
+		</Disclosure>
+	);
+}
+
+type RunFormProps = { readonly projectId?: ProjectId; readonly onClose: () => void };
+
+function RunForm({ projectId, onClose }: RunFormProps) {
+	const text = useTexts();
+	const { hub, projects } = useHub();
+	const action = useAction();
+	const [chosen, setChosen] = useState(projectId ?? projects[0]?.projectId ?? null);
+	const [title, setTitle] = useState("");
+	const [branch, setBranch] = useState("");
+	const [sessionId, setSessionId] = useState("");
+	const session = sessionId.trim();
+	const submit = async () => {
+		if (chosen === null) return;
+		const draft = { projectId: chosen, title: title.trim(), branch: branch.trim() };
+		const made = await action.run((context) =>
+			hub.createDevflow({ ...draft, sessionId: session === "" ? null : session }, context),
+		);
+		if (made.kind === "done") onClose();
+	};
+	return (
+		<Card>
+			<Form aria-label={text("newRun")} onFormSubmit={() => void submit()}>
+				<Stack align="stretch" gap="medium">
+					{projectId === undefined ? <ProjectChoice onPick={setChosen} value={chosen} /> : null}
+					<TextField label={text("titleField")} max={LIMITS.title} onChange={setTitle} required value={title} />
+					<TextField label={text("branchField")} max={LIMITS.branch} onChange={setBranch} value={branch} />
+					<SessionField onChange={setSessionId} value={sessionId} />
+					<FormFoot
+						act={text("save")}
+						action={action}
+						disabled={title.trim() === "" || !isSessionText(sessionId)}
+						onCancel={onClose}
+					/>
+				</Stack>
+			</Form>
+		</Card>
+	);
+}

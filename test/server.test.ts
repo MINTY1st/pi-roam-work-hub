@@ -1,0 +1,350 @@
+// The hub on a real server: who may hold it, what each write leaves in the snapshot, what is refused at the server's
+// border, that a handoff and a project's removal are whole, and that pages and restarts see the same data.
+
+import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
+import { afterEach, beforeEach, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	type Host,
+	type PiRoamPrincipal,
+	type SessionId,
+	until,
+} from "@earendil-works/pi-roam/v1";
+import {
+	owner as machineOwner,
+	type PagePerson,
+	person,
+	refused,
+	type TestServer,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import type { DevflowRunId, ProjectId } from "../contract.ts";
+import {
+	type DevflowRun,
+	LIMITS,
+	type Project,
+	type Task,
+	WorkHubAgentRemote,
+	WorkHubRemote,
+	type WorkHubSnapshot,
+} from "../own.ts";
+import { pluginCopy } from "./plugin-copy.ts";
+
+const SESSION = "01900000-0000-7000-8000-000000000001" as SessionId;
+const OTHER_SESSION = "01900000-0000-7000-8000-000000000002" as SessionId;
+
+let plugin: string;
+let server: TestServer;
+let owner: PagePerson;
+
+beforeEach(async () => {
+	plugin = await pluginCopy();
+	server = await testServer({ plugins: [plugin] }, context);
+	owner = await machineOwner(server, context);
+});
+
+afterEach(async () => {
+	await server?.close(context);
+	await rm(plugin, { recursive: true, force: true });
+});
+
+/** An owner's page: its hub, and waits for what the page shows. */
+async function openHub(client?: Host<PiRoamPrincipal>) {
+	const page = client ?? (await server.client(owner, context));
+	const hub = page.hold(WorkHubRemote, {}, context);
+	const shows = (done: (snapshot: WorkHubSnapshot) => boolean, what: string) =>
+		until(hub.snapshot, done, within(what, context));
+	await shows(({ version }) => version === 1, "the hub");
+	return { page, hub, shows };
+}
+type Hub = Awaited<ReturnType<typeof openHub>>["hub"];
+
+const project = (hub: Hub, id: ProjectId): Project => {
+	const found = hub.snapshot.value.projects.find(({ projectId }) => projectId === id);
+	assert.ok(found, "the project is shown");
+	return found;
+};
+const run = (hub: Hub, id: DevflowRunId): DevflowRun => {
+	const found = hub.snapshot.value.devflows.find(({ runId }) => runId === id);
+	assert.ok(found, "the run is shown");
+	return found;
+};
+const column = (hub: Hub, name: Task["column"]): string[] =>
+	hub.snapshot.value.tasks
+		.filter((task) => task.column === name)
+		.sort((left, right) => left.order - right.order)
+		.map(({ title }) => title);
+
+/** What a call came to: "ok", or its error's code. */
+const outcome = (call: Promise<unknown>): Promise<string> =>
+	call.then(
+		() => "ok",
+		(error: { code?: string }) => error.code ?? "no code",
+	);
+
+it("T019 lets an owner in, and neither another person nor the server itself", async () => {
+	const { hub } = await openHub();
+	assert.deepEqual(hub.snapshot.value.projects, []);
+	const ann = await person(server, { name: "Ann" }, context);
+	const client = await server.client(ann, context);
+	const held = client.hold(WorkHubRemote, {}, context);
+	await until(held.state, ({ kind }) => kind !== "loading", within("the refusal", context));
+	assert.equal(held.state.value.kind, "failed");
+	await refused(client.get(WorkHubRemote, {}, context), "forbidden");
+	await refused(
+		server.host.root((ctx) => ctx.get(WorkHubRemote, {}), context),
+		"forbidden",
+	);
+	assert.deepEqual(server.errors, []);
+});
+
+it("T020 keeps a project with its specs, decision records and diagram, and shows each write", async () => {
+	const { hub } = await openHub();
+	const { projectId } = await hub.createProject({ title: " Search ", summary: "Find things" }, context);
+	assert.deepEqual([project(hub, projectId).title, project(hub, projectId).status], ["Search", "active"]);
+	await hub.updateProject({ projectId, background: "Slow today", status: "paused" }, context);
+	const { summary, background, status } = project(hub, projectId);
+	assert.deepEqual([summary, background, status], ["Find things", "Slow today", "paused"]);
+
+	const { specId } = await hub.putSpec({ projectId, spec: { title: "Fast", detail: "Under 50 ms" } }, context);
+	const second = await hub.putSpec({ projectId, spec: { title: "Offline" } }, context);
+	await hub.putSpec({ projectId, spec: { specId, title: "Faster" } }, context);
+	assert.deepEqual(project(hub, projectId).specs, [
+		{ specId, title: "Faster", detail: "Under 50 ms" },
+		{ specId: second.specId, title: "Offline", detail: "" },
+	]);
+	await hub.removeSpec({ projectId, specId }, context);
+	assert.deepEqual(
+		project(hub, projectId).specs.map(({ title }) => title),
+		["Offline"],
+	);
+
+	const { adrId } = await hub.putAdr({ projectId, adr: { title: "Use SQLite", rationale: "One file" } }, context);
+	await hub.putAdr({ projectId, adr: { adrId, title: "Use SQLite", status: "superseded" } }, context);
+	const [adr] = project(hub, projectId).adrs;
+	assert.deepEqual([adr?.adrId, adr?.status, adr?.rationale], [adrId, "superseded", "One file"]);
+	await hub.removeAdr({ projectId, adrId }, context);
+	assert.deepEqual(project(hub, projectId).adrs, []);
+
+	const diagram = {
+		title: "Flow",
+		direction: "lr" as const,
+		nodes: [
+			{ id: "page", label: "Page", subtitle: "", kind: "actor" as const },
+			{ id: "index", label: "Index", subtitle: "", kind: "store" as const },
+		],
+		edges: [{ id: "asks", from: "page", to: "index", label: "asks" }],
+	};
+	await hub.setDiagram({ projectId, diagram }, context);
+	assert.deepEqual(project(hub, projectId).diagram, diagram);
+});
+
+it("T021 makes, moves, orders, links, dates and removes tasks", async () => {
+	const { hub } = await openHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const make = async (title: string) => (await hub.createTask({ projectId, title }, context)).taskId;
+	const first = await make("First");
+	await make("Second");
+	const third = await make("Third");
+	assert.deepEqual(column(hub, "backlog"), ["First", "Second", "Third"]);
+	await hub.updateTask({ taskId: third, order: 0 }, context);
+	assert.deepEqual(column(hub, "backlog"), ["Third", "First", "Second"]);
+	for (const name of ["in_progress", "review", "done"] as const) {
+		await hub.updateTask({ taskId: first, column: name }, context);
+		assert.deepEqual(column(hub, name), ["First"]);
+	}
+	assert.deepEqual(column(hub, "backlog"), ["Third", "Second"]);
+	const planned = { sessionId: SESSION, startDate: "2026-12-01", dueDate: "2026-12-24", tags: ["ui"] };
+	await hub.updateTask({ taskId: first, ...planned, priority: "urgent" }, context);
+	const shown = () => hub.snapshot.value.tasks.find(({ taskId }) => taskId === first);
+	assert.deepEqual({ ...shown(), ...planned, priority: "urgent" }, shown());
+	await hub.updateTask({ taskId: first, sessionId: null, dueDate: null }, context);
+	assert.deepEqual([shown()?.sessionId, shown()?.dueDate, shown()?.startDate], [null, null, "2026-12-01"]);
+	await hub.deleteTask({ taskId: first }, context);
+	assert.equal(shown(), undefined);
+});
+
+it("T022 refuses unknown projects, bad links, dates and diagrams, and more than the hub holds", async () => {
+	const { hub } = await openHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const { taskId } = await hub.createTask({ projectId, title: "First" }, context);
+	const other = await hub.createProject({ title: "Other" }, context);
+	const kept = hub.snapshot.value;
+	const nowhere = "nowhere" as ProjectId;
+	const node = { id: "page", label: "Page", subtitle: "", kind: "actor" as const };
+	const edges = [{ id: "asks", from: "page", to: "gone", label: "" }];
+	const calls = {
+		"task of no project": hub.createTask({ projectId: nowhere, title: "Lost" }, context),
+		"run of no project": hub.createDevflow({ projectId: nowhere, title: "Lost" }, context),
+		"run of another project's task": hub.createDevflow(
+			{ projectId: other.projectId, title: "Lost", taskId },
+			context,
+		),
+		"a script as PR link": hub.createDevflow({ projectId, title: "Bad", prUrl: "javascript:alert(1)" }, context),
+		"a blank title": hub.createProject({ title: "   " }, context),
+		"a day that is none": hub.updateTask({ taskId, dueDate: "2026-02-30" }, context),
+		"due before its start": hub.updateTask({ taskId, startDate: "2026-02-03", dueDate: "2026-02-01" }, context),
+		"a session id with a slash": hub.updateTask({ taskId, sessionId: "../else" }, context),
+		"an edge to no node": hub.setDiagram(
+			{ projectId, diagram: { title: "", direction: "lr", nodes: [node], edges } },
+			context,
+		),
+		"a title too long": hub.createProject({ title: "x".repeat(LIMITS.title + 1) }, context),
+	};
+	const outcomes = await Promise.all(Object.entries(calls).map(async ([name, call]) => [name, await outcome(call)]));
+	assert.deepEqual(
+		outcomes,
+		Object.keys(calls).map((name) => [name, "invalid"]),
+	);
+	assert.deepEqual(hub.snapshot.value, kept, "nothing was written");
+
+	const specs = Array.from({ length: LIMITS.specs }, (_, index) => ({ title: `Spec ${index}` }));
+	const full = await hub.intakeHandoff({ title: "Full", specs, adrs: [], tasks: [{ title: "One" }] }, context);
+	await refused(hub.putSpec({ projectId: full.projectId, spec: { title: "One more" } }, context), "invalid");
+	assert.equal(project(hub, full.projectId).specs.length, LIMITS.specs);
+});
+
+it("T023 runs a devflow through its gate, keeps every decision, and counts what waits", async () => {
+	const { hub } = await openHub();
+	const waiting = () => hub.snapshot.value.summary.pendingApprovalsCount;
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const { runId } = await hub.createDevflow({ projectId, title: "Search", branch: "feature/search" }, context);
+	assert.deepEqual([run(hub, runId).currentStage, run(hub, runId).gateStatus, waiting()], ["design", "running", 0]);
+	await hub.updateDevflow({ runId, gateStatus: "awaiting_approval", prUrl: "https://example.com/pull/1" }, context);
+	assert.equal(waiting(), 1);
+	const decide = (action: "approve" | "request_changes", note: string, stage: DevflowRun["currentStage"]) =>
+		hub.decideGate({ runId, stage, action, note }, context);
+	await refused(decide("request_changes", " ", "design"), "invalid");
+	await decide("request_changes", "Name the limits", "design");
+	assert.deepEqual([run(hub, runId).gateStatus, waiting()], ["changes_requested", 0]);
+	await hub.updateDevflow({ runId, gateStatus: "awaiting_approval", mustFixCount: 2 }, context);
+	await refused(decide("approve", "", "design"), "invalid");
+	await hub.updateDevflow({ runId, mustFixCount: 0 }, context);
+	await decide("approve", "Good", "design");
+	await refused(decide("approve", "Again", "design"), "invalid");
+	const { currentStage, decisions, prUrl } = run(hub, runId);
+	assert.deepEqual([currentStage, waiting(), prUrl], ["implement", 0, "https://example.com/pull/1"]);
+	assert.deepEqual(
+		decisions.map(({ action, stage, note, actor }) => [action, stage, note, actor]),
+		[
+			["request_changes", "design", "Name the limits", "owner"],
+			["approve", "design", "Good", "owner"],
+		],
+	);
+	assert.ok(decisions.every(({ atMs }) => Math.abs(Date.now() - atMs) < 60_000));
+});
+
+it("T024 takes a handoff in whole, or nothing of it", async () => {
+	const { hub } = await openHub();
+	const handoff = {
+		title: "Search",
+		background: "Slow today",
+		specs: [{ title: "Fast" }, { title: "Offline" }],
+		adrs: [{ title: "Use SQLite", decision: "One file" }],
+		tasks: [{ title: "Index" }, { title: "Sketch", done: true }],
+		priority: "high" as const,
+		dueDate: "2026-12-24",
+		sessionId: SESSION,
+		devflow: { branch: "feature/search" },
+	};
+	const answer = await hub.intakeHandoff(handoff, context);
+	const made = project(hub, answer.projectId);
+	assert.deepEqual([made.specs.length, made.adrs[0]?.decision, made.background], [2, "One file", "Slow today"]);
+	assert.deepEqual([column(hub, "backlog"), column(hub, "done")], [["Index"], ["Sketch"]]);
+	assert.deepEqual(
+		hub.snapshot.value.tasks.map(({ priority, dueDate, sessionId }) => [priority, dueDate, sessionId]),
+		[
+			["high", "2026-12-24", SESSION],
+			["high", "2026-12-24", SESSION],
+		],
+	);
+	assert.ok(answer.runId);
+	assert.deepEqual([run(hub, answer.runId).branch, answer.taskIds.length], ["feature/search", 2]);
+
+	const kept = hub.snapshot.value;
+	const late = { ...handoff, tasks: [{ title: "Index" }, { title: "  " }] };
+	await refused(hub.intakeHandoff(late, context), "invalid");
+	assert.deepEqual(hub.snapshot.value, kept, "the project written before the bad task is gone too");
+});
+
+it("T025 removes a project with its tasks and runs, and no other's", async () => {
+	const { hub } = await openHub();
+	const make = (title: string) =>
+		hub.intakeHandoff({ title, specs: [], adrs: [], tasks: [{ title }], devflow: { branch: title } }, context);
+	const gone = await make("Gone");
+	const stays = await make("Stays");
+	await hub.deleteProject({ projectId: gone.projectId }, context);
+	const { projects, tasks, devflows } = hub.snapshot.value;
+	assert.deepEqual(
+		[projects, tasks, devflows].map((rows) => rows.map(({ projectId }) => projectId)),
+		[[stays.projectId], [stays.projectId], [stays.projectId]],
+	);
+});
+
+it("T026 shows one page's write on another", async () => {
+	const { hub } = await openHub();
+	const other = await openHub();
+	await hub.createProject({ title: "Search" }, context);
+	const appeared = await Promise.race([
+		other.shows(({ projects }) => projects[0]?.title === "Search", "the project").then(() => true),
+		new Promise((resolve) => setTimeout(resolve, 5000, false)),
+	]);
+	assert.equal(appeared, true);
+});
+
+it("T027 keeps everything over a restart", async () => {
+	const { hub } = await openHub();
+	const answer = await hub.intakeHandoff(
+		{
+			title: "Search",
+			specs: [{ title: "Fast" }],
+			adrs: [{ title: "Use SQLite" }],
+			tasks: [{ title: "Index" }],
+			sessionId: SESSION,
+			devflow: { branch: "feature/search" },
+		},
+		context,
+	);
+	const { projectId, runId } = answer;
+	assert.ok(runId);
+	const node = { id: "page", label: "Page", subtitle: "", kind: "actor" as const };
+	await hub.setDiagram({ projectId, diagram: { title: "Flow", direction: "tb", nodes: [node], edges: [] } }, context);
+	await hub.updateDevflow({ runId, gateStatus: "awaiting_approval", testsPassed: 3, testsTotal: 4 }, context);
+	await hub.decideGate({ runId, stage: "design", action: "approve", note: "Good" }, context);
+	const kept = hub.snapshot.value;
+	server = await server.restart(context);
+	const restarted = await openHub();
+	assert.deepEqual(restarted.hub.snapshot.value, kept);
+	assert.equal(run(restarted.hub, runId).decisions.length, 1);
+});
+
+it("T028 lets only the session's own worker hold its agents' hub", async () => {
+	const ann = await person(server, { name: "Ann" }, context);
+	const callers: Record<string, PiRoamPrincipal> = {
+		owner,
+		"another person": ann,
+		"another session": { kind: "worker", session: OTHER_SESSION },
+		"its own worker": { kind: "worker", session: SESSION },
+	};
+	const outcomes: Record<string, string> = {};
+	for (const [name, principal] of Object.entries(callers)) {
+		const client = await server.client(principal, context);
+		outcomes[name] = await outcome(client.get(WorkHubAgentRemote, { session: SESSION }, context));
+	}
+	outcomes.server = await outcome(
+		server.host.root((ctx) => ctx.get(WorkHubAgentRemote, { session: SESSION }), context),
+	);
+	assert.deepEqual(outcomes, {
+		owner: "forbidden",
+		"another person": "forbidden",
+		"another session": "forbidden",
+		"its own worker": "ok",
+		server: "forbidden",
+	});
+	const worker = await server.client({ kind: "worker", session: SESSION }, context);
+	const held = await worker.get(WorkHubAgentRemote, { session: SESSION }, context);
+	assert.equal("decideGate" in held, false);
+	await refused(held.read({}, context), "forbidden");
+});
