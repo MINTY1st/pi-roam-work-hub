@@ -18,8 +18,9 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS, workHubTools } from "../agent-tools.ts";
 import { WorkHubToolsKind } from "../contract.ts";
-import { WorkHubRemote } from "../own.ts";
+import { PIPELINE_PRESETS, WorkHubRemote } from "../own.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 const WRITES = ["write_knowledge", "write_diagram", "manage_tasks", "update_devflow", "handoff"] as const;
@@ -200,4 +201,68 @@ it("T033 takes a tool from the agents while its switch is off, and leaves the ot
 		WRITES.map((tool) => `minty__work_hub__tools__${tool}`).sort(),
 	);
 	assert.equal(after.read.activeProjectsCount, 0);
+});
+
+it("T061 starts and reports runs of the preset it names, and keeps to that preset's stages", async () => {
+	const hub = await ownersHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const { runIds, refusals } = await answer(
+		`const brief = (more) => ${TOOLS}handoff({ title: "Brief", requirements: "- [ ] One", ...more }).then(({ runId }) => runId);
+		const create = (more) => ${TOOLS}update_devflow({ create: { projectId: "${projectId}", title: "Run", ...more } })
+			.then(({ runId }) => runId);
+		const runIds = {
+			simple: await create({ preset: "simple" }), standard: await create({}), two_stage: await create({ preset: "two_stage" }),
+			briefSimple: await brief({ pipelinePreset: "simple" }), briefStandard: await brief({ devflowBranch: "main" }),
+			briefTwoStage: await brief({ pipelinePreset: "two_stage", devflowBranch: "main" }), briefNone: await brief({}) };
+		const runId = runIds.simple;
+		await ${TOOLS}update_devflow({ update: { runId, currentStage: "draft", stageSummary: "Written", gateStatus: "awaiting_approval" } });
+		const refusals = {};
+		const tries = { otherPreset: { currentStage: "plan" }, approved: { gateStatus: "approved" }, completed: { gateStatus: "completed" } };
+		for (const [name, change] of Object.entries(tries))
+			refusals[name] = await ${TOOLS}update_devflow({ update: { runId, ...change } }).then(() => "ok", () => "refused");
+		refusals.unknown = await create({ preset: "waterfall" }).then(() => "ok", () => "refused");
+		return { runIds, refusals };`,
+	);
+	assert.deepEqual(refusals, {
+		otherPreset: "refused",
+		approved: "refused",
+		completed: "refused",
+		unknown: "refused",
+	});
+	await until(hub.snapshot, ({ summary }) => summary.pendingApprovalsCount === 1, within("the gate", context));
+	const runs = new Map(hub.snapshot.value.devflows.map((run) => [run.runId as string, run]));
+	const presets = Object.entries(runIds).map(([name, id]) => [name, runs.get(String(id))?.preset]);
+	assert.deepEqual(Object.fromEntries(presets), {
+		simple: "simple",
+		standard: "standard",
+		two_stage: "two_stage",
+		briefSimple: "simple",
+		briefStandard: "standard",
+		briefTwoStage: "two_stage",
+		briefNone: undefined,
+	});
+	const reported = runs.get(runIds.simple);
+	assert.deepEqual(
+		[reported?.currentStage, reported?.gateStatus, reported?.stages[0]?.summary],
+		["draft", "awaiting_approval", "Written"],
+	);
+});
+
+it("T062 offers agents six tools, none of them the sample's or a gate's, and says so in short", async () => {
+	const { names } = await answer(
+		`return { names: Object.keys(tools).filter((name) => name.startsWith("minty__work_hub__")).sort() };`,
+	);
+	const own = workHubTools(sessionOf(harness.workspace));
+	const ownNames = own.map(({ name }) => name).sort();
+	assert.deepEqual(ownNames, ["read", ...WRITES].map((name) => `minty__work_hub__tools__${name}`).sort());
+	for (const name of ownNames) assert.ok(names.includes(name), name);
+	assert.deepEqual(
+		names.filter((name: string) => /sample|gate|approve|decide/i.test(name)),
+		[],
+	);
+	const said = own.map(({ description }) => description);
+	for (const text of [TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS]) assert.ok(text.length < 400, text);
+	for (const text of [TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS, ...said]) assert.doesNotMatch(text, /duet|design stage/i);
+	assert.match(TOOLS_DESCRIPTION, /approval pipelines/);
+	for (const preset of PIPELINE_PRESETS) assert.ok(TOOLS_INSTRUCTIONS.includes(preset), preset);
 });
