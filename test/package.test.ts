@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix, relative } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +23,18 @@ function assertInOrder(text: string, steps: readonly string[]): void {
 	);
 }
 
+/** Every file under `folder`, by its path from the repository; none when there is no such folder. */
+function filesUnder(folder: string): string[] {
+	if (!existsSync(join(ROOT, folder))) return [];
+	return readdirSync(join(ROOT, folder), { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => relative(ROOT, join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
+}
+
+/** What is published beside the sources; npm adds `package.json` by itself. */
+const PUBLISHED_BESIDE = ["plugin.json", "README.md", "CHANGELOG.md", "LICENSE"];
+const everythingPublished = () => [...filesUnder("src"), ...PUBLISHED_BESIDE, "package.json"].toSorted();
+
 /** What npm would publish, by path. */
 function packed(): string[] {
 	const answer = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
@@ -40,15 +53,13 @@ it("T048 has one version everywhere, exports its contract alone, and needs nothi
 		[version, version, version],
 	);
 	assert.equal(read("CHANGELOG.md").includes(`\n## [${version}]`), true, "the changelog has this version");
-	assert.deepEqual(manifest.exports, { "./contract": "./contract.ts" });
+	assert.deepEqual(manifest.exports, { "./contract": "./src/contract.ts" });
 	assert.equal(manifest.dependencies, undefined);
 });
 
 it("T049 packs every source file, the manifest, the README, the changelog and the license, and nothing else", () => {
-	const sources = readdirSync(ROOT).filter((name) => /\.(?:tsx?|css)$/.test(name));
-	const expected = [...sources, "plugin.json", "README.md", "CHANGELOG.md", "LICENSE"].toSorted();
-	assert.deepEqual(manifest.files.toSorted(), expected);
-	assert.deepEqual(packed().toSorted(), [...expected, "package.json"].toSorted());
+	assert.deepEqual(manifest.files.toSorted(), ["src", ...PUBLISHED_BESIDE].toSorted());
+	assert.deepEqual(packed().toSorted(), everythingPublished());
 });
 
 it("T050 checks with read access only, and publishes what it verified, from the owner's v* tags, without a token", () => {
@@ -159,7 +170,8 @@ it("T069 the README's screenshots are PNG files in the repository, and none of d
 
 it("T070 speaks of briefs and pipelines to everyone, in every published file, and names 0.1.0", () => {
 	const published = packed();
-	for (const name of ["messages-ja.ts", "sample-project.ts"]) assert.ok(published.includes(name), name);
+	for (const name of ["src/i18n/messages-ja.ts", "src/server/sample-project.ts"])
+		assert.ok(published.includes(name), name);
 	for (const name of published) assert.doesNotMatch(read(name), /\bduet\b/i, name);
 	for (const name of ["README.md", "CHANGELOG.md", "plugin.json"]) {
 		assert.match(read(name), /brief/i, name);
@@ -167,4 +179,114 @@ it("T070 speaks of briefs and pipelines to everyone, in every published file, an
 	}
 	assert.match(manifest.description, /brief/i);
 	assert.equal(manifest.version, "0.1.0");
+});
+
+const ENTRIES = ["contract.ts", "own.ts", "plugin.ts", "server.ts", "web.tsx", "worker.ts"];
+const LAYERS = ["domain", "i18n", "server", "web", "worker"];
+const SOURCE = /\.(?:tsx?|css)$/;
+
+it("T071 keeps every source under src/: its six entries, a folder per layer, and none at the root", () => {
+	const root = readdirSync(ROOT).filter((name) => !name.startsWith(".") && name !== "node_modules");
+	assert.deepEqual(
+		root.filter((name) => SOURCE.test(name)),
+		[],
+	);
+	const settings = ["biome.json", "package-lock.json", "package.json", "tsconfig.json"];
+	const folders = ["docs", "scripts", "src", "test"];
+	assert.deepEqual(root.toSorted(), [...PUBLISHED_BESIDE, ...settings, ...folders].toSorted());
+	assert.deepEqual(readdirSync(`${ROOT}src`).toSorted(), [...ENTRIES, ...LAYERS].toSorted());
+	const sources = filesUnder("src");
+	assert.deepEqual(
+		ENTRIES.filter((name) => !sources.includes(`src/${name}`)),
+		[],
+	);
+	assert.deepEqual(
+		sources.filter((path) => !SOURCE.test(path) || path.includes(".test.")),
+		[],
+	);
+});
+
+it("T072 other plugins import the contract at the same name, and the package is src/ and five files", async () => {
+	assert.deepEqual(manifest.exports, { "./contract": "./src/contract.ts" });
+	assert.equal(import.meta.resolve(`${manifest.name}/contract`), new URL("../src/contract.ts", import.meta.url).href);
+	const contract = await import("../src/contract.ts");
+	assert.equal(contract.WorkHubApp, "minty.work-hub.app");
+	assert.equal(contract.WorkHubToolsKind.name, "minty.work-hub.tools");
+	assert.equal(contract.WORK_HUB_SWITCHES.length, 6);
+	assert.deepEqual(manifest.files, ["src", ...PUBLISHED_BESIDE]);
+	const published = packed();
+	assert.equal(published.filter((path) => path.startsWith("src/")).length, 38);
+	assert.deepEqual(published.toSorted(), everythingPublished());
+	assert.deepEqual(
+		published.filter((path) => /^(?:docs|test|scripts|\.github)\//.test(path)),
+		[],
+	);
+});
+
+it("T073 checks the types of src/ and test/, and Pi Roam's plugin check finds nothing new", () => {
+	assert.deepEqual(JSON.parse(read("tsconfig.json")), {
+		extends: "@earendil-works/pi-roam/tsconfig.plugin.json",
+		include: ["src/**/*", "test/**/*"],
+	});
+	const command = join(ROOT, "node_modules/@earendil-works/pi-roam/dist/pi-roam.js");
+	const answer = execFileSync(process.execPath, [command, "plugin", "check", ".", "--json"], {
+		cwd: ROOT,
+		encoding: "utf8",
+	});
+	const found: { level: string; path: string; text: string }[] = JSON.parse(answer);
+	assert.deepEqual(
+		found.map(({ level, path }) => [level, path]),
+		[["warning", "plugin.json"]],
+	);
+	assert.match(found[0]?.text ?? "", /^work-hub reads work_hub in a kind's tool names/);
+});
+
+const HOST = "@earendil-works/pi-roam/v1/";
+/** Which layers a layer may import, and whose side of Pi Roam: a facet is built for its own side alone. */
+const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
+	shared: ["shared"],
+	domain: ["shared", "domain"],
+	i18n: ["shared", "i18n", "type web"],
+	server: ["shared", "domain", "server", `${HOST}server`],
+	worker: ["shared", "domain", "worker", `${HOST}worker`],
+	web: ["shared", "domain", "i18n", "web", `${HOST}web`],
+};
+
+/** A source's layer: its folder, or the facet that an entry starts; `shared` is what every facet may name. */
+function layerOf(path: string): string {
+	const [, layer = ""] = /^src\/([\w-]+)/.exec(path) ?? [];
+	return LAYERS.includes(layer) ? layer : "shared";
+}
+
+/** What the source at `path` imports against `MAY_IMPORT`. */
+function trespasses(path: string, text: string): string[] {
+	const imports = text.matchAll(/^(?:import|export)\b( type\b)?[^"';]*"([^"]+)"|\bimport\("([^"]+)"\)/gm);
+	return [...imports].flatMap(([, type, named, dynamic]) => {
+		const target = named ?? dynamic ?? "";
+		const side = /^@earendil-works\/pi-roam\/v1\/(?:server|web|worker)(?=\/|$)/.exec(target)?.[0];
+		if (side === undefined && !target.startsWith(".")) return [];
+		const layer = side ?? layerOf(posix.join(posix.dirname(path), target));
+		const allowed = MAY_IMPORT[layerOf(path)] ?? [];
+		const isAllowed = allowed.includes(layer) || (type !== undefined && allowed.includes(`type ${layer}`));
+		return isAllowed ? [] : [`${path}: ${target}`];
+	});
+}
+
+it("T074 no layer imports what is not its own to: the rules nothing else, and no facet another's", () => {
+	const wrong = [
+		["src/domain/domain.ts", 'import { serveStore } from "../server/store.ts";'],
+		["src/domain/domain.ts", 'import type {\n\tRouteShape,\n} from "@earendil-works/pi-roam/v1/web";'],
+		["src/server.ts", 'import "./web/hub-kit.tsx";'],
+		["src/server/store.ts", 'export * from "../worker/agent-tools.ts";'],
+		["src/worker/agent-tools.ts", 'const store = await import("../server/store.ts");'],
+		["src/web.tsx", 'import { admitOwner } from "@earendil-works/pi-roam/v1/server/control";'],
+		["src/i18n/messages.ts", 'import { workHubRoute } from "../web/work-hub-route.ts";'],
+	] as const;
+	for (const [path, text] of wrong) assert.equal(trespasses(path, text).length, 1, `${path}: ${text}`);
+	const sources = filesUnder("src").filter((path) => /\.tsx?$/.test(path));
+	assert.equal(sources.length, 37);
+	assert.deepEqual(
+		sources.flatMap((path) => trespasses(path, read(path))),
+		[],
+	);
 });

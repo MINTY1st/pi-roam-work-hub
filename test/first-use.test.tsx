@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { userEvent } from "@testing-library/user-event";
-import { firstStages } from "../devflow-logic.ts";
-import { hubPath } from "../hub-kit.tsx";
-import { type HandoffDraft, PIPELINE_PRESETS, type PipelinePreset, PRESET_STAGES } from "../own.ts";
-import type { WorkHubRoute } from "../work-hub-route.ts";
+import { firstStages } from "../src/domain/devflow-logic.ts";
+import { type HandoffDraft, PIPELINE_PRESETS, type PipelinePreset, PRESET_STAGES } from "../src/own.ts";
+import { hubPath } from "../src/web/hub-kit.tsx";
+import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
 import { aHub, aProject, aRun, closed, hub, hubCalls, opened, PROJECT, RUN } from "./web-kit.tsx";
 
 afterEach(closed);

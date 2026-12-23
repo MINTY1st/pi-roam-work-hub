@@ -17,9 +17,9 @@ import {
 	type TableDefinition,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
-import { workHubPlugin } from "../plugin.ts";
-import { serveStore, WorkHubStore } from "../store.ts";
-import { DevflowRunsTableV1 } from "../tables.ts";
+import { workHubPlugin } from "../src/plugin.ts";
+import { serveStore, WorkHubStore } from "../src/server/store.ts";
+import { DevflowRunsTableV1 } from "../src/server/tables.ts";
 
 type ColumnsOf<Definition> = Definition extends TableDefinition<infer Columns, infer _> ? Columns : never;
 type OldRun = PutRowOf<ColumnsOf<typeof DevflowRunsTableV1>>;

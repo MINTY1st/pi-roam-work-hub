@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DevflowRunId, ProjectId } from "../contract.ts";
-import { type WorkHubRoute, workHubRoute } from "../work-hub-route.ts";
+import type { DevflowRunId, ProjectId } from "../src/contract.ts";
+import { type WorkHubRoute, workHubRoute } from "../src/web/work-hub-route.ts";
 
 const projectId = "0192f0c1-7a2b" as ProjectId;
 const runId = "0192f0c1-9999" as DevflowRunId;

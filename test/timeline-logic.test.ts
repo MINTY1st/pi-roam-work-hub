@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ProjectId, TaskId } from "../contract.ts";
-import type { Task } from "../own.ts";
-import { buildTimelineModel } from "../timeline-logic.ts";
+import type { ProjectId, TaskId } from "../src/contract.ts";
+import { buildTimelineModel } from "../src/domain/timeline-logic.ts";
+import type { Task } from "../src/own.ts";
 
 const task = (
 	id: string,

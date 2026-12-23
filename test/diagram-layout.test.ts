@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type DiagramLayout, layoutDiagram } from "../diagram-layout.ts";
-import type { DiagramDirection } from "../own.ts";
+import { type DiagramLayout, layoutDiagram } from "../src/domain/diagram-layout.ts";
+import type { DiagramDirection } from "../src/own.ts";
 
 const draw = (direction: DiagramDirection, ids: string, links: readonly string[]): DiagramLayout =>
 	layoutDiagram({

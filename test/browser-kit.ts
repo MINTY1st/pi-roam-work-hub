@@ -12,7 +12,7 @@ import {
 	type Viewport,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { WorkHubRemote } from "../own.ts";
+import { WorkHubRemote } from "../src/own.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 /** Keeps the page's sockets, so a test can cut them. */
