@@ -181,6 +181,16 @@ it("T070 speaks of briefs and pipelines to everyone, in every published file, wi
 	assert.match(manifest.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
 });
 
+it("T091 the README and the changelog tell of the status command, who may run it, and that no way leads back", () => {
+	const [, security = ""] = read("README.md").split("\n## Privacy and security\n");
+	assert.match(security.split("\n## ")[0] ?? "", /`work-hub-status`/);
+	assert.match(read("README.md"), /\n## Status command\n[^#]*`server\.sock`/);
+	assert.match(read("README.md"), /0\.1\.1 can't open/);
+	const [, release = ""] = read("CHANGELOG.md").split("\n## [0.2.0]");
+	const notes = release.split("\n## [")[0] ?? "";
+	for (const said of ["`briefId`", "`work-hub-status`", "2,000", "0.1.1"]) assert.ok(notes.includes(said), said);
+});
+
 const ENTRIES = ["contract.ts", "own.ts", "plugin.ts", "server.ts", "web.tsx", "worker.ts"];
 const LAYERS = ["domain", "i18n", "server", "web", "worker"];
 const SOURCE = /\.(?:tsx?|css)$/;

@@ -71,6 +71,8 @@ pi-roam plugin remove npm:@minty1st/pi-roam-work-hub
 
 There is nothing to configure.
 
+**Before you update to 0.2.0,** back up Pi Roam's data directory. 0.2.0 adds a column to the stored projects, and 0.1.1 can't open them after that.
+
 ## Agent tools
 
 Each tool has its own switch in the plugin's tools settings.
@@ -90,9 +92,28 @@ Each tool has its own switch in the plugin's tools settings.
 
 Other plugins can import the tools' names, the app and the ID types from `@minty1st/pi-roam-work-hub/contract`.
 
+## Status command
+
+Your own scripts can ask how far the project of one brief is. Give the project the brief's ID when it is created: `handoff` takes a `briefId` of 3 to 64 letters, digits, dots, hyphens or underscores that starts with a letter or digit. A second project with the same ID is refused, and the refusal names the first one. The ID can't be changed later. The Brief intake form has no field for it.
+
+Pi Roam's server then answers the command `work-hub-status` on the socket `server.sock` in its data directory (`pi-roam status` shows where that is). Send one line of JSON and read the answer until the socket closes:
+
+```json
+{"kind":"command","name":"work-hub-status","args":{"briefId":"ABC-01"}}
+```
+
+| The answer | When |
+|---|---|
+| `{"kind":"answer","value":{"version":1,"kind":"found",…}}` | A project has exactly this ID, upper and lower case included |
+| `{"kind":"answer","value":{"version":1,"kind":"not-found","briefId":"ABC-01"}}` | No project has it. The answer names no similar ones |
+| `{"kind":"failed","error":"…"}` | The arguments are wrong |
+
+What is found has the project's title and status, the number of tasks in each column, and the five pipeline runs that changed last. Each run has its stages with their summaries, its gate, test and must-fix counts, branch, pull request and the owner's last decision with its note. The project's texts, specs, decision records and diagram, the tasks' texts and the sessions stay out. The command only reads: it can't approve, change or list anything.
+
 ## Privacy and security
 
 - **Owner only.** The server gives the hub to the Pi's owners alone. For anyone else it refuses, and the page shows nothing. When someone stops being an owner, an open page loses the hub at once.
+- **One exception, `work-hub-status`.** Every process of the computer user that runs Pi Roam can run this command without signing in, an agent's shell included. A brief's ID is no secret: whoever knows or guesses it can read that one project's status. Don't write passwords, tokens or personal data into stage summaries or decision notes.
 - **Agents see all of it.** An agent with the `read` tool can read every project in the hub, not only the one it works on. Switch the tool off where that isn't wanted.
 - **Stored in Pi Roam.** The data is in the Pi's own database, unencrypted by this plugin. Don't keep passwords or tokens in it.
 - **No network.** The plugin makes no requests of its own and sends no telemetry. Pull request links must be `https://` and open in a new tab.
@@ -102,7 +123,7 @@ Other plugins can import the tools' names, the app and the ID types from `@minty
 ## Limitations
 
 - The hub is one per Pi, shared by all its owners.
-- It holds at most 200 projects, 500 tasks and 500 pipeline runs. A project has at most 100 specs, 100 decision records and a diagram of 30 nodes.
+- It holds at most 200 projects, 500 tasks and 500 pipeline runs. A project has at most 100 specs, 100 decision records and a diagram of 30 nodes. A stage's summary has at most 2,000 characters.
 - A pipeline run is a record. The plugin doesn't run tests, read pull requests or start the next stage; agents report progress, and the owner decides.
 - Deleting a project deletes its tasks and pipeline runs. There is no undo.
 - Tested on Linux. macOS and Windows are not verified.
