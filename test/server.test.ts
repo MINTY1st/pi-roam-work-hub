@@ -23,17 +23,21 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { DevflowRunId, ProjectId } from "../contract.ts";
+import { diagramProblem } from "../domain.ts";
 import {
 	type DevflowRun,
 	LIMITS,
+	NODE_KINDS,
 	PIPELINE_PRESETS,
 	PRESET_STAGES,
 	type Project,
+	TASK_COLUMNS,
 	type Task,
 	WorkHubAgentRemote,
 	WorkHubRemote,
 	type WorkHubSnapshot,
 } from "../own.ts";
+import { SAMPLE_PROJECT_ID } from "../sample-project.ts";
 import { DevflowRunsTableV1 } from "../tables.ts";
 import { withStore, writeOldRun } from "./old-store.ts";
 import { pluginCopy } from "./plugin-copy.ts";
@@ -440,4 +444,43 @@ it("T057 makes a run or a brief's run of the preset asked for, standard when non
 	assert.deepEqual(shown(hub), made);
 	server = await server.restart(context);
 	assert.deepEqual(shown((await openHub()).hub), made);
+});
+
+/** What the hub holds, in numbers: projects, tasks, runs. */
+const counts = ({ snapshot }: Hub): number[] => {
+	const { projects, tasks, devflows } = snapshot.value;
+	return [projects.length, tasks.length, devflows.length];
+};
+
+it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
+	const { hub } = await openHub();
+	const answer = await hub.loadSampleProject({}, context);
+	assert.deepEqual(answer, { projectId: SAMPLE_PROJECT_ID, created: true });
+	assert.deepEqual(counts(hub), [1, 4, 1]);
+	const { specs, adrs, diagram, status } = project(hub, answer.projectId);
+	assert.deepEqual([status, specs.length, adrs.map((adr) => adr.status)], ["active", 3, ["accepted", "proposed"]]);
+	assert.deepEqual([diagram.nodes.length, diagram.edges.length, diagramProblem(diagram)], [5, 4, undefined]);
+	assert.deepEqual(diagram.nodes.map(({ kind }) => kind).sort(), [...NODE_KINDS].sort());
+	for (const name of TASK_COLUMNS) assert.equal(column(hub, name).length, 1, name);
+	const undated = hub.snapshot.value.tasks.filter(({ startDate, dueDate }) => startDate === null && dueDate === null);
+	assert.deepEqual(
+		undated.map((task) => task.column),
+		["backlog"],
+	);
+	const [sample] = hub.snapshot.value.devflows;
+	assert.deepEqual(
+		[sample?.projectId, sample?.preset, sample?.currentStage, sample?.gateStatus],
+		[answer.projectId, "standard", "review", "awaiting_approval"],
+	);
+	assert.deepEqual(
+		sample?.stages.map((stage) => stage.status),
+		["passed", "passed", "passed", "active", "pending"],
+	);
+	assert.deepEqual(
+		sample?.decisions.map(({ stage, action, actor }) => [stage, action, actor]),
+		[["plan", "approve", "owner"]],
+	);
+	const kept = hub.snapshot.value;
+	server = await server.restart(context);
+	assert.deepEqual((await openHub()).hub.snapshot.value, kept);
 });

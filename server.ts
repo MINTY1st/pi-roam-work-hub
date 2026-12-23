@@ -92,6 +92,7 @@ export default defineFacet((host) => {
 				deleteProject: (request, context) => store.deleteProject(request, context),
 				deleteDevflow: (request, context) => store.deleteDevflow(request, context),
 				decideGate: (request, context) => store.decideGate(request, context),
+				loadSampleProject: (request, context) => store.loadSampleProject(request, context),
 			};
 		},
 		{ admit: admitOwner },

@@ -35,8 +35,13 @@ function linksProblem({ prUrl, sessionId }: Pick<DevflowDraft, "prUrl" | "sessio
 	return sessionProblem(sessionId);
 }
 
-/** Adds a run at its first stage. Its project was checked. */
-async function addRun(write: Write, draft: DevflowDraft): Promise<DevflowRunId> {
+/** How far a run is that doesn't start at its first stage. */
+type Reached = Partial<
+	Pick<DevflowRun, "currentStage" | "gateStatus" | "testsPassed" | "testsTotal" | "stages" | "decisions">
+>;
+
+/** Adds a run at its first stage, or as far as `reached`. Its project was checked. */
+export async function addRun(write: Write, draft: DevflowDraft, reached: Reached = {}): Promise<DevflowRunId> {
 	const { transaction, tables, atMs } = write;
 	const { preset = DEFAULT_PIPELINE_PRESET } = draft;
 	assertGood(linksProblem(draft));
@@ -57,6 +62,7 @@ async function addRun(write: Write, draft: DevflowDraft): Promise<DevflowRunId> 
 		mustFixCount: 0,
 		stages: firstStages(preset),
 		decisions: [],
+		...reached,
 		createdAtMs: atMs,
 		updatedAtMs: atMs,
 	};

@@ -17,6 +17,7 @@ import {
 	updateProject,
 	type Write,
 } from "./project-writes.ts";
+import { loadSampleProject } from "./sample-project.ts";
 import { DevflowRunsTable, openTables, ProjectsTable, projectOf, runOf, TasksTable, taskOf } from "./tables.ts";
 import { createTask, deleteTask, updateTask } from "./task-writes.ts";
 
@@ -64,6 +65,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			deleteDevflow: inTransaction((write, { runId }) => deleteDevflow(write, runId)),
 			decideGate: inTransaction(decideRunGate),
 			intakeHandoff: inTransaction(intakeHandoff),
+			loadSampleProject: inTransaction(loadSampleProject),
 		};
 	});
 }

@@ -360,12 +360,17 @@ export const SHARED_METHODS = {
 	intakeHandoff: method(HandoffDraft, HandoffAnswer),
 };
 
+/** The sample project, and whether this call made it: there is one at most. */
+export const SampleProjectAnswer = obj({ projectId: ProjectId, created: bool() });
+export type SampleProjectAnswer = Static<typeof SampleProjectAnswer>;
+
 /** What only an owner may do. */
 export const OWNER_METHODS = {
 	createProject: method(ProjectDraft, obj({ projectId: ProjectId })),
 	deleteProject: method(obj({ projectId: ProjectId })),
 	deleteDevflow: method(obj({ runId: DevflowRunId })),
 	decideGate: method(GateDecisionDraft),
+	loadSampleProject: method(obj({}), SampleProjectAnswer),
 };
 
 /** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
