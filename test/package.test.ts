@@ -138,3 +138,33 @@ it("T051 publishes no personal data, other company's name, internal word or toke
 	for (const name of workflows) assert.deepEqual(findings(read(name)), [], name);
 	assert.match(read("README.md"), /^# Work Hub\n/);
 });
+
+it("T069 the README's screenshots are PNG files in the repository, and none of docs/ is packed", () => {
+	const shots = [...read("README.md").matchAll(/!\[[^\]]+\]\((docs\/screenshots\/[\w-]+\.png)\)/g)].map(
+		([, path]) => path ?? "",
+	);
+	assert.deepEqual(
+		shots.toSorted(),
+		["board", "diagram", "gates", "overview"].map((name) => `docs/screenshots/${name}.png`),
+	);
+	for (const path of shots) {
+		assert.equal(existsSync(`${ROOT}${path}`), true, path);
+		assert.equal(readFileSync(`${ROOT}${path}`).subarray(0, 8).toString("hex"), "89504e470d0a1a0a", path);
+	}
+	assert.deepEqual(
+		packed().filter((path) => path.startsWith("docs/")),
+		[],
+	);
+});
+
+it("T070 speaks of briefs and pipelines to everyone, in every published file, and names 0.1.0", () => {
+	const published = packed();
+	for (const name of ["messages-ja.ts", "sample-project.ts"]) assert.ok(published.includes(name), name);
+	for (const name of published) assert.doesNotMatch(read(name), /\bduet\b/i, name);
+	for (const name of ["README.md", "CHANGELOG.md", "plugin.json"]) {
+		assert.match(read(name), /brief/i, name);
+		assert.doesNotMatch(read(name), /devflow (?:run|gate|progress|pipeline)|gates of a devflow/i, name);
+	}
+	assert.match(manifest.description, /brief/i);
+	assert.equal(manifest.version, "0.1.0");
+});

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DevflowRunId, ProjectId } from "../contract.ts";
-import { applyProgress, decideGate, firstStages, summaryOf } from "../devflow-logic.ts";
-import type { DevflowRun, StageStatus } from "../own.ts";
+import { applyProgress, decideGate, firstStages, runStatus, summaryOf } from "../devflow-logic.ts";
+import type { DevflowRun, PipelinePreset, StageStatus } from "../own.ts";
+import { STAGE_KEYS } from "../own.ts";
 
 const statuses = (run: Pick<DevflowRun, "stages">): StageStatus[] => run.stages.map(({ status }) => status);
 
@@ -14,12 +15,13 @@ const run = (change: Partial<DevflowRun> = {}): DevflowRun => ({
 	title: "Build it",
 	branch: "",
 	prUrl: null,
+	preset: "two_stage",
 	currentStage: "design",
 	gateStatus: "awaiting_approval",
 	testsPassed: 0,
 	testsTotal: 0,
 	mustFixCount: 0,
-	stages: firstStages(),
+	stages: firstStages("two_stage"),
 	decisions: [],
 	createdAtMs: 1,
 	updatedAtMs: 1,
@@ -32,13 +34,13 @@ function decided(...decision: Parameters<typeof decideGate>): DevflowRun {
 	return answer;
 }
 
-test("T009 a new run has the six stages in order, the first one active", () => {
+test("T009 a new two-stage run has the six stages in order, the first one active", () => {
 	assert.deepEqual(
-		firstStages().map(({ stage }) => stage),
+		firstStages("two_stage").map(({ stage }) => stage),
 		["design", "implement", "verify", "stage1", "stage2", "pr"],
 	);
 	assert.deepEqual(statuses(run()), ["active", "pending", "pending", "pending", "pending", "pending"]);
-	assert.ok(firstStages().every(({ summary }) => summary === ""));
+	assert.ok(firstStages("two_stage").every(({ summary }) => summary === ""));
 });
 
 test("T010 approving passes the stage and starts the next one; approving the PR completes the run", () => {
@@ -162,3 +164,93 @@ test("T031 (rules) progress moves the stages and opens the gate, and never gets 
 	const completed = run({ gateStatus: "completed", currentStage: "pr" });
 	assert.match(String(applyProgress(completed, { currentStage: "design" })), /completed/);
 });
+
+const STAGES = {
+	simple: ["draft", "review", "done"],
+	standard: ["plan", "implement", "verify", "review", "pr"],
+	two_stage: ["design", "implement", "verify", "stage1", "stage2", "pr"],
+} as const;
+const PRESETS = ["simple", "standard", "two_stage"] as const satisfies readonly PipelinePreset[];
+
+test("T052 each preset starts with its own stages in order, the first one active; none named is standard", () => {
+	for (const preset of PRESETS) {
+		const expected = STAGES[preset].map((stage, index) => ({
+			stage,
+			status: index === 0 ? "active" : "pending",
+			summary: "",
+		}));
+		assert.deepEqual(firstStages(preset), expected, preset);
+	}
+	assert.deepEqual(firstStages(), firstStages("standard"));
+});
+
+/** A run of `preset` at its first stage, waiting for the owner. */
+const waitingOf = (preset: PipelinePreset, change: Partial<DevflowRun> = {}): DevflowRun =>
+	run({ preset, currentStage: STAGES[preset][0], stages: firstStages(preset), ...change });
+
+for (const preset of PRESETS)
+	test(`T053 approvals take a ${preset} run stage by stage to its end, where it takes no more`, () => {
+		let current = waitingOf(preset);
+		const passed: string[] = [];
+		for (const [index, stage] of STAGES[preset].entries()) {
+			assert.equal(current.currentStage, stage);
+			passed.push(stage);
+			current = decided(current, { stage, action: "approve", note: "" }, index);
+			const next = STAGES[preset][index + 1];
+			assert.equal(current.gateStatus, next === undefined ? "completed" : "approved");
+			assert.equal(current.currentStage, next ?? stage);
+			assert.deepEqual(
+				current.stages.map(({ status }) => status),
+				STAGES[preset].map((_, at) => (at <= index ? "passed" : at === index + 1 ? "active" : "pending")),
+			);
+		}
+		assert.deepEqual(
+			current.decisions.map(({ stage }) => stage),
+			passed,
+		);
+		const { currentStage: last } = current;
+		assert.match(String(decideGate(current, { stage: last, action: "approve", note: "" }, 9)), /completed/);
+		assert.match(String(applyProgress(current, { gateStatus: "running" })), /completed/);
+		assert.match(String(applyProgress(current, { currentStage: STAGES[preset][0] })), /completed/);
+	});
+
+for (const preset of PRESETS)
+	test(`T054 a ${preset} run's gate keeps its rules at every stage, and no stage sent back is passed by`, () => {
+		const [first, second] = STAGES[preset];
+		const last = STAGES[preset].at(-1) ?? assert.fail();
+		for (const stage of STAGES[preset]) {
+			const held = waitingOf(preset, { currentStage: stage, mustFixCount: 2 });
+			assert.match(String(decideGate(held, { stage, action: "approve", note: "" }, 1)), /2 must-fix/);
+			const overridden = decided(held, { stage, action: "approve", note: "Known", overrideMustFix: true }, 1);
+			assert.equal(overridden.decisions[0]?.overrideMustFix, true);
+			assert.match(String(decideGate(held, { stage, action: "request_changes", note: " " }, 1)), /reason/);
+			const other = stage === first ? last : first;
+			assert.match(String(decideGate(held, { stage: other, action: "approve", note: "" }, 1)), /this run is at/);
+		}
+		const returned = decided(waitingOf(preset), { stage: first, action: "request_changes", note: "Again" }, 2);
+		assert.equal(returned.stages[0]?.status, "changes_requested");
+		for (const target of [second, last])
+			assert.match(
+				String(applyProgress(returned, { currentStage: target })),
+				new RegExp(`^${first} needs the owner's approval first$`),
+			);
+	});
+
+/** Every stage of another preset that `preset` doesn't have. */
+const foreignTo = (preset: PipelinePreset) =>
+	STAGE_KEYS.filter((stage) => !STAGES[preset].some((own) => own === stage));
+
+for (const preset of PRESETS)
+	test(`T055 a ${preset} run takes no stage of another preset, and its Markdown names the preset`, () => {
+		const current = waitingOf(preset, { gateStatus: "running" });
+		assert.ok(foreignTo(preset).length > 0);
+		for (const stage of foreignTo(preset)) {
+			assert.equal(
+				applyProgress(current, { currentStage: stage }),
+				`stage "${stage}" is not part of preset "${preset}"`,
+			);
+			const broken = { ...waitingOf(preset), currentStage: stage };
+			assert.match(String(decideGate(broken, { stage, action: "approve", note: "" }, 1)), /is not part of preset/);
+		}
+		assert.match(runStatus(current, "Demo"), new RegExp(`^- Pipeline: ${preset}$`, "m"));
+	});

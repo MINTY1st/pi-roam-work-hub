@@ -35,6 +35,7 @@ import {
 	DiagramDraft,
 	HandoffAnswer,
 	LIMITS,
+	PipelinePreset,
 	ProjectFields,
 	ReadAnswer,
 	ReadQuery,
@@ -47,12 +48,13 @@ import {
 } from "./own.ts";
 
 export const TOOLS_DESCRIPTION =
-	"The owner's Work Hub: projects with specs, decision records and a diagram, a board, devflow runs, handoffs.";
+	"The owner's Work Hub: projects with specs, decision records and a diagram, a board, approval pipelines, brief intake.";
 
 /** What every tool needs, on demand. Under code mode's 400 characters. */
 export const TOOLS_INSTRUCTIONS =
-	"Start with read({}) for the ids; read({ projectId }) gives one project whole. Dates are YYYY-MM-DD. A devflow gate " +
-	"is the owner's: report awaiting_approval and wait; you can't approve.";
+	"Start with read({}) for the ids; read({ projectId }) gives one project whole. Dates are YYYY-MM-DD. " +
+	"Pipeline presets: simple (draft, review, done), standard (plan, implement, verify, review, pr), two_stage (design, " +
+	"implement, verify, stage1, stage2, pr). A gate is the owner's: report awaiting_approval and wait.";
 
 /** The hub as one session's agents reach it, for the length of one call. */
 type Hub = ReturnType<typeof hubOf>;
@@ -77,7 +79,7 @@ function readTool(hub: Hub) {
 	return defineTool({
 		name: READ_TOOL,
 		description:
-			"Reads the Work Hub: every project in short, its tasks, devflow runs and counts. `projectId` narrows it to one " +
+			"Reads the Work Hub: every project in short, its tasks, pipeline runs and counts. `projectId` narrows it to one " +
 			"project and gives it whole (`project`: background, specs, adrs, diagram); `runId` and `column` narrow runs and " +
 			"tasks. Return only what you need from it.",
 		parameters: ReadQuery,
@@ -175,8 +177,9 @@ function devflowTool(hub: Hub) {
 	return defineTool({
 		name: UPDATE_DEVFLOW_TOOL,
 		description:
-			"Reports a devflow run: `create` starts one at its design stage, or `update` reports on one by runId (stage " +
-			"summary, test and must-fix counts, PR link, gateStatus running or awaiting_approval). Give one of the two. " +
+			"Reports a pipeline run: `create` starts one at the first stage of its `preset` (simple, standard or two_stage; " +
+			"standard when left out), or `update` reports on one by runId (currentStage of its preset, stageSummary, " +
+			" test and must-fix counts, PR link, gateStatus running or awaiting_approval). Give one of the two. " +
 			"Only the owner approves, requests changes or completes; a stage moves on after that.",
 		parameters: obj({ create: opt(DevflowDraft), update: opt(DevflowProgress), linkCurrentSession: LinkSession }),
 		structuredOutputSchema: obj({ runId: DevflowRunId }),
@@ -194,13 +197,18 @@ function devflowTool(hub: Hub) {
 	});
 }
 
+/** The run a brief asks for, by a branch or a preset; without either, none. */
+const pipelineOf = (branch: string | undefined, preset: PipelinePreset | undefined) =>
+	branch === undefined && preset === undefined ? {} : { devflow: { branch: branch ?? "", preset } };
+
 function handoffTool(hub: Hub) {
 	return defineTool({
 		name: HANDOFF_TOOL,
 		description:
-			"Starts a project from requirement notes in Markdown: list items under a Specs, Tasks or Decisions heading and " +
+			"Starts a project from a brief in Markdown (notes, minutes, a brainstorm): list items under a Specs, Tasks or Decisions heading and " +
 			"check boxes anywhere become its specs, tasks and decision records, the rest its background. All of it is " +
-			"written, or nothing. `devflowBranch` starts a devflow run on that branch too.",
+			"written, or nothing. `pipelinePreset` (simple, standard or two_stage) or `devflowBranch`, its branch, starts a " +
+			"pipeline run too.",
 		parameters: obj({
 			title: Title,
 			summary: opt(str({ max: LIMITS.summary })),
@@ -208,15 +216,20 @@ function handoffTool(hub: Hub) {
 			priority: opt(TaskPriority),
 			dueDate: opt(DateText),
 			devflowBranch: opt(str({ max: LIMITS.branch })),
+			pipelinePreset: opt(PipelinePreset),
 			linkCurrentSession: LinkSession,
 		}),
 		structuredOutputSchema: HandoffAnswer,
-		execute: async ({ requirements, devflowBranch, linkCurrentSession, ...fields }, _api, context) => {
+		execute: async (
+			{ requirements, devflowBranch, pipelinePreset, linkCurrentSession, ...fields },
+			_api,
+			context,
+		) => {
 			const { background, specs, tasks, adrs } = parseHandoff(requirements);
 			const draft = {
 				...fields,
 				...linkOf(hub, linkCurrentSession),
-				...(devflowBranch === undefined ? {} : { devflow: { branch: devflowBranch } }),
+				...pipelineOf(devflowBranch, pipelinePreset),
 				background,
 				specs: [...specs],
 				tasks: [...tasks],

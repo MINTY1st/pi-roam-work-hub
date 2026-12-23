@@ -3,7 +3,7 @@
 import { Card, Stack, Text } from "@earendil-works/elanor-react";
 import { sortedRuns } from "./devflow-logic.ts";
 import { GateChip } from "./devflow-view.tsx";
-import { HubLink, Section, useHub, useTexts } from "./hub-kit.tsx";
+import { EmptyHub, HubLink, Section, useHub, useTexts } from "./hub-kit.tsx";
 import { TASK_COLUMNS } from "./own.ts";
 import { ProjectCard } from "./projects-view.tsx";
 import { isTaskOverdue, localDay } from "./timeline-logic.ts";
@@ -15,6 +15,11 @@ export function Overview() {
 	const active = projects.filter(({ status }) => status === "active");
 	return (
 		<Stack align="stretch" gap="xLarge">
+			{projects.length === 0 ? (
+				<Card>
+					<EmptyHub />
+				</Card>
+			) : null}
 			<NeedsAttention />
 			<div className={styles.metrics}>
 				<Card label={text("activeProjects")} value={text("count", summary.activeProjectsCount)} />

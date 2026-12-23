@@ -56,13 +56,13 @@ export async function projectNamed({ transaction, tables }: Write, projectId: Pr
 
 const NO_DIAGRAM: Diagram = { title: "", direction: "lr", nodes: [], edges: [] };
 
-export async function createProject(
-	write: Write,
-	draft: ProjectDraft & { readonly specs?: Spec[]; readonly adrs?: Adr[] },
-): Promise<{ projectId: ProjectId }> {
+/** A project that comes with its knowledge, as a brief's or the sample does. */
+type WholeProject = ProjectDraft & Partial<Pick<Project, "projectId" | "specs" | "adrs" | "diagram">>;
+
+export async function createProject(write: Write, draft: WholeProject): Promise<{ projectId: ProjectId }> {
 	const { transaction, tables, atMs } = write;
 	assertRoom((await all(transaction.rows(tables.projects, query(ProjectsTable)))).length, LIMITS.projects, "projects");
-	const projectId = uuidv7() as ProjectId;
+	const { projectId = uuidv7() as ProjectId } = draft;
 	transaction.put(tables.projects, {
 		projectId,
 		title: titleOf(draft.title),
@@ -71,7 +71,7 @@ export async function createProject(
 		status: "active",
 		specs: draft.specs ?? [],
 		adrs: draft.adrs ?? [],
-		diagram: NO_DIAGRAM,
+		diagram: draft.diagram ?? NO_DIAGRAM,
 		createdAtMs: atMs,
 		updatedAtMs: atMs,
 	});

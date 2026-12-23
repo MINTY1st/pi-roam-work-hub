@@ -1,0 +1,86 @@
+// A store file as the first release left it, and as this one opens it: the hub's store alone on a host of its own.
+
+import assert from "node:assert/strict";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Facet,
+	type Host,
+	method,
+	obj,
+	openStore,
+	type PiRoamPrincipal,
+	type PutRowOf,
+	Server,
+	sqliteBackend,
+	type TableDefinition,
+} from "@earendil-works/pi-roam/v1";
+import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
+import { workHubPlugin } from "../plugin.ts";
+import { serveStore, WorkHubStore } from "../store.ts";
+import { DevflowRunsTableV1 } from "../tables.ts";
+
+type ColumnsOf<Definition> = Definition extends TableDefinition<infer Columns, infer _> ? Columns : never;
+type OldRun = PutRowOf<ColumnsOf<typeof DevflowRunsTableV1>>;
+
+/** The store's own name, so its table is the one that `serveStore` opens. */
+const OldStore = workHubPlugin.local("store", {
+	version: 1,
+	params: {},
+	members: { put: method(obj({})) },
+});
+
+const oldFacet = (run: OldRun) =>
+	defineFacet((host) => {
+		host.serve(OldStore, (_params, self) => {
+			const runs = self.table(DevflowRunsTableV1);
+			return {
+				put: (_request, callContext) =>
+					self.tx(async (transaction) => {
+						transaction.put(runs, run);
+						return null;
+					}, callContext),
+			};
+		});
+	});
+
+/** Runs `work` with the store file at `path` and `facet` on it. */
+async function on(
+	path: string,
+	facet: Facet<PiRoamPrincipal>,
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
+): Promise<void> {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const host = createHost<PiRoamPrincipal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		store,
+		onError: (error) => assert.fail(error.kind),
+	});
+	try {
+		await host.load([{ name: "work-hub", facet }], context);
+		await work(host);
+	} finally {
+		await host.close(context);
+		await store.close(context);
+	}
+}
+
+/** Writes `run` into a store file at `path` with the first release's table. */
+export const writeOldRun = (path: string, run: OldRun): Promise<void> =>
+	on(path, oldFacet(run), async (host) => {
+		await (await host.get(OldStore, {}, context)).put({}, context);
+	});
+
+type Store = Awaited<ReturnType<typeof storeOf>>;
+const storeOf = (host: Host<PiRoamPrincipal>) => host.get(WorkHubStore, {}, context);
+
+/** Opens the store file at `path` with today's store, for `work`. */
+export const withStore = (path: string, work: (store: Store) => Promise<void>): Promise<void> =>
+	on(
+		path,
+		defineFacet((host) => serveStore(host)),
+		async (host) => work(await storeOf(host)),
+	);

@@ -47,7 +47,21 @@ export const ADR_STATUSES = ["proposed", "accepted", "superseded", "deprecated"]
 export const NODE_KINDS = ["actor", "service", "store", "decision", "artifact"] as const;
 export const TASK_COLUMNS = ["backlog", "in_progress", "review", "done"] as const;
 export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
-export const DEVFLOW_STAGES = ["design", "implement", "verify", "stage1", "stage2", "pr"] as const;
+/** The stages a run stored before there were presets may hold. */
+const STAGE_KEYS_V1 = ["design", "implement", "verify", "stage1", "stage2", "pr"] as const;
+export const STAGE_KEYS = [
+	"draft",
+	"plan",
+	"design",
+	"implement",
+	"verify",
+	"review",
+	"stage1",
+	"stage2",
+	"pr",
+	"done",
+] as const;
+export const PIPELINE_PRESETS = ["simple", "standard", "two_stage"] as const;
 
 export const ProjectStatus = oneOf(...PROJECT_STATUSES);
 export type ProjectStatus = Static<typeof ProjectStatus>;
@@ -61,14 +75,27 @@ export const TaskColumn = oneOf(...TASK_COLUMNS);
 export type TaskColumn = Static<typeof TaskColumn>;
 export const TaskPriority = oneOf(...TASK_PRIORITIES);
 export type TaskPriority = Static<typeof TaskPriority>;
-export const StageKey = oneOf(...DEVFLOW_STAGES);
+const StageKeyV1 = oneOf(...STAGE_KEYS_V1);
+export const StageKey = oneOf(...STAGE_KEYS);
 export type StageKey = Static<typeof StageKey>;
+export const PipelinePreset = oneOf(...PIPELINE_PRESETS);
+export type PipelinePreset = Static<typeof PipelinePreset>;
 export const StageStatus = oneOf("pending", "active", "passed", "changes_requested");
 export type StageStatus = Static<typeof StageStatus>;
 export const GateStatus = oneOf("running", "awaiting_approval", "approved", "changes_requested", "completed");
 export type GateStatus = Static<typeof GateStatus>;
 export const GateAction = oneOf("approve", "request_changes");
 export type GateAction = Static<typeof GateAction>;
+
+/** The preset of a new run that names none. A run stored before there were presets is a `two_stage` one. */
+export const DEFAULT_PIPELINE_PRESET: PipelinePreset = "standard";
+
+/** Each preset's stages, in order. The approval of the last one completes a run. */
+export const PRESET_STAGES: Readonly<Record<PipelinePreset, readonly [StageKey, ...StageKey[]]>> = {
+	simple: ["draft", "review", "done"],
+	standard: ["plan", "implement", "verify", "review", "pr"],
+	two_stage: ["design", "implement", "verify", "stage1", "stage2", "pr"],
+};
 
 export const Spec = obj({ specId: str(), title: str(), detail: str() });
 export type Spec = Static<typeof Spec>;
@@ -97,19 +124,24 @@ export const Diagram = obj({
 });
 export type Diagram = Static<typeof Diagram>;
 
-export const DevflowStage = obj({ stage: StageKey, status: StageStatus, summary: str() });
+const STAGE_FIELDS = { status: StageStatus, summary: str() };
+/** A stage as version 1 of the runs' table stored it. */
+export const DevflowStageV1 = obj({ stage: StageKeyV1, ...STAGE_FIELDS });
+export const DevflowStage = obj({ stage: StageKey, ...STAGE_FIELDS });
 export type DevflowStage = Static<typeof DevflowStage>;
 
-/** One decision at a gate. Only an owner makes one, so the actor has one value. */
-export const GateDecision = obj({
-	action: GateAction,
-	stage: StageKey,
+const DECISION_FIELDS = {
 	note: str(),
+	/** Only an owner decides, so the actor has one value. */
 	actor: lit("owner"),
 	/** Whether it was approved although must-fix findings were left. */
 	overrideMustFix: bool(),
 	atMs: int(),
-});
+};
+/** A decision as version 1 of the runs' table stored it. */
+export const GateDecisionV1 = obj({ action: GateAction, stage: StageKeyV1, ...DECISION_FIELDS });
+/** One decision at a gate. */
+export const GateDecision = obj({ action: GateAction, stage: StageKey, ...DECISION_FIELDS });
 export type GateDecision = Static<typeof GateDecision>;
 
 const Nullable = union([str(), nul()]);
@@ -153,6 +185,7 @@ export const DevflowRun = obj({
 	title: str(),
 	branch: str(),
 	prUrl: Nullable,
+	preset: PipelinePreset,
 	currentStage: StageKey,
 	gateStatus: GateStatus,
 	testsPassed: int(),
@@ -258,6 +291,8 @@ export const DevflowDraft = obj({
 	taskId: opt(union([TaskId, nul()])),
 	sessionId: opt(LinkedSession),
 	prUrl: opt(PrUrl),
+	/** Its stages (`PRESET_STAGES`); `DEFAULT_PIPELINE_PRESET` when left out. A run keeps its preset. */
+	preset: opt(PipelinePreset),
 });
 export type DevflowDraft = Static<typeof DevflowDraft>;
 
@@ -297,8 +332,8 @@ export const HandoffDraft = obj({
 	priority: opt(TaskPriority),
 	dueDate: opt(DateText),
 	sessionId: opt(LinkedSession),
-	/** A devflow run made with it, on this branch. */
-	devflow: opt(obj({ branch: str({ max: LIMITS.branch }) })),
+	/** A pipeline run made with it, on this branch. */
+	devflow: opt(obj({ branch: str({ max: LIMITS.branch }), preset: opt(PipelinePreset) })),
 });
 export type HandoffDraft = Static<typeof HandoffDraft>;
 
@@ -325,17 +360,22 @@ export const SHARED_METHODS = {
 	intakeHandoff: method(HandoffDraft, HandoffAnswer),
 };
 
+/** The sample project, and whether this call made it: there is one at most. */
+export const SampleProjectAnswer = obj({ projectId: ProjectId, created: bool() });
+export type SampleProjectAnswer = Static<typeof SampleProjectAnswer>;
+
 /** What only an owner may do. */
 export const OWNER_METHODS = {
 	createProject: method(ProjectDraft, obj({ projectId: ProjectId })),
 	deleteProject: method(obj({ projectId: ProjectId })),
 	deleteDevflow: method(obj({ runId: DevflowRunId })),
 	decideGate: method(GateDecisionDraft),
+	loadSampleProject: method(obj({}), SampleProjectAnswer),
 };
 
 /** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
 export const WorkHubRemote = workHubPlugin.remote("hub", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -363,7 +403,7 @@ export type ReadAnswer = Static<typeof ReadAnswer>;
 
 /** The hub for one session's agents: held by that session's worker, each call asking for Work on This device. */
 export const WorkHubAgentRemote = workHubPlugin.remote("agent", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

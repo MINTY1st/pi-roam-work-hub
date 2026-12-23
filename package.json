@@ -1,7 +1,7 @@
 {
 	"name": "@minty1st/pi-roam-work-hub",
 	"version": "0.1.0",
-	"description": "Pi Roam plugin. A work hub for the owner: project knowledge, decision records and diagrams, a Kanban board and timeline, devflow approval gates, and handoffs from requirements notes.",
+	"description": "Pi Roam plugin. A work hub for the owner: project knowledge, decision records and diagrams, a Kanban board and timeline, pipelines with approval gates, and brief intake from Markdown notes.",
 	"type": "module",
 	"license": "MIT",
 	"repository": {
@@ -20,9 +20,9 @@
 		"timeline",
 		"adr",
 		"knowledge",
-		"devflow",
+		"pipeline",
 		"approval",
-		"handoff"
+		"brief"
 	],
 	"files": [
 		"adr-view.tsx",
@@ -42,12 +42,14 @@
 		"hub-chrome.tsx",
 		"hub-kit.tsx",
 		"knowledge-view.tsx",
+		"messages-ja.ts",
 		"messages.ts",
 		"overview.tsx",
 		"own.ts",
 		"plugin.ts",
 		"project-writes.ts",
 		"projects-view.tsx",
+		"sample-project.ts",
 		"server.ts",
 		"stepper.tsx",
 		"store.ts",
@@ -86,7 +88,7 @@
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
-		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/browser.test.ts\""
+		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/browser*.test.ts\""
 	},
 	"exports": {
 		"./contract": "./contract.ts"
