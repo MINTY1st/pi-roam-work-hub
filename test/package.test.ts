@@ -168,7 +168,7 @@ it("T069 the README's screenshots are PNG files in the repository, and none of d
 	);
 });
 
-it("T070 speaks of briefs and pipelines to everyone, in every published file, and names 0.1.0", () => {
+it("T070 speaks of briefs and pipelines to everyone, in every published file, with a stable version", () => {
 	const published = packed();
 	for (const name of ["src/i18n/messages-ja.ts", "src/server/sample-project.ts"])
 		assert.ok(published.includes(name), name);
@@ -178,7 +178,7 @@ it("T070 speaks of briefs and pipelines to everyone, in every published file, an
 		assert.doesNotMatch(read(name), /devflow (?:run|gate|progress|pipeline)|gates of a devflow/i, name);
 	}
 	assert.match(manifest.description, /brief/i);
-	assert.equal(manifest.version, "0.1.0");
+	assert.match(manifest.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
 });
 
 const ENTRIES = ["contract.ts", "own.ts", "plugin.ts", "server.ts", "web.tsx", "worker.ts"];
