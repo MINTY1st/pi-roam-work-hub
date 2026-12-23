@@ -12,7 +12,29 @@ function countsOf(tasks: readonly Task[]) {
 	};
 }
 
-const runStatusOf = ({ runId, title }: DevflowRun) => ({ runId, title });
+/** The last decision at a gate, without the ones before it. */
+function lastDecisionOf({ decisions }: DevflowRun) {
+	const last = decisions.at(-1);
+	if (last === undefined) return null;
+	const { action, stage, note, atMs } = last;
+	return { action, stage, note, atMs };
+}
+
+/** Each part is named, so what a run gains later stays out until it is let in here. */
+const runStatusOf = (run: DevflowRun) => ({
+	runId: run.runId,
+	title: run.title,
+	preset: run.preset,
+	currentStage: run.currentStage,
+	gateStatus: run.gateStatus,
+	stages: run.stages.map(({ stage, status, summary }) => ({ stage, status, summary })),
+	tests: { passed: run.testsPassed, total: run.testsTotal },
+	mustFixCount: run.mustFixCount,
+	branch: run.branch,
+	prUrl: run.prUrl,
+	lastDecision: lastDecisionOf(run),
+	updatedAtMs: run.updatedAtMs,
+});
 
 /** The project that came from the brief `briefId`, by exactly that ID; else only that there is none. */
 export function statusOf(snapshot: WorkHubSnapshot, { briefId }: { readonly briefId: string }) {
