@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ProjectId } from "../src/contract.ts";
+import type { DevflowRunId, ProjectId } from "../src/contract.ts";
 import { statusOf } from "../src/domain/brief-status.ts";
 import { applyProgress, decideGate, firstStages } from "../src/domain/devflow-logic.ts";
 import type { DevflowRun } from "../src/own.ts";
@@ -140,4 +140,19 @@ test("T085 a run's status tells its stages, its gate and the last decision there
 		["passed", "passed", "passed"],
 		{ action: "approve", stage: "done", note: "", atMs: 11 },
 	]);
+});
+
+test("T086 a status shows the five runs that changed last, newest first, and how many there are", () => {
+	const runs = [3, 1, 6, 2, 5, 4].map((updatedAtMs) =>
+		aRun({ runId: `run-${updatedAtMs}` as DevflowRunId, updatedAtMs }),
+	);
+	const others = aRun({ projectId: OTHER, updatedAtMs: 9 });
+	const ofRuns = (devflows: DevflowRun[]) => {
+		const hub = aHub({ projects: [aProject({ briefId: "ABC-01" })], devflows });
+		const status = statusOf(hub, { briefId: "ABC-01" });
+		assert.ok(status.kind === "found");
+		return [status.runsTotal, status.runs.map(({ runId }) => runId)];
+	};
+	assert.deepEqual(ofRuns([others, ...runs]), [6, ["run-6", "run-5", "run-4", "run-3", "run-2"]]);
+	assert.deepEqual(ofRuns([others]), [0, []]);
 });

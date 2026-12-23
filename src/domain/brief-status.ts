@@ -2,6 +2,9 @@
 
 import type { DevflowRun, Task, WorkHubSnapshot } from "../own.ts";
 
+/** How many runs a status shows, those that changed last. */
+const STATUS_MAX_RUNS = 5;
+
 function countsOf(tasks: readonly Task[]) {
 	const inColumn = (column: Task["column"]) => tasks.filter((task) => task.column === column).length;
 	return {
@@ -42,6 +45,7 @@ export function statusOf(snapshot: WorkHubSnapshot, { briefId }: { readonly brie
 	if (project === undefined) return { version: 1, kind: "not-found", briefId } as const;
 	const { projectId, title, status, updatedAtMs } = project;
 	const runs = snapshot.devflows.filter((run) => run.projectId === projectId);
+	const newest = runs.toSorted((left, right) => right.updatedAtMs - left.updatedAtMs).slice(0, STATUS_MAX_RUNS);
 	return {
 		version: 1,
 		kind: "found",
@@ -49,6 +53,6 @@ export function statusOf(snapshot: WorkHubSnapshot, { briefId }: { readonly brie
 		project: { projectId, title, status, updatedAtMs },
 		tasks: countsOf(snapshot.tasks.filter((task) => task.projectId === projectId)),
 		runsTotal: runs.length,
-		runs: runs.map(runStatusOf),
+		runs: newest.map(runStatusOf),
 	} as const;
 }
