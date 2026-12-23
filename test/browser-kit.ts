@@ -27,9 +27,12 @@ export async function closed(): Promise<void> {
 	plugin = undefined;
 }
 
+/** The server's owner under a name of no one's, as the screenshots are for everyone. */
+const asOwner: typeof owner = async (server, given) => ({ ...(await owner(server, given)), name: "Owner" });
+
 export async function opened(viewport: Viewport): Promise<OpenedPage> {
 	plugin = await pluginCopy();
-	const started = await openPage({ plugins: [plugin], as: owner, viewport }, context);
+	const started = await openPage({ plugins: [plugin], as: asOwner, viewport }, context);
 	page = started;
 	await started.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_SOCKETS });
 	await started.open("/");
