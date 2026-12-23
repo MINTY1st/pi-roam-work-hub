@@ -28,9 +28,11 @@ import {
 	type DevflowRun,
 	LIMITS,
 	NODE_KINDS,
+	OWNER_METHODS,
 	PIPELINE_PRESETS,
 	PRESET_STAGES,
 	type Project,
+	SHARED_METHODS,
 	TASK_COLUMNS,
 	type Task,
 	WorkHubAgentRemote,
@@ -483,4 +485,40 @@ it("T058 loads a whole sample project at one call, and keeps it over a restart",
 	const kept = hub.snapshot.value;
 	server = await server.restart(context);
 	assert.deepEqual((await openHub()).hub.snapshot.value, kept);
+});
+
+it("T059 loads the sample once, however often it is asked, and again after it was removed", async () => {
+	const { hub } = await openHub();
+	const load = () => hub.loadSampleProject({}, context);
+	const both = await Promise.all([load(), load()]);
+	assert.deepEqual(both.map(({ created }) => created).sort(), [false, true]);
+	const kept = hub.snapshot.value;
+	assert.deepEqual(await load(), { projectId: SAMPLE_PROJECT_ID, created: false });
+	assert.deepEqual(hub.snapshot.value, kept);
+	assert.deepEqual(counts(hub), [1, 4, 1]);
+	await hub.deleteProject({ projectId: SAMPLE_PROJECT_ID }, context);
+	assert.deepEqual(counts(hub), [0, 0, 0]);
+	assert.deepEqual(await load(), { projectId: SAMPLE_PROJECT_ID, created: true });
+	assert.deepEqual(counts(hub), [1, 4, 1]);
+});
+
+it("T060 lets nobody but an owner load the sample, and gives agents no way to it", async () => {
+	const ann = await server.client(await person(server, { name: "Ann" }, context), context);
+	await refused(
+		ann.get(WorkHubRemote, {}, context).then((hub) => hub.loadSampleProject({}, context)),
+		"forbidden",
+	);
+	await refused(
+		server.host.root(async (scope) => (await scope.get(WorkHubRemote, {})).loadSampleProject({}, scope), context),
+		"forbidden",
+	);
+	const worker = await server.client({ kind: "worker", session: SESSION }, context);
+	const held = await worker.get(WorkHubAgentRemote, { session: SESSION }, context);
+	const ownersOnly = Object.keys(OWNER_METHODS);
+	assert.ok(ownersOnly.includes("loadSampleProject"));
+	assert.deepEqual(
+		ownersOnly.filter((name) => name in held || name in SHARED_METHODS),
+		[],
+	);
+	assert.deepEqual(counts((await openHub()).hub), [0, 0, 0]);
 });

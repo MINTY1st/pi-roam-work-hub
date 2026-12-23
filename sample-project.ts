@@ -133,6 +133,8 @@ const addWaitingRun = (write: Write) =>
 
 /** Writes the sample, unless the hub holds it already. */
 export async function loadSampleProject(write: Write): Promise<SampleProjectAnswer> {
+	const held = await write.transaction.get(write.tables.projects, { projectId: SAMPLE_PROJECT_ID });
+	if (held !== undefined) return { projectId: SAMPLE_PROJECT_ID, created: false };
 	await createProject(write, {
 		...PROJECT,
 		specs: SPECS.map((spec) => specOf(spec)),
