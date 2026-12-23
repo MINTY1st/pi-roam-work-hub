@@ -508,6 +508,19 @@ const counts = ({ snapshot }: Hub): number[] => {
 	return [projects.length, tasks.length, devflows.length];
 };
 
+/** The smallest brief there is, with a run. */
+const BRIEF = { title: "Search", specs: [], adrs: [], tasks: [{ title: "Index" }], devflow: { branch: "" } };
+
+it("T078 starts a project whole from a brief with an ID, and keeps the ID over a restart", async () => {
+	const { hub } = await openHub();
+	assert.equal(await outcome(hub.intakeHandoff({ ...BRIEF, briefId: "ABC-01" }, context)), "ok");
+	assert.deepEqual(counts(hub), [1, 1, 1]);
+	const kept = hub.snapshot.value;
+	assert.equal(kept.projects[0]?.briefId, "ABC-01");
+	server = await server.restart(context);
+	assert.deepEqual((await openHub()).hub.snapshot.value, kept);
+});
+
 it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
 	const { hub } = await openHub();
 	const answer = await hub.loadSampleProject({}, context);

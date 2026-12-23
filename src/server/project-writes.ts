@@ -57,7 +57,7 @@ export async function projectNamed({ transaction, tables }: Write, projectId: Pr
 const NO_DIAGRAM: Diagram = { title: "", direction: "lr", nodes: [], edges: [] };
 
 /** A project that comes with its knowledge, as a brief's or the sample does. */
-type WholeProject = ProjectDraft & Partial<Pick<Project, "projectId" | "specs" | "adrs" | "diagram">>;
+type WholeProject = ProjectDraft & Partial<Pick<Project, "projectId" | "briefId" | "specs" | "adrs" | "diagram">>;
 
 export async function createProject(write: Write, draft: WholeProject): Promise<{ projectId: ProjectId }> {
 	const { transaction, tables, atMs } = write;
@@ -65,7 +65,7 @@ export async function createProject(write: Write, draft: WholeProject): Promise<
 	const { projectId = uuidv7() as ProjectId } = draft;
 	const project: Project = {
 		projectId,
-		briefId: null,
+		briefId: draft.briefId ?? null,
 		title: titleOf(draft.title),
 		summary: draft.summary ?? "",
 		background: draft.background ?? "",

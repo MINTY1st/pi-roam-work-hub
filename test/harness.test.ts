@@ -94,6 +94,19 @@ it("T029 starts a project from notes and reads it back, and the owner sees it at
 	]);
 });
 
+it("T078 hands a brief's ID on with the brief, and reads it back", async () => {
+	const { refusal, made, read } = await answer(
+		`const brief = { title: "Search", requirements: "${REQUIREMENTS}", pipelinePreset: "simple", briefId: "ABC-01" };
+		try {
+			const made = await ${TOOLS}handoff(brief);
+			return { made, read: await ${TOOLS}read({ projectId: made.projectId }) };
+		} catch (error) { return { refusal: String(error.message ?? error) }; }`,
+	);
+	assert.equal(refusal, undefined);
+	assert.equal(read.project.briefId, "ABC-01");
+	assert.deepEqual([made.taskIds.length, read.devflows.length], [2, 1]);
+});
+
 it("T030 writes knowledge, a diagram and the board, linking the session it works in", async () => {
 	const hub = await ownersHub();
 	const { projectId } = await hub.createProject({ title: "Search" }, context);

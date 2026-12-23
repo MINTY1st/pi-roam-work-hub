@@ -29,6 +29,7 @@ import {
 import { parseHandoff } from "../domain/handoff-parser.ts";
 import {
 	AdrDraft,
+	BriefId,
 	DateText,
 	DevflowDraft,
 	DevflowProgress,
@@ -208,9 +209,11 @@ function handoffTool(hub: Hub) {
 			"Starts a project from a brief in Markdown (notes, minutes, a brainstorm): list items under a Specs, Tasks or Decisions heading and " +
 			"check boxes anywhere become its specs, tasks and decision records, the rest its background. All of it is " +
 			"written, or nothing. `pipelinePreset` (simple, standard or two_stage) or `devflowBranch`, its branch, starts a " +
-			"pipeline run too.",
+			"pipeline run too. Pass `briefId` when the brief has an ID; if it is refused as a duplicate, read the project it " +
+			"names instead of creating another.",
 		parameters: obj({
 			title: Title,
+			briefId: opt(BriefId),
 			summary: opt(str({ max: LIMITS.summary })),
 			requirements: str({ max: LIMITS.background }),
 			priority: opt(TaskPriority),

@@ -117,6 +117,7 @@ export async function intakeHandoff(write: Write, draft: HandoffDraft): Promise<
 	const { title, summary = "", background = "", priority = "medium", dueDate = null, sessionId = null } = draft;
 	const { projectId } = await createProject(write, {
 		title,
+		briefId: draft.briefId ?? null,
 		summary,
 		background,
 		specs: draft.specs.map((spec) => specOf(spec)),

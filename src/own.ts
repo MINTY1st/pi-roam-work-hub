@@ -223,6 +223,9 @@ const LinkedSession = union([str({ min: 1, max: LIMITS.id }), nul()]);
 export const DateText = union([str({ min: 10, max: 10 }), nul()]);
 const PrUrl = union([str({ min: 1, max: LIMITS.url }), nul()]);
 const Count = int({ min: 0, max: 1_000_000 });
+/** The ID a brief came with from outside: 3 to 64 characters, its case kept. */
+export const BRIEF_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$";
+export const BriefId = str({ min: 3, max: 64, pattern: BRIEF_ID_PATTERN });
 const Tags = arr(str({ min: 1, max: 32 }), { max: LIMITS.tags });
 
 export const ProjectDraft = obj({
@@ -326,6 +329,8 @@ export type GateDecisionDraft = Static<typeof GateDecisionDraft>;
 
 export const HandoffDraft = obj({
 	title: Title,
+	/** The brief's own ID: a second project from the same brief is refused. */
+	briefId: opt(BriefId),
 	summary: opt(str({ max: LIMITS.summary })),
 	background: opt(str({ max: LIMITS.background })),
 	specs: arr(obj({ title: Title, detail: opt(LongText) }), { max: LIMITS.specs }),
