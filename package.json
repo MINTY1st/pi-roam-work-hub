@@ -1,7 +1,7 @@
 {
 	"name": "@minty1st/pi-roam-work-hub",
 	"version": "0.1.0",
-	"description": "Pi Roam plugin. A work hub for the owner: project knowledge, decision records and diagrams, a Kanban board and timeline, devflow approval gates, and handoffs from requirements notes.",
+	"description": "Pi Roam plugin. A work hub for the owner: project knowledge, decision records and diagrams, a Kanban board and timeline, pipelines with approval gates, and brief intake from Markdown notes.",
 	"type": "module",
 	"license": "MIT",
 	"repository": {
@@ -20,9 +20,9 @@
 		"timeline",
 		"adr",
 		"knowledge",
-		"devflow",
+		"pipeline",
 		"approval",
-		"handoff"
+		"brief"
 	],
 	"files": [
 		"adr-view.tsx",

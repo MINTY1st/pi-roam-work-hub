@@ -3,7 +3,7 @@
 	"name": "minty.work-hub",
 	"version": "0.1.0",
 	"title": "Work Hub",
-	"description": "Project knowledge, a board, devflow approval gates and handoffs, for the owner only.",
+	"description": "Project knowledge, a board, pipelines with approval gates and brief intake, for the owner only.",
 	"icon": "view_column_2",
 	"requires": ["pi.chrome"]
 }

@@ -119,3 +119,20 @@ for (const language of ["en", "ja"] as const) {
 		assert.doesNotMatch(document.body.textContent ?? "", /duet|devflow/i);
 	});
 }
+
+for (const [language, sample, pipelines] of [
+	["en", "Load sample project", "Pipelines"],
+	["ja", "サンプル案件を読み込む", "パイプライン"],
+] as const) {
+	it(`T066 the sample's offer and the pipelines' tab are in the reader's language (${language})`, async () => {
+		await opened(aHub(), { language });
+		await waitFor(() => assert.equal(buttons(sample).length, 1), SOON);
+		await closed();
+		const project = await opened(aHub({ projects: [aProject()] }), {
+			route: { view: "project", projectId: PROJECT, tab: "devflow" },
+			language,
+		});
+		await waitFor(() => assert.ok(project.screen.queryAllByText(pipelines).length > 0), SOON);
+		assert.doesNotMatch(document.body.textContent ?? "", /duet|devflow/i);
+	});
+}

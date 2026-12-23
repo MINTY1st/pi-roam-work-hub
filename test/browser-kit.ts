@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
-import { type OpenedPage, openPage, owner, SHOTS, type Viewport, within } from "@earendil-works/pi-roam/v1/testing";
+import {
+	type OpenedPage,
+	openPage,
+	owner,
+	SHOTS,
+	thingsStore,
+	type Viewport,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
 import { WorkHubRemote } from "../own.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
@@ -27,12 +35,16 @@ export async function closed(): Promise<void> {
 	plugin = undefined;
 }
 
-/** The server's owner under a name of no one's, as the screenshots are for everyone. */
-const asOwner: typeof owner = async (server, given) => ({ ...(await owner(server, given)), name: "Owner" });
+/** The server's owner, renamed from this computer's account: a screenshot may be published. */
+const namedOwner: typeof owner = async (server, given) => {
+	const { person } = await owner(server, given);
+	await (await thingsStore(server.host, given)).renamePerson({ person, name: "Owner" }, given);
+	return owner(server, given);
+};
 
 export async function opened(viewport: Viewport): Promise<OpenedPage> {
 	plugin = await pluginCopy();
-	const started = await openPage({ plugins: [plugin], as: asOwner, viewport }, context);
+	const started = await openPage({ plugins: [plugin], as: namedOwner, viewport }, context);
 	page = started;
 	await started.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_SOCKETS });
 	await started.open("/");
