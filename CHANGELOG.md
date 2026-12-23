@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1] - 2026-12-23
+
+First public npm release via Trusted Publishing (after `0.1.0` was staged on npm).
+
+### Changed
+
+- Organized plugin sources under `src/` by responsibility (Layout B).
+
 ## [0.1.0]
 
 The first release.
