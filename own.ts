@@ -47,7 +47,21 @@ export const ADR_STATUSES = ["proposed", "accepted", "superseded", "deprecated"]
 export const NODE_KINDS = ["actor", "service", "store", "decision", "artifact"] as const;
 export const TASK_COLUMNS = ["backlog", "in_progress", "review", "done"] as const;
 export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
-export const DEVFLOW_STAGES = ["design", "implement", "verify", "stage1", "stage2", "pr"] as const;
+/** The stages a run stored before there were presets may hold. */
+const STAGE_KEYS_V1 = ["design", "implement", "verify", "stage1", "stage2", "pr"] as const;
+export const STAGE_KEYS = [
+	"draft",
+	"plan",
+	"design",
+	"implement",
+	"verify",
+	"review",
+	"stage1",
+	"stage2",
+	"pr",
+	"done",
+] as const;
+export const PIPELINE_PRESETS = ["simple", "standard", "two_stage"] as const;
 
 export const ProjectStatus = oneOf(...PROJECT_STATUSES);
 export type ProjectStatus = Static<typeof ProjectStatus>;
@@ -61,14 +75,28 @@ export const TaskColumn = oneOf(...TASK_COLUMNS);
 export type TaskColumn = Static<typeof TaskColumn>;
 export const TaskPriority = oneOf(...TASK_PRIORITIES);
 export type TaskPriority = Static<typeof TaskPriority>;
-export const StageKey = oneOf(...DEVFLOW_STAGES);
+export const StageKeyV1 = oneOf(...STAGE_KEYS_V1);
+export type StageKeyV1 = Static<typeof StageKeyV1>;
+export const StageKey = oneOf(...STAGE_KEYS);
 export type StageKey = Static<typeof StageKey>;
+export const PipelinePreset = oneOf(...PIPELINE_PRESETS);
+export type PipelinePreset = Static<typeof PipelinePreset>;
 export const StageStatus = oneOf("pending", "active", "passed", "changes_requested");
 export type StageStatus = Static<typeof StageStatus>;
 export const GateStatus = oneOf("running", "awaiting_approval", "approved", "changes_requested", "completed");
 export type GateStatus = Static<typeof GateStatus>;
 export const GateAction = oneOf("approve", "request_changes");
 export type GateAction = Static<typeof GateAction>;
+
+/** The preset of a new run that names none. A run stored before there were presets is a `two_stage` one. */
+export const DEFAULT_PIPELINE_PRESET: PipelinePreset = "standard";
+
+/** Each preset's stages, in order. The approval of the last one completes a run. */
+export const PRESET_STAGES: Readonly<Record<PipelinePreset, readonly [StageKey, ...StageKey[]]>> = {
+	simple: ["draft", "review", "done"],
+	standard: ["plan", "implement", "verify", "review", "pr"],
+	two_stage: ["design", "implement", "verify", "stage1", "stage2", "pr"],
+};
 
 export const Spec = obj({ specId: str(), title: str(), detail: str() });
 export type Spec = Static<typeof Spec>;
@@ -97,19 +125,24 @@ export const Diagram = obj({
 });
 export type Diagram = Static<typeof Diagram>;
 
-export const DevflowStage = obj({ stage: StageKey, status: StageStatus, summary: str() });
+const STAGE_FIELDS = { status: StageStatus, summary: str() };
+/** A stage as version 1 of the runs' table stored it. */
+export const DevflowStageV1 = obj({ stage: StageKeyV1, ...STAGE_FIELDS });
+export const DevflowStage = obj({ stage: StageKey, ...STAGE_FIELDS });
 export type DevflowStage = Static<typeof DevflowStage>;
 
-/** One decision at a gate. Only an owner makes one, so the actor has one value. */
-export const GateDecision = obj({
-	action: GateAction,
-	stage: StageKey,
+const DECISION_FIELDS = {
 	note: str(),
+	/** Only an owner decides, so the actor has one value. */
 	actor: lit("owner"),
 	/** Whether it was approved although must-fix findings were left. */
 	overrideMustFix: bool(),
 	atMs: int(),
-});
+};
+/** A decision as version 1 of the runs' table stored it. */
+export const GateDecisionV1 = obj({ action: GateAction, stage: StageKeyV1, ...DECISION_FIELDS });
+/** One decision at a gate. */
+export const GateDecision = obj({ action: GateAction, stage: StageKey, ...DECISION_FIELDS });
 export type GateDecision = Static<typeof GateDecision>;
 
 const Nullable = union([str(), nul()]);
@@ -153,6 +186,7 @@ export const DevflowRun = obj({
 	title: str(),
 	branch: str(),
 	prUrl: Nullable,
+	preset: PipelinePreset,
 	currentStage: StageKey,
 	gateStatus: GateStatus,
 	testsPassed: int(),

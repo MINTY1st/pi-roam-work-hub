@@ -92,20 +92,28 @@ const PRIORITIES: Readonly<Record<TaskPriority, string>> = {
 };
 const PRIORITIES_JA: Readonly<Record<TaskPriority, string>> = { low: "低", medium: "中", high: "高", urgent: "緊急" };
 const STAGES: Readonly<Record<StageKey, string>> = {
+	draft: "Draft",
+	plan: "Plan",
 	design: "Design",
 	implement: "Implement",
 	verify: "Verify",
+	review: "Review",
 	stage1: "Stage 1",
 	stage2: "Stage 2",
 	pr: "PR",
+	done: "Done",
 };
 const STAGES_JA: Readonly<Record<StageKey, string>> = {
+	draft: "下書き",
+	plan: "計画",
 	design: "設計",
 	implement: "実装",
 	verify: "検証",
+	review: "レビュー",
 	stage1: "一次審査",
 	stage2: "最終審査",
 	pr: "PR",
+	done: "完了",
 };
 const STEPS: Readonly<Record<StageStatus, string>> = {
 	pending: "Not started",

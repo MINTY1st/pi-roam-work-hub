@@ -126,6 +126,7 @@ export const runOf = (row: RunRow): DevflowRun => ({
 	taskId: row.taskId ?? null,
 	sessionId: row.sessionId ?? null,
 	prUrl: row.prUrl ?? null,
+	preset: "two_stage",
 });
 
 /** A row leaves a column out where the page has null. */
@@ -142,6 +143,6 @@ export function taskRow(task: Task): PutIn<typeof TasksTable> {
 }
 
 export function runRow(run: DevflowRun): PutIn<typeof DevflowRunsTable> {
-	const { taskId, sessionId, prUrl, ...columns } = run;
+	const { taskId, sessionId, prUrl, preset: _, ...columns } = run;
 	return { ...columns, ...withoutNulls({ taskId, sessionId, prUrl }) };
 }
