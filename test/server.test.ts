@@ -521,6 +521,35 @@ it("T078 starts a project whole from a brief with an ID, and keeps the ID over a
 	assert.deepEqual((await openHub()).hub.snapshot.value, kept);
 });
 
+it("T079 refuses a second project from the same brief, naming the first, until that is deleted", async () => {
+	const { hub } = await openHub();
+	const brief = { ...BRIEF, briefId: "ABC-01" };
+	const { projectId } = await hub.intakeHandoff(brief, context);
+	const kept = hub.snapshot.value;
+	const said = await hub.intakeHandoff(brief, context).then(
+		() => "ok",
+		(error: Error) => error.message,
+	);
+	assert.match(said, new RegExp(`the brief ABC-01 already has the project ${projectId}`));
+	assert.deepEqual(hub.snapshot.value, kept, "nothing was written");
+
+	await hub.deleteProject({ projectId }, context);
+	const both = await Promise.all([1, 2].map(() => outcome(hub.intakeHandoff(brief, context))));
+	assert.deepEqual(both.sort(), ["invalid", "ok"]);
+	assert.deepEqual(counts(hub), [1, 1, 1]);
+	assert.notEqual(hub.snapshot.value.projects[0]?.projectId, projectId);
+});
+
+it("T080 starts a project each time from a brief without an ID", async () => {
+	const { hub } = await openHub();
+	for (const _ of [1, 2]) await hub.intakeHandoff(BRIEF, context);
+	assert.deepEqual(counts(hub), [2, 2, 2]);
+	assert.deepEqual(
+		hub.snapshot.value.projects.map(({ briefId }) => briefId),
+		[null, null],
+	);
+});
+
 it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
 	const { hub } = await openHub();
 	const answer = await hub.loadSampleProject({}, context);

@@ -15,7 +15,7 @@ import {
 	type Spec,
 	type SpecDraft,
 } from "../own.ts";
-import { DevflowRunsTable, ProjectsTable, projectOf, projectRow, type Tables, TasksTable } from "./tables.ts";
+import { DevflowRunsTable, type ProjectRow, ProjectsTable, projectOf, projectRow, type Tables, TasksTable } from "./tables.ts";
 
 /** One transaction of the store's, with the time all of its writes carry. */
 export interface Write {
@@ -59,13 +59,22 @@ const NO_DIAGRAM: Diagram = { title: "", direction: "lr", nodes: [], edges: [] }
 /** A project that comes with its knowledge, as a brief's or the sample does. */
 type WholeProject = ProjectDraft & Partial<Pick<Project, "projectId" | "briefId" | "specs" | "adrs" | "diagram">>;
 
+/** Refuses a brief that a project came from already, and names that project. */
+function assertNewBrief(briefId: string | null, projects: readonly ProjectRow[]): void {
+	if (briefId === null) return;
+	const first = projects.find((project) => project.briefId === briefId);
+	if (first !== undefined) refuse(`the brief ${briefId} already has the project ${first.projectId}`);
+}
+
 export async function createProject(write: Write, draft: WholeProject): Promise<{ projectId: ProjectId }> {
 	const { transaction, tables, atMs } = write;
-	assertRoom((await all(transaction.rows(tables.projects, query(ProjectsTable)))).length, LIMITS.projects, "projects");
-	const { projectId = uuidv7() as ProjectId } = draft;
+	const rows = await all(transaction.rows(tables.projects, query(ProjectsTable)));
+	const { projectId = uuidv7() as ProjectId, briefId = null } = draft;
+	assertNewBrief(briefId, rows);
+	assertRoom(rows.length, LIMITS.projects, "projects");
 	const project: Project = {
 		projectId,
-		briefId: draft.briefId ?? null,
+		briefId,
 		title: titleOf(draft.title),
 		summary: draft.summary ?? "",
 		background: draft.background ?? "",

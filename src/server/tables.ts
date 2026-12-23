@@ -141,7 +141,7 @@ export function openTables(self: StoreSelf<PiRoamPrincipal>): Tables {
 
 type RowIn<Definition> = Definition extends TableDefinition<infer Columns, infer _> ? RowOf<Columns> : never;
 type PutIn<Definition> = Definition extends TableDefinition<infer Columns, infer _> ? PutRowOf<Columns> : never;
-type ProjectRow = RowIn<typeof ProjectsTable>;
+export type ProjectRow = RowIn<typeof ProjectsTable>;
 type TaskRow = RowIn<typeof TasksTable>;
 type RunRow = RowIn<typeof DevflowRunsTable>;
 
