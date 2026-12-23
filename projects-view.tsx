@@ -1,17 +1,6 @@
 // The projects, and one project: its head, and the part of it the address names.
 
-import {
-	Button,
-	Card,
-	Chip,
-	CopyButton,
-	EmptyState,
-	Form,
-	Heading,
-	IconButton,
-	Stack,
-	Text,
-} from "@earendil-works/elanor-react";
+import { Button, Card, Chip, CopyButton, Form, Heading, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import { type Action, AddIcon, EditIcon, ErrorLine, navigate, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { AdrView } from "./adr-view.tsx";
@@ -22,6 +11,7 @@ import { DiagramView } from "./diagram-view.tsx";
 import { projectBrief } from "./domain.ts";
 import {
 	Choice,
+	EmptyHub,
 	FormFoot,
 	HubLink,
 	hubPath,
@@ -83,11 +73,7 @@ export function ProjectsView() {
 				</Button>
 			</Stack>
 			{adding ? <ProjectForm onClose={() => setAdding(false)} /> : null}
-			{projects.length === 0 && !adding ? (
-				<EmptyState.Root>
-					<EmptyState.Title level={2}>{text("noProjects")}</EmptyState.Title>
-				</EmptyState.Root>
-			) : null}
+			{projects.length === 0 && !adding ? <EmptyHub /> : null}
 			<ul className={styles.cards}>
 				{sorted.map((project) => (
 					<ProjectCard key={project.projectId} project={project} />

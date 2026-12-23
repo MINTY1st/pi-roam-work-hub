@@ -130,6 +130,10 @@ const english = {
 	tasksUnderWay: "Tasks in progress",
 	approvalsWaiting: "Approvals waiting",
 	runsWithFindings: "Runs with must-fix findings",
+	// An empty hub
+	welcomeTitle: "Welcome to Work Hub",
+	welcomeBody: "See every view filled in with a sample project, or start your own from a brief.",
+	loadSample: "Load sample project",
 	// Projects and knowledge
 	newProject: "New project",
 	noProjects: "No projects yet. Create one, or hand off your notes.",

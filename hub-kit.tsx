@@ -5,6 +5,7 @@ import {
 	ButtonLink,
 	Collapsible,
 	Dropdown,
+	EmptyState,
 	Field,
 	Heading,
 	IconButton,
@@ -22,6 +23,7 @@ import {
 	ErrorLine,
 	type Held,
 	homePath,
+	useAction,
 	useLinkHref,
 	useLinks,
 	useMessages,
@@ -115,6 +117,29 @@ export function Section({ title, actions, children }: SectionProps) {
 			</Stack>
 			{children}
 		</section>
+	);
+}
+
+/** What an empty hub offers: the sample project at one click, or a brief of the owner's own. */
+export function EmptyHub() {
+	const text = useTexts();
+	const { hub } = useHub();
+	const action = useAction();
+	return (
+		<EmptyState.Root>
+			<EmptyState.Title level={2}>{text("welcomeTitle")}</EmptyState.Title>
+			<EmptyState.Description>{text("welcomeBody")}</EmptyState.Description>
+			<EmptyState.Actions>
+				<Button
+					onClick={() => void action.run((context) => hub.loadSampleProject({}, context))}
+					pending={action.pending}
+				>
+					{text("loadSample")}
+				</Button>
+				<HubLink route={{ view: "handoff" }}>{text("handoff")}</HubLink>
+			</EmptyState.Actions>
+			{action.error === undefined ? null : <ErrorLine text={action.error} />}
+		</EmptyState.Root>
 	);
 }
 
