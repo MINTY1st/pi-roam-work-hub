@@ -1,11 +1,12 @@
-// Every write of a devflow run, and the handoff that starts a project whole. The rules of the stages and the gate are
+// Every write of a pipeline run, and the brief that starts a project whole. The rules of the stages and the gate are
 // `devflow-logic.ts`'s.
 
 import { query, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { DevflowRunId } from "./contract.ts";
-import { applyProgress, decideGate, firstStages } from "./devflow-logic.ts";
+import { applyProgress, decideGate, firstStageOf, firstStages } from "./devflow-logic.ts";
 import { isHttpsUrl } from "./domain.ts";
 import {
+	DEFAULT_PIPELINE_PRESET,
 	type DevflowDraft,
 	type DevflowProgress,
 	type DevflowRun,
@@ -37,6 +38,7 @@ function linksProblem({ prUrl, sessionId }: Pick<DevflowDraft, "prUrl" | "sessio
 /** Adds a run at its first stage. Its project was checked. */
 async function addRun(write: Write, draft: DevflowDraft): Promise<DevflowRunId> {
 	const { transaction, tables, atMs } = write;
+	const { preset = DEFAULT_PIPELINE_PRESET } = draft;
 	assertGood(linksProblem(draft));
 	assertRoom((await all(transaction.rows(tables.runs, query(DevflowRunsTable)))).length, LIMITS.devflows, "runs");
 	const run: DevflowRun = {
@@ -47,13 +49,13 @@ async function addRun(write: Write, draft: DevflowDraft): Promise<DevflowRunId> 
 		...draft,
 		runId: uuidv7() as DevflowRunId,
 		title: titleOf(draft.title),
-		preset: "two_stage",
-		currentStage: "design",
+		preset,
+		currentStage: firstStageOf(preset),
 		gateStatus: "running",
 		testsPassed: 0,
 		testsTotal: 0,
 		mustFixCount: 0,
-		stages: firstStages("two_stage"),
+		stages: firstStages(preset),
 		decisions: [],
 		createdAtMs: atMs,
 		updatedAtMs: atMs,
@@ -78,7 +80,7 @@ async function changeRun(
 	change: (run: DevflowRun) => DevflowRun | string,
 ): Promise<null> {
 	const row = await transaction.get(tables.runs, { runId });
-	if (row === undefined) return refuse(`there is no devflow run ${runId}`);
+	if (row === undefined) return refuse(`there is no pipeline run ${runId}`);
 	const run = change(runOf(row));
 	if (typeof run === "string") return refuse(run);
 	transaction.put(tables.runs, runRow({ ...run, updatedAtMs: atMs }));
@@ -123,7 +125,6 @@ export async function intakeHandoff(write: Write, draft: HandoffDraft): Promise<
 	}));
 	const taskIds = await addTasks(write, projectId, tasks);
 	const { devflow } = draft;
-	const runId =
-		devflow === undefined ? null : await addRun(write, { projectId, title, branch: devflow.branch, sessionId });
+	const runId = devflow === undefined ? null : await addRun(write, { projectId, title, sessionId, ...devflow });
 	return { projectId, taskIds, runId };
 }

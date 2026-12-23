@@ -21,7 +21,7 @@ import { DevflowRunsTable, openTables, ProjectsTable, projectOf, runOf, TasksTab
 import { createTask, deleteTask, updateTask } from "./task-writes.ts";
 
 export const WorkHubStore = workHubPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: { snapshot: WorkHubSnapshot, ...SHARED_METHODS, ...OWNER_METHODS },
 });

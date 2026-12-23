@@ -75,8 +75,7 @@ export const TaskColumn = oneOf(...TASK_COLUMNS);
 export type TaskColumn = Static<typeof TaskColumn>;
 export const TaskPriority = oneOf(...TASK_PRIORITIES);
 export type TaskPriority = Static<typeof TaskPriority>;
-export const StageKeyV1 = oneOf(...STAGE_KEYS_V1);
-export type StageKeyV1 = Static<typeof StageKeyV1>;
+const StageKeyV1 = oneOf(...STAGE_KEYS_V1);
 export const StageKey = oneOf(...STAGE_KEYS);
 export type StageKey = Static<typeof StageKey>;
 export const PipelinePreset = oneOf(...PIPELINE_PRESETS);
@@ -292,6 +291,8 @@ export const DevflowDraft = obj({
 	taskId: opt(union([TaskId, nul()])),
 	sessionId: opt(LinkedSession),
 	prUrl: opt(PrUrl),
+	/** Its stages (`PRESET_STAGES`); `DEFAULT_PIPELINE_PRESET` when left out. A run keeps its preset. */
+	preset: opt(PipelinePreset),
 });
 export type DevflowDraft = Static<typeof DevflowDraft>;
 
@@ -331,8 +332,8 @@ export const HandoffDraft = obj({
 	priority: opt(TaskPriority),
 	dueDate: opt(DateText),
 	sessionId: opt(LinkedSession),
-	/** A devflow run made with it, on this branch. */
-	devflow: opt(obj({ branch: str({ max: LIMITS.branch }) })),
+	/** A pipeline run made with it, on this branch. */
+	devflow: opt(obj({ branch: str({ max: LIMITS.branch }), preset: opt(PipelinePreset) })),
 });
 export type HandoffDraft = Static<typeof HandoffDraft>;
 
@@ -369,7 +370,7 @@ export const OWNER_METHODS = {
 
 /** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
 export const WorkHubRemote = workHubPlugin.remote("hub", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -397,7 +398,7 @@ export type ReadAnswer = Static<typeof ReadAnswer>;
 
 /** The hub for one session's agents: held by that session's worker, each call asking for Work on This device. */
 export const WorkHubAgentRemote = workHubPlugin.remote("agent", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -127,7 +127,7 @@ it("T031 reports a devflow run up to its gate, and has no way through the gate",
 	const hub = await ownersHub();
 	const { projectId } = await hub.createProject({ title: "Search" }, context);
 	const { runId, refusals, names } = await answer(
-		`const { runId } = await ${TOOLS}update_devflow({ create: { projectId: "${projectId}", title: "Search" } });
+		`const { runId } = await ${TOOLS}update_devflow({ create: { projectId: "${projectId}", title: "Search", preset: "two_stage" } });
 		await ${TOOLS}update_devflow({ update: { runId, testsPassed: 9, testsTotal: 10, mustFixCount: 1, gateStatus: "awaiting_approval" } });
 		const refusals = {};
 		const tries = { approved: { gateStatus: "approved" }, changes_requested: { gateStatus: "changes_requested" },

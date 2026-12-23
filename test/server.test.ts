@@ -2,7 +2,9 @@
 // border, that a handoff and a project's removal are whole, and that pages and restarts see the same data.
 
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -24,12 +26,16 @@ import type { DevflowRunId, ProjectId } from "../contract.ts";
 import {
 	type DevflowRun,
 	LIMITS,
+	PIPELINE_PRESETS,
+	PRESET_STAGES,
 	type Project,
 	type Task,
 	WorkHubAgentRemote,
 	WorkHubRemote,
 	type WorkHubSnapshot,
 } from "../own.ts";
+import { DevflowRunsTableV1 } from "../tables.ts";
+import { withStore, writeOldRun } from "./old-store.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 const SESSION = "01900000-0000-7000-8000-000000000001" as SessionId;
@@ -210,7 +216,8 @@ it("T023 runs a devflow through its gate, keeps every decision, and counts what 
 	const { hub } = await openHub();
 	const waiting = () => hub.snapshot.value.summary.pendingApprovalsCount;
 	const { projectId } = await hub.createProject({ title: "Search" }, context);
-	const { runId } = await hub.createDevflow({ projectId, title: "Search", branch: "feature/search" }, context);
+	const twoStage = { projectId, title: "Search", branch: "feature/search", preset: "two_stage" } as const;
+	const { runId } = await hub.createDevflow(twoStage, context);
 	assert.deepEqual([run(hub, runId).currentStage, run(hub, runId).gateStatus, waiting()], ["design", "running", 0]);
 	await hub.updateDevflow({ runId, gateStatus: "awaiting_approval", prUrl: "https://example.com/pull/1" }, context);
 	assert.equal(waiting(), 1);
@@ -303,7 +310,7 @@ it("T027 keeps everything over a restart", async () => {
 			adrs: [{ title: "Use SQLite" }],
 			tasks: [{ title: "Index" }],
 			sessionId: SESSION,
-			devflow: { branch: "feature/search" },
+			devflow: { branch: "feature/search", preset: "two_stage" },
 		},
 		context,
 	);
@@ -347,4 +354,90 @@ it("T028 lets only the session's own worker hold its agents' hub", async () => {
 	const held = await worker.get(WorkHubAgentRemote, { session: SESSION }, context);
 	assert.equal("decideGate" in held, false);
 	await refused(held.read({}, context), "forbidden");
+});
+
+it("T056 reads the runs that the first release stored as two-stage ones, and goes on with them", async () => {
+	assert.equal(DevflowRunsTableV1.fingerprint, "2e2732a58903aae0", "the table as the first release declared it");
+	const folder = await mkdtemp(join(tmpdir(), "work-hub-store-"));
+	const path = join(folder, "store.db");
+	const stage = (name: "implement" | "verify" | "stage1" | "stage2" | "pr", status: "active" | "pending") =>
+		({ stage: name, status, summary: "" }) as const;
+	const old = {
+		runId: "run" as DevflowRunId,
+		projectId: "project" as ProjectId,
+		title: "Search",
+		branch: "feature/search",
+		prUrl: "https://example.com/pull/1",
+		currentStage: "implement",
+		gateStatus: "awaiting_approval",
+		testsPassed: 3,
+		testsTotal: 4,
+		mustFixCount: 1,
+		stages: [
+			{ stage: "design", status: "passed", summary: "Two tables" },
+			stage("implement", "active"),
+			...(["verify", "stage1", "stage2", "pr"] as const).map((name) => stage(name, "pending")),
+		],
+		decisions: [
+			{ action: "approve", stage: "design", note: "Good", actor: "owner", overrideMustFix: false, atMs: 5 },
+		],
+		createdAtMs: 1,
+		updatedAtMs: 5,
+	} as const;
+	try {
+		await writeOldRun(path, { ...old, stages: [...old.stages], decisions: [...old.decisions] });
+		await withStore(path, async (store) => {
+			const [read] = store.snapshot.value.devflows;
+			assert.deepEqual(read, { ...old, taskId: null, sessionId: null, preset: "two_stage" });
+			await store.updateDevflow({ runId: old.runId, mustFixCount: 0, stageSummary: "Built" }, context);
+			await store.decideGate({ runId: old.runId, stage: "implement", action: "approve", note: "Go" }, context);
+		});
+		await withStore(path, async (store) => {
+			const [kept] = store.snapshot.value.devflows;
+			assert.deepEqual([kept?.preset, kept?.currentStage, kept?.gateStatus], ["two_stage", "verify", "approved"]);
+			assert.deepEqual(
+				kept?.stages.slice(0, 3).map(({ status, summary }) => [status, summary]),
+				[
+					["passed", "Two tables"],
+					["passed", "Built"],
+					["active", ""],
+				],
+			);
+			assert.deepEqual(
+				kept?.decisions.map(({ note }) => note),
+				["Good", "Go"],
+			);
+		});
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("T057 makes a run or a brief's run of the preset asked for, standard when none is, and keeps it", async () => {
+	const { hub } = await openHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const made: Record<string, [string, string]> = {};
+	for (const preset of [...PIPELINE_PRESETS, undefined]) {
+		const asked = preset === undefined ? {} : { preset };
+		const kept: [string, string] = [preset ?? "standard", PRESET_STAGES[preset ?? "standard"][0]];
+		const { runId } = await hub.createDevflow({ projectId, title: "Run", ...asked }, context);
+		made[runId] = kept;
+		const brief = { title: "Brief", specs: [], adrs: [], tasks: [{ title: "One" }] };
+		const answer = await hub.intakeHandoff({ ...brief, devflow: { branch: "", ...asked } }, context);
+		made[answer.runId ?? assert.fail("a run was asked for")] = kept;
+	}
+	const shown = (hubNow: Hub) =>
+		Object.fromEntries(
+			hubNow.snapshot.value.devflows.map(({ runId, preset, currentStage, stages }) => {
+				assert.deepEqual(
+					stages.map(({ stage }) => stage),
+					PRESET_STAGES[preset],
+				);
+				return [runId, [preset, currentStage]];
+			}),
+		);
+	assert.equal(made[Object.keys(made).at(-1) ?? ""]?.[1], "plan");
+	assert.deepEqual(shown(hub), made);
+	server = await server.restart(context);
+	assert.deepEqual(shown((await openHub()).hub), made);
 });

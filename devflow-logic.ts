@@ -16,6 +16,9 @@ import type {
 } from "./own.ts";
 import { DEFAULT_PIPELINE_PRESET, LIMITS, PRESET_STAGES } from "./own.ts";
 
+/** Where a new run starts. */
+export const firstStageOf = (preset: PipelinePreset): StageKey => PRESET_STAGES[preset][0];
+
 /** The stages of a new run. */
 export function firstStages(preset: PipelinePreset = DEFAULT_PIPELINE_PRESET): DevflowStage[] {
 	return PRESET_STAGES[preset].map((stage, index) => ({

@@ -3,12 +3,16 @@
 
 import {
 	arr,
+	checkValue,
+	evolveTable,
 	int,
+	type JsonValue,
 	json,
 	opt,
 	type PiRoamPrincipal,
 	type PutRowOf,
 	type RowOf,
+	type Schema,
 	type StoreSelf,
 	str,
 	type TableDefinition,
@@ -19,9 +23,12 @@ import {
 	Adr,
 	type DevflowRun,
 	DevflowStage,
+	DevflowStageV1,
 	Diagram,
 	GateDecision,
+	GateDecisionV1,
 	type GateStatus,
+	type PipelinePreset,
 	type Project,
 	type ProjectStatus,
 	Spec,
@@ -69,7 +76,8 @@ export const TasksTable = workHubPlugin.table("tasks", {
 	key: ["taskId"],
 });
 
-export const DevflowRunsTable = workHubPlugin.table("devflow-runs", {
+/** The runs as the first release stored them, all of today's `two_stage` preset. Never edited: stores hold its rows. */
+export const DevflowRunsTableV1 = workHubPlugin.table("devflow-runs", {
 	version: 1,
 	columns: {
 		runId: DevflowRunId,
@@ -79,18 +87,40 @@ export const DevflowRunsTable = workHubPlugin.table("devflow-runs", {
 		title: str(),
 		branch: str(),
 		prUrl: opt(str()),
+		/** A plain text in the store; typed as today's, since a next version can't type a column anew. */
 		currentStage: str<StageKey>(),
 		gateStatus: str<GateStatus>(),
 		testsPassed: int(),
 		testsTotal: int(),
 		mustFixCount: int(),
-		stages: json(arr(DevflowStage), { version: 1 }),
-		decisions: json(arr(GateDecision), { version: 1 }),
+		stages: json(arr(DevflowStageV1), { version: 1 }),
+		decisions: json(arr(GateDecisionV1), { version: 1 }),
 		createdAtMs: int(),
 		updatedAtMs: int(),
 	},
 	key: ["runId"],
 });
+
+const Stages = arr(DevflowStage);
+const Decisions = arr(GateDecision);
+
+const hasShape = <Value>(schema: Schema<Value>, value: unknown): value is Value =>
+	checkValue(schema, value) === undefined;
+
+/** A cell of version 1 as today's: every stage it names is one of today's too, so it is kept as it is. */
+const keptAs =
+	<Value>(schema: Schema<Value>) =>
+	(old: JsonValue): Value => {
+		if (!hasShape(schema, old)) throw new TypeError("work-hub: a stored run's cell has no known shape");
+		return old;
+	};
+
+export const DevflowRunsTable = evolveTable(DevflowRunsTableV1, (table) =>
+	table
+		.add("preset", str<PipelinePreset>({ default: "two_stage" }))
+		.json("stages", json(Stages, { version: 2, migrate: keptAs(Stages) }))
+		.json("decisions", json(Decisions, { version: 2, migrate: keptAs(Decisions) })),
+);
 
 export interface Tables {
 	readonly projects: TableOf<typeof ProjectsTable>;
@@ -126,7 +156,6 @@ export const runOf = (row: RunRow): DevflowRun => ({
 	taskId: row.taskId ?? null,
 	sessionId: row.sessionId ?? null,
 	prUrl: row.prUrl ?? null,
-	preset: "two_stage",
 });
 
 /** A row leaves a column out where the page has null. */
@@ -143,6 +172,6 @@ export function taskRow(task: Task): PutIn<typeof TasksTable> {
 }
 
 export function runRow(run: DevflowRun): PutIn<typeof DevflowRunsTable> {
-	const { taskId, sessionId, prUrl, preset: _, ...columns } = run;
+	const { taskId, sessionId, prUrl, ...columns } = run;
 	return { ...columns, ...withoutNulls({ taskId, sessionId, prUrl }) };
 }
