@@ -1,6 +1,7 @@
-// The hub's texts, in English and Japanese.
+// The hub's texts in English, which say what every language has; the Japanese ones are in `messages-ja.ts`.
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
+import { japanese } from "./messages-ja.ts";
 import type {
 	AdrStatus,
 	DiagramDirection,
@@ -16,7 +17,12 @@ import type {
 import { workHubPlugin } from "./plugin.ts";
 import type { ProjectTab } from "./work-hub-route.ts";
 
-const MOMENT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+export const MOMENT: Intl.DateTimeFormatOptions = {
+	month: "short",
+	day: "numeric",
+	hour: "numeric",
+	minute: "2-digit",
+};
 
 const some = (count: number, one: string, more: string) => `${formatNumber(count)} ${count === 1 ? one : more}`;
 
@@ -27,36 +33,17 @@ const TABS: Readonly<Record<ProjectTab, string>> = {
 	tasks: "Tasks",
 	devflow: "Devflow",
 };
-const TABS_JA: Readonly<Record<ProjectTab, string>> = {
-	knowledge: "ナレッジ",
-	adr: "判断ログ",
-	diagram: "図解",
-	tasks: "タスク",
-	devflow: "devflow",
-};
 const PROJECTS: Readonly<Record<ProjectStatus, string>> = {
 	active: "Active",
 	paused: "Paused",
 	completed: "Completed",
 	archived: "Archived",
 };
-const PROJECTS_JA: Readonly<Record<ProjectStatus, string>> = {
-	active: "進行中",
-	paused: "一時停止",
-	completed: "完了",
-	archived: "保管",
-};
 const ADRS: Readonly<Record<AdrStatus, string>> = {
 	proposed: "Proposed",
 	accepted: "Accepted",
 	superseded: "Superseded",
 	deprecated: "Deprecated",
-};
-const ADRS_JA: Readonly<Record<AdrStatus, string>> = {
-	proposed: "提案",
-	accepted: "採用",
-	superseded: "置き換え済み",
-	deprecated: "廃止",
 };
 const NODES: Readonly<Record<NodeKind, string>> = {
 	actor: "Actor",
@@ -65,24 +52,11 @@ const NODES: Readonly<Record<NodeKind, string>> = {
 	decision: "Decision",
 	artifact: "Artifact",
 };
-const NODES_JA: Readonly<Record<NodeKind, string>> = {
-	actor: "人・役割",
-	service: "サービス",
-	store: "保存先",
-	decision: "判断",
-	artifact: "成果物",
-};
 const COLUMNS: Readonly<Record<TaskColumn, string>> = {
 	backlog: "Backlog",
 	in_progress: "In progress",
 	review: "Review",
 	done: "Done",
-};
-const COLUMNS_JA: Readonly<Record<TaskColumn, string>> = {
-	backlog: "未着手",
-	in_progress: "進行中",
-	review: "レビュー",
-	done: "完了",
 };
 const PRIORITIES: Readonly<Record<TaskPriority, string>> = {
 	low: "Low",
@@ -90,7 +64,6 @@ const PRIORITIES: Readonly<Record<TaskPriority, string>> = {
 	high: "High",
 	urgent: "Urgent",
 };
-const PRIORITIES_JA: Readonly<Record<TaskPriority, string>> = { low: "低", medium: "中", high: "高", urgent: "緊急" };
 const STAGES: Readonly<Record<StageKey, string>> = {
 	draft: "Draft",
 	plan: "Plan",
@@ -103,29 +76,11 @@ const STAGES: Readonly<Record<StageKey, string>> = {
 	pr: "PR",
 	done: "Done",
 };
-const STAGES_JA: Readonly<Record<StageKey, string>> = {
-	draft: "下書き",
-	plan: "計画",
-	design: "設計",
-	implement: "実装",
-	verify: "検証",
-	review: "レビュー",
-	stage1: "一次審査",
-	stage2: "最終審査",
-	pr: "PR",
-	done: "完了",
-};
 const STEPS: Readonly<Record<StageStatus, string>> = {
 	pending: "Not started",
 	active: "Under way",
 	passed: "Passed",
 	changes_requested: "Changes requested",
-};
-const STEPS_JA: Readonly<Record<StageStatus, string>> = {
-	pending: "未着手",
-	active: "進行中",
-	passed: "通過",
-	changes_requested: "差し戻し",
 };
 const GATES: Readonly<Record<GateStatus, string>> = {
 	running: "Running",
@@ -133,13 +88,6 @@ const GATES: Readonly<Record<GateStatus, string>> = {
 	approved: "Approved",
 	changes_requested: "Changes requested",
 	completed: "Completed",
-};
-const GATES_JA: Readonly<Record<GateStatus, string>> = {
-	running: "進行中",
-	awaiting_approval: "承認待ち",
-	approved: "承認済み",
-	changes_requested: "差し戻し対応中",
-	completed: "完了",
 };
 
 const english = {
@@ -327,178 +275,9 @@ const english = {
 	doesHandoff: "Handing off a project",
 };
 
+export type WorkHubMessages = typeof english;
+
 export const messages = workHubPlugin.messages({
 	en: english,
-	ja: {
-		title: "Work Hub",
-		entry: (approvals) => (approvals === 0 ? "Work Hub" : `Work Hub（承認待ち ${formatNumber(approvals)} 件）`),
-		count: (value) => formatNumber(value),
-		openHandoff: "Work Hub：案件を引き継ぐ",
-		navigation: "Work Hub の画面",
-		overview: "概要",
-		boardAndTimeline: "カンバンと予定",
-		projects: "案件",
-		gates: "devflow 承認",
-		handoff: "Duet 引き継ぎ",
-		jumpTo: "案件へ移動",
-		gone: "この項目はもうありません。",
-		save: "保存",
-		cancel: "キャンセル",
-		edit: (name) => `${name} を編集`,
-		remove: (name) => `${name} を削除`,
-		removeAct: "削除",
-		removeWarning: (name) => `「${name}」を完全に削除します。`,
-		copied: "コピーしました",
-		copyFailed: "コピーできませんでした",
-		titleField: "タイトル",
-		summaryField: "概要",
-		projectField: "案件",
-		branchField: "ブランチ",
-		sessionField: "Pi Roam セッション ID",
-		sessionProblem: "セッション ID に使えるのは英数字・ハイフン・アンダースコアだけです。",
-		noSession: "任意。Coding アプリのセッションへリンクします。",
-		openSession: "セッションを開く",
-		moment: (atMs) => formatTime(atMs, MOMENT),
-		needsAttention: "要対応",
-		nothingWaits: "対応待ちはありません。",
-		activeProjects: "進行中の案件",
-		tasksUnderWay: "進行中のタスク",
-		approvalsWaiting: "承認待ち",
-		runsWithFindings: "必須指摘が残る実行",
-		newProject: "新しい案件",
-		noProjects: "案件はまだありません。新しく作るか、メモから引き継いでください。",
-		projectStatus: (status) => PROJECTS_JA[status],
-		statusOf: (name) => `${name} の状態`,
-		projectCounts: (specs, adrs, tasks) =>
-			`仕様 ${formatNumber(specs)} 件・判断 ${formatNumber(adrs)} 件・未完了タスク ${formatNumber(tasks)} 件`,
-		removeProjectWarning: (name) => `「${name}」を、タスクと devflow 実行ごと完全に削除します。`,
-		projectTabs: "案件の内容",
-		tab: (tab) => TABS_JA[tab],
-		copyBrief: "要約を Markdown でコピー",
-		editProject: "案件を編集",
-		background: "背景",
-		noBackground: "背景は書かれていません。",
-		specs: "確定仕様",
-		newSpec: "新しい仕様",
-		specDetail: "詳細",
-		noSpecs: "確定した仕様はまだありません。",
-		adrs: "判断ログ",
-		newAdr: "新しい判断",
-		adrFilter: "表示する判断",
-		all: "すべて",
-		adrStatus: (status) => ADRS_JA[status],
-		adrStatusField: "状態",
-		context: "背景",
-		decision: "決定",
-		rationale: "理由",
-		alternatives: "代替案",
-		noAdrs: "該当する判断はありません。",
-		olderAdrs: (count) => `置き換え済み・廃止（${formatNumber(count)}）`,
-		diagramName: (project) => `${project} の図解`,
-		diagramSummary: (nodes, edges) => `ノード ${formatNumber(nodes)} 件、接続 ${formatNumber(edges)} 件`,
-		noDiagram: "ノードはまだありません。下から追加してください。",
-		direction: "向き",
-		directionName: (direction) => (direction === "lr" ? "左から右" : "上から下"),
-		nodeKind: (kind) => NODES_JA[kind],
-		nodeKindField: "種別",
-		nodeLabel: "ノード名",
-		nodeSubtitle: "ノードの補足",
-		addNode: "ノードを追加",
-		addEdge: "接続を追加",
-		edgeFrom: "接続元",
-		edgeTo: "接続先",
-		edgeLabel: "接続のラベル",
-		edgeName: (from, to, label) => `${from} → ${to}${label === "" ? "" : `：${label}`}`,
-		nodeList: "ノードと接続の一覧",
-		view: "表示",
-		board: "カンバン",
-		timeline: "タイムライン",
-		column: (column) => COLUMNS_JA[column],
-		columnField: "列",
-		columnCount: (column, count) => `${COLUMNS_JA[column]}（${formatNumber(count)}）`,
-		columnOf: (name) => `${name} の列`,
-		moveTo: (name, column) => `${name} を「${COLUMNS_JA[column]}」へ移動`,
-		priority: (priority) => PRIORITIES_JA[priority],
-		priorityField: "優先度",
-		allProjects: "すべての案件",
-		allPriorities: "すべての優先度",
-		search: "タスクを検索",
-		newTask: "新しいタスク",
-		description: "説明",
-		startDate: "開始日",
-		dueDate: "期限日",
-		dateProblem: "開始日が期限日より後です。",
-		tagsField: "タグ（カンマ区切り）",
-		due: (day) => `期限 ${day}`,
-		overdue: (day) => `期限切れ ${day}`,
-		noTasks: "タスクはありません。",
-		needsProject: "先に案件を作ってください。",
-		today: "今日",
-		range: (start, due) => (start === due ? start : `${start} 〜 ${due}`),
-		unscheduled: "日付なし",
-		newRun: "新しい devflow 実行",
-		noRuns: "devflow 実行はまだありません。",
-		allRuns: "すべての devflow 実行",
-		otherRuns: "進行中",
-		completedRuns: (count) => `完了（${formatNumber(count)}）`,
-		stage: (stage) => STAGES_JA[stage],
-		stageStatus: (status) => STEPS_JA[status],
-		stagesOf: (name) => `${name} の工程`,
-		gateStatus: (status) => GATES_JA[status],
-		tests: "合格したテスト",
-		testCount: (passed, total) => `${formatNumber(passed)} / ${formatNumber(total)}`,
-		mustFix: (count) => (count === 0 ? "必須指摘なし" : `必須指摘 ${formatNumber(count)} 件`),
-		copyBranch: "ブランチ名をコピー",
-		openPr: "プルリクエストを開く",
-		copyStatus: "状況を Markdown でコピー",
-		gateOf: (stage) => `「${STAGES_JA[stage]}」の判断`,
-		note: "メモ",
-		noteHint: "差し戻すときは必須です。",
-		noteMissing: "直してほしい内容を書いてください。",
-		mustFixLeft: (count) => `必須指摘が ${formatNumber(count)} 件残っています。`,
-		override: "必須指摘が残っていても承認する",
-		approve: "承認",
-		requestChanges: "差し戻す",
-		history: (count) => `判断の履歴（${formatNumber(count)}）`,
-		decided: (action, stage, overridden) =>
-			`「${STAGES_JA[stage]}」を${action === "approve" ? "承認" : "差し戻し"}${overridden ? "（必須指摘を上書き）" : ""}`,
-		handoffIntro: "Duet の要件メモを貼り付けてください。仕様・判断・タスクを入力中に読み取ります。",
-		notes: "要件メモ",
-		notesHint: "「## 仕様」「## 判断」「## タスク」の箇条書きと、「- [ ]」のチェックリストを読み取ります。",
-		makeRun: "devflow 実行も同時に作る",
-		preview: "プレビュー",
-		previewEdited: "プレビューを編集したため、メモの変更は反映されません。",
-		readAgain: "メモを読み直す",
-		previewSpec: (index) => `仕様 ${formatNumber(index)}`,
-		previewAdr: (index) => `判断 ${formatNumber(index)}`,
-		previewTask: (index) => `タスク ${formatNumber(index)}`,
-		addSpec: "仕様を追加",
-		addAdr: "判断を追加",
-		addTask: "タスクを追加",
-		emptyItem: "空の行を埋めるか削除してください。",
-		needsTask: "メモを書くか、タスクを 1 件以上追加してください。",
-		createProject: "案件を作成",
-		titleMissing: "タイトルを入力してください。",
-		toolsTitle: "Work Hub ツール",
-		toolsNote: "このセッションのエージェントがオーナーの Work Hub でできること。承認の判断はできません。",
-		toolsHidden: "ここで与えられた Work Hub ツールは表示されません。",
-		toolRead: "ハブを読む",
-		toolKnowledge: "ナレッジと判断を書く",
-		toolDiagram: "図解を書く",
-		toolTasks: "タスクを管理する",
-		toolDevflow: "devflow の進捗を報告する",
-		toolHandoff: "案件を引き継ぐ",
-		didRead: "Work Hub を読みました",
-		doesRead: "Work Hub を読んでいます",
-		didKnowledge: "案件のナレッジを書きました",
-		doesKnowledge: "案件のナレッジを書いています",
-		didDiagram: "案件の図解を書きました",
-		doesDiagram: "案件の図解を書いています",
-		didTasks: "タスクを更新しました",
-		doesTasks: "タスクを更新しています",
-		didDevflow: "devflow の進捗を報告しました",
-		doesDevflow: "devflow の進捗を報告しています",
-		didHandoff: "案件を引き継ぎました",
-		doesHandoff: "案件を引き継いでいます",
-	},
+	ja: japanese,
 });
