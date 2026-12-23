@@ -15,7 +15,11 @@ export function Overview() {
 	const active = projects.filter(({ status }) => status === "active");
 	return (
 		<Stack align="stretch" gap="xLarge">
-			{projects.length === 0 ? <EmptyHub /> : null}
+			{projects.length === 0 ? (
+				<Card>
+					<EmptyHub />
+				</Card>
+			) : null}
 			<NeedsAttention />
 			<div className={styles.metrics}>
 				<Card label={text("activeProjects")} value={text("count", summary.activeProjectsCount)} />

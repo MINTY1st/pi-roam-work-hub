@@ -8,6 +8,7 @@ import type {
 	GateAction,
 	GateStatus,
 	NodeKind,
+	PipelinePreset,
 	ProjectStatus,
 	StageKey,
 	StageStatus,
@@ -63,6 +64,11 @@ const PRIORITIES: Readonly<Record<TaskPriority, string>> = {
 	medium: "Medium",
 	high: "High",
 	urgent: "Urgent",
+};
+const PRESETS: Readonly<Record<PipelinePreset, string>> = {
+	simple: "Simple (3 stages)",
+	standard: "Standard (5 stages)",
+	two_stage: "Two-stage review (6 stages)",
 };
 const STAGES: Readonly<Record<StageKey, string>> = {
 	draft: "Draft",
@@ -210,11 +216,13 @@ const english = {
 	range: (start: string, due: string) => (start === due ? start : `${start} – ${due}`),
 	unscheduled: "Without dates",
 	// Devflow
-	newRun: "New devflow run",
+	newRun: "New pipeline run",
 	noRuns: "No devflow runs yet.",
 	allRuns: "All devflow runs",
 	otherRuns: "Under way",
 	completedRuns: (count: number) => `Completed (${formatNumber(count)})`,
+	presetField: "Pipeline preset",
+	preset: (preset: PipelinePreset) => PRESETS[preset],
 	stage: (stage: StageKey) => STAGES[stage],
 	stageStatus: (status: StageStatus) => STEPS[status],
 	stagesOf: (name: string) => `Stages of ${name}`,

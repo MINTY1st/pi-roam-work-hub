@@ -1,4 +1,4 @@
-// A devflow run's six stages in a row: what each came to, in an icon and in words.
+// A pipeline run's stages in a row: what each came to, in an icon and in words.
 
 import { CheckIcon, WarningIcon } from "@earendil-works/pi-roam/v1/web";
 import { useTexts } from "./hub-kit.tsx";

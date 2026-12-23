@@ -6,6 +6,7 @@ import type {
 	AdrStatus,
 	GateStatus,
 	NodeKind,
+	PipelinePreset,
 	ProjectStatus,
 	StageKey,
 	StageStatus,
@@ -47,6 +48,11 @@ const COLUMNS: Readonly<Record<TaskColumn, string>> = {
 	done: "完了",
 };
 const PRIORITIES: Readonly<Record<TaskPriority, string>> = { low: "低", medium: "中", high: "高", urgent: "緊急" };
+const PRESETS: Readonly<Record<PipelinePreset, string>> = {
+	simple: "シンプル（3段階）",
+	standard: "標準（5段階）",
+	two_stage: "二段審査（6段階）",
+};
 const STAGES: Readonly<Record<StageKey, string>> = {
 	draft: "下書き",
 	plan: "計画",
@@ -183,11 +189,13 @@ export const japanese: WorkHubMessages = {
 	today: "今日",
 	range: (start, due) => (start === due ? start : `${start} 〜 ${due}`),
 	unscheduled: "日付なし",
-	newRun: "新しい devflow 実行",
+	newRun: "新しいパイプライン実行",
 	noRuns: "devflow 実行はまだありません。",
 	allRuns: "すべての devflow 実行",
 	otherRuns: "進行中",
 	completedRuns: (count) => `完了（${formatNumber(count)}）`,
+	presetField: "パイプラインのプリセット",
+	preset: (preset) => PRESETS[preset],
 	stage: (stage) => STAGES[stage],
 	stageStatus: (status) => STEPS[status],
 	stagesOf: (name) => `${name} の工程`,

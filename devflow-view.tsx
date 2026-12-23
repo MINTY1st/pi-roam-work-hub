@@ -1,4 +1,4 @@
-// The devflow runs: those that need the owner first, each with its stages, its checks and the owner's gate.
+// The pipeline runs: those that need the owner first, each with its stages, its checks and the owner's gate.
 
 import {
 	Button,
@@ -23,6 +23,7 @@ import {
 	FormFoot,
 	HubLink,
 	isSessionText,
+	PresetChoice,
 	ProjectChoice,
 	RemoveButton,
 	Section,
@@ -32,7 +33,7 @@ import {
 	useHub,
 	useTexts,
 } from "./hub-kit.tsx";
-import { type DevflowRun, type GateStatus, LIMITS } from "./own.ts";
+import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS } from "./own.ts";
 import { Stepper } from "./stepper.tsx";
 import styles from "./work-hub.module.css";
 
@@ -152,13 +153,16 @@ function RunCard({ run }: { readonly run: DevflowRun }) {
 function RunHead({ run }: { readonly run: DevflowRun }) {
 	const text = useTexts();
 	const { hub, projects } = useHub();
-	const { runId, projectId, title, gateStatus } = run;
+	const { runId, projectId, title, gateStatus, preset } = run;
 	const project = projects.find((candidate) => candidate.projectId === projectId);
 	return (
 		<Stack align="start" direction="row" gap="auto" wrap="wrap">
 			<Stack align="center" direction="row" gap="small" wrap="wrap">
 				<HubLink route={{ view: "devflow", runId }}>{title}</HubLink>
 				<GateChip status={gateStatus} />
+				<Chip.Root data-hub-preset={preset} variant="soft">
+					<Chip.Label>{text("preset", preset)}</Chip.Label>
+				</Chip.Root>
 				{project === undefined ? null : (
 					<HubLink route={{ view: "project", projectId, tab: "devflow" }}>{project.title}</HubLink>
 				)}
@@ -274,12 +278,13 @@ function RunForm({ projectId, onClose }: RunFormProps) {
 	const action = useAction();
 	const [chosen, setChosen] = useState(projectId ?? projects[0]?.projectId ?? null);
 	const [title, setTitle] = useState("");
+	const [preset, setPreset] = useState(DEFAULT_PIPELINE_PRESET);
 	const [branch, setBranch] = useState("");
 	const [sessionId, setSessionId] = useState("");
 	const session = sessionId.trim();
 	const submit = async () => {
 		if (chosen === null) return;
-		const draft = { projectId: chosen, title: title.trim(), branch: branch.trim() };
+		const draft = { projectId: chosen, title: title.trim(), branch: branch.trim(), preset };
 		const made = await action.run((context) =>
 			hub.createDevflow({ ...draft, sessionId: session === "" ? null : session }, context),
 		);
@@ -291,6 +296,7 @@ function RunForm({ projectId, onClose }: RunFormProps) {
 				<Stack align="stretch" gap="medium">
 					{projectId === undefined ? <ProjectChoice onPick={setChosen} value={chosen} /> : null}
 					<TextField label={text("titleField")} max={LIMITS.title} onChange={setTitle} required value={title} />
+					<PresetChoice onPick={setPreset} value={preset} />
 					<TextField label={text("branchField")} max={LIMITS.branch} onChange={setBranch} value={branch} />
 					<SessionField onChange={setSessionId} value={sessionId} />
 					<FormFoot

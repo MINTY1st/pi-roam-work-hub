@@ -33,7 +33,7 @@ import { createContext, type ReactNode, use, useId } from "react";
 import { type ProjectId, WorkHubApp } from "./contract.ts";
 import { isSessionId } from "./domain.ts";
 import { messages } from "./messages.ts";
-import { LIMITS, type WorkHubRemote } from "./own.ts";
+import { LIMITS, PIPELINE_PRESETS, type PipelinePreset, type WorkHubRemote } from "./own.ts";
 import styles from "./work-hub.module.css";
 import { type WorkHubRoute, workHubRoute } from "./work-hub-route.ts";
 
@@ -246,6 +246,15 @@ export function Choice<Value extends string>(choice: ChoiceProps<Value>) {
 			</Dropdown.Root>
 		</div>
 	);
+}
+
+type PresetChoiceProps = { readonly value: PipelinePreset; readonly onPick: (preset: PipelinePreset) => void };
+
+/** The stages a new run goes through. */
+export function PresetChoice({ value, onPick }: PresetChoiceProps) {
+	const text = useTexts();
+	const options = optionsOf(PIPELINE_PRESETS, (preset) => text("preset", preset));
+	return <Choice<PipelinePreset> label={text("presetField")} onPick={onPick} options={options} value={value} />;
 }
 
 function ChoiceList({ options }: { readonly options: readonly Option<string>[] }) {
