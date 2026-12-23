@@ -3,18 +3,21 @@
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { afterEach, beforeEach, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
+	type JsonValue,
 	type PiRoamPrincipal,
 	type SessionId,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	owner as machineOwner,
 	type PagePerson,
@@ -608,6 +611,58 @@ it("T082 keeps a project's brief ID, or its lack of one, through every edit", as
 		);
 	}
 	assert.deepEqual(hub.snapshot.value.projects.map(({ briefId }) => briefId).sort(), ["ABC-01", null]);
+});
+
+const STATUS = "work-hub-status";
+
+/** Runs the status command over the data directory's socket, as another process of the owner's does. */
+async function askSocket(given?: JsonValue) {
+	const socket = connect(join(server.dataDir, "server.sock"));
+	socket.write(`${JSON.stringify({ kind: "command", name: STATUS, args: given })}\n`);
+	return JSON.parse(await text(socket));
+}
+
+const BAD_STATUS_ARGS: readonly (JsonValue | undefined)[] = [
+	undefined,
+	null,
+	"ABC-01",
+	{},
+	{ briefId: 1 },
+	{ briefId: null },
+	{ briefId: "ABC-01", projectId: "project" },
+	...BAD_BRIEF_IDS.map((briefId) => ({ briefId })),
+];
+
+it("T087 answers a brief's status to a command of the server's, which writes nothing", async () => {
+	const { hub } = await openHub();
+	const { projectId, runId } = await hub.intakeHandoff({ ...BRIEF, briefId: "ABC-01" }, context);
+	const kept = hub.snapshot.value;
+	const commands = await server.host.registry(ServerCommands, context);
+	assert.ok(commands.value.has(STATUS), "the command is there");
+	const ask = (given?: JsonValue) => commands.value.get(STATUS)?.run(context, given) ?? assert.fail("no command");
+
+	const found = await ask({ briefId: "ABC-01" });
+	const shown = found as { kind: string; project: { projectId: string }; runs: { runId: string }[] };
+	assert.deepEqual([shown.kind, shown.project.projectId, shown.runs[0]?.runId], ["found", projectId, runId]);
+	assert.deepEqual(await askSocket({ briefId: "ABC-01" }), { kind: "answer", value: found });
+	const none = { version: 1, kind: "not-found", briefId: "abc-01" };
+	assert.deepEqual(await askSocket({ briefId: "abc-01" }), { kind: "answer", value: none });
+
+	for (const given of BAD_STATUS_ARGS) {
+		assert.equal(await outcome(ask(given)), "invalid", JSON.stringify(given));
+		const { kind, error } = await askSocket(given);
+		assert.equal(kind, "failed", JSON.stringify(given));
+		assert.match(error, /work-hub-status: /);
+	}
+	assert.deepEqual(hub.snapshot.value, kept, "nothing was written");
+
+	server = await server.restart(context);
+	assert.deepEqual(
+		await askSocket({ briefId: "ABC-01" }),
+		{ kind: "answer", value: found },
+		"the first call after it",
+	);
+	assert.deepEqual(server.errors, []);
 });
 
 it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
