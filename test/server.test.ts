@@ -2,7 +2,7 @@
 // border, that a handoff and a project's removal are whole, and that pages and restarts see the same data.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -12,7 +12,9 @@ import {
 	type PiRoamPrincipal,
 	type SessionId,
 	until,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	owner as machineOwner,
 	type PagePerson,
@@ -22,8 +24,8 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { DevflowRunId, ProjectId } from "../contract.ts";
-import { diagramProblem } from "../domain.ts";
+import { type DevflowRunId, type ProjectId, WorkHubToolsKind } from "../src/contract.ts";
+import { diagramProblem } from "../src/domain/domain.ts";
 import {
 	type DevflowRun,
 	LIMITS,
@@ -38,9 +40,9 @@ import {
 	WorkHubAgentRemote,
 	WorkHubRemote,
 	type WorkHubSnapshot,
-} from "../own.ts";
-import { SAMPLE_PROJECT_ID } from "../sample-project.ts";
-import { DevflowRunsTableV1 } from "../tables.ts";
+} from "../src/own.ts";
+import { SAMPLE_PROJECT_ID } from "../src/server/sample-project.ts";
+import { DevflowRunsTableV1 } from "../src/server/tables.ts";
 import { withStore, writeOldRun } from "./old-store.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
@@ -521,4 +523,40 @@ it("T060 lets nobody but an owner load the sample, and gives agents no way to it
 		[],
 	);
 	assert.deepEqual(counts((await openHub()).hub), [0, 0, 0]);
+});
+
+it("T075 serves the owner's hub and the agents' switches from a copy with its facets under src/", async () => {
+	const root = await readdir(plugin);
+	assert.deepEqual(
+		root.filter((name) => /\.(?:tsx?|css)$/.test(name)),
+		[],
+	);
+	const facets = ["server.ts", "web.tsx", "worker.ts"];
+	assert.deepEqual((await readdir(join(plugin, "src"))).filter((name) => facets.includes(name)).sort(), facets);
+
+	const { hub } = await openHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	await hub.createTask({ projectId, title: "Index" }, context);
+	await hub.loadSampleProject({}, context);
+	assert.deepEqual(counts(hub), [2, 5, 1]);
+	assert.equal(project(hub, projectId).title, "Search");
+
+	await server.host.root(
+		async (scope) => {
+			const { thing } = await scope.get(OneThing, { kind: WorkHubToolsKind.name });
+			const held = await until(thing, (id) => id !== "", within("the tools", scope));
+			const pi = await (await scope.get(Things, {})).pi({}, scope);
+			const kind = await scope.get(WorkHubToolsKind.contract, { workspace: pi, thing: held as never });
+			const { disabled } = kind;
+			const edit = withTicks(kind, "edit");
+			assert.ok(disabled && edit, "the owner may switch");
+			assert.deepEqual(disabled.value, []);
+			await edit.switchTool({ tool: "handoff", on: false }, scope);
+			await until(disabled, (names) => names.length > 0, within("the switch", scope));
+			assert.deepEqual(disabled.value, ["handoff"]);
+		},
+		context,
+		{ principal: owner },
+	);
+	assert.deepEqual(server.errors, []);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseHandoff } from "../handoff-parser.ts";
+import { parseHandoff } from "../src/domain/handoff-parser.ts";
 
 test("T014 the specs, tasks and decisions under English and Japanese headings, and check lists anywhere", () => {
 	const english = parseHandoff(

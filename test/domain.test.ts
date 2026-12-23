@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diagramProblem, isDateRange, isHttpsUrl, isIsoDate, isSessionId, projectBrief } from "../domain.ts";
-import type { Diagram, DiagramEdge, DiagramNode, Project } from "../own.ts";
+import { diagramProblem, isDateRange, isHttpsUrl, isIsoDate, isSessionId, projectBrief } from "../src/domain/domain.ts";
+import type { Diagram, DiagramEdge, DiagramNode, Project } from "../src/own.ts";
 
 test("T001 a PR link is an https URL of at most 500 characters", () => {
 	assert.equal(isHttpsUrl("https://github.com/acme/app/pull/12"), true);

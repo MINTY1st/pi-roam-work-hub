@@ -18,9 +18,9 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS, workHubTools } from "../agent-tools.ts";
-import { WorkHubToolsKind } from "../contract.ts";
-import { PIPELINE_PRESETS, WorkHubRemote } from "../own.ts";
+import { WorkHubToolsKind } from "../src/contract.ts";
+import { PIPELINE_PRESETS, WorkHubRemote } from "../src/own.ts";
+import { TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS, workHubTools } from "../src/worker/agent-tools.ts";
 import { pluginCopy } from "./plugin-copy.ts";
 
 const WRITES = ["write_knowledge", "write_diagram", "manage_tasks", "update_devflow", "handoff"] as const;

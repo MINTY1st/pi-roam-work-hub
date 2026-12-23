@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import { hubPath } from "../hub-kit.tsx";
-import type { Adr, Diagram } from "../own.ts";
+import type { Adr, Diagram } from "../src/own.ts";
+import { hubPath } from "../src/web/hub-kit.tsx";
 import {
 	admission,
 	aHub,
@@ -293,3 +293,49 @@ it("T042 on a phone: a compact entry, one column at a time, and the time line as
 	await waitFor(() => assert.equal(has('[data-hub-timeline="agenda"]'), true), SOON);
 	assert.equal(has('[data-hub-timeline="bars"]'), false);
 });
+
+/** What to press on the way through every view, and what the view then says, in each language. */
+const WALK = {
+	en: [
+		["Overview", "Active projects"],
+		["Board & timeline", "Backlog"],
+		["Timeline", "Without dates"],
+		["Projects", "New project"],
+		["Search revamp", "Settled specs"],
+		["Decisions", "New decision"],
+		["Diagram", "No nodes yet."],
+		["Tasks", "New task"],
+		["Pipelines", "New pipeline run"],
+		["Approval gates", "Request changes"],
+		["Brief intake", "Brief notes"],
+	],
+	ja: [
+		["概要", "進行中の案件"],
+		["カンバンと予定", "未着手"],
+		["タイムライン", "日付なし"],
+		["案件", "新しい案件"],
+		["Search revamp", "確定仕様"],
+		["判断ログ", "新しい判断"],
+		["図解", "ノードはまだありません。"],
+		["タスク", "新しいタスク"],
+		["パイプライン", "新しいパイプライン実行"],
+		["承認ゲート", "差し戻す"],
+		["ブリーフ起票", "ブリーフ・メモ"],
+	],
+} as const;
+
+for (const language of ["en", "ja"] as const) {
+	it(`T076 the web facet under src/ leads through every view in the reader's language (${language})`, async () => {
+		await opened(aHub({ ...waiting, tasks: [aTask("one")] }), { language });
+		const control = (name: string) =>
+			[...document.querySelectorAll<HTMLElement>("nav a, main a, main button")].find(
+				({ textContent }) => textContent?.trim() === name,
+			);
+		for (const [name, words] of WALK[language]) {
+			await waitFor(() => assert.equal(control(name) !== undefined, true, name), SOON);
+			control(name)?.click();
+			const said = () => document.querySelector("main")?.textContent ?? "";
+			await waitFor(() => assert.equal(said().includes(words), true, `${name}: ${words}`), SOON);
+		}
+	});
+}

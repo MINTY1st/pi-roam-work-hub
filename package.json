@@ -25,44 +25,7 @@
 		"brief"
 	],
 	"files": [
-		"adr-view.tsx",
-		"agent-tools.ts",
-		"board-view.tsx",
-		"contract.ts",
-		"devflow-logic.ts",
-		"devflow-view.tsx",
-		"devflow-writes.ts",
-		"diagram-layout.ts",
-		"diagram-svg.tsx",
-		"diagram-view.tsx",
-		"domain.ts",
-		"gate-form.tsx",
-		"handoff-parser.ts",
-		"handoff-view.tsx",
-		"hub-chrome.tsx",
-		"hub-kit.tsx",
-		"knowledge-view.tsx",
-		"messages-ja.ts",
-		"messages.ts",
-		"overview.tsx",
-		"own.ts",
-		"plugin.ts",
-		"project-writes.ts",
-		"projects-view.tsx",
-		"sample-project.ts",
-		"server.ts",
-		"stepper.tsx",
-		"store.ts",
-		"tables.ts",
-		"task-card.tsx",
-		"task-writes.ts",
-		"timeline-logic.ts",
-		"timeline-view.tsx",
-		"web.tsx",
-		"work-hub-app.tsx",
-		"work-hub-route.ts",
-		"work-hub.module.css",
-		"worker.ts",
+		"src",
 		"plugin.json",
 		"README.md",
 		"CHANGELOG.md",
@@ -91,6 +54,6 @@
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/browser*.test.ts\""
 	},
 	"exports": {
-		"./contract": "./contract.ts"
+		"./contract": "./src/contract.ts"
 	}
 }

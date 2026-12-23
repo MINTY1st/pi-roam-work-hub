@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DevflowRunId, ProjectId } from "../contract.ts";
-import { applyProgress, decideGate, firstStages, runStatus, summaryOf } from "../devflow-logic.ts";
-import type { DevflowRun, PipelinePreset, StageStatus } from "../own.ts";
-import { STAGE_KEYS } from "../own.ts";
+import type { DevflowRunId, ProjectId } from "../src/contract.ts";
+import { applyProgress, decideGate, firstStages, runStatus, summaryOf } from "../src/domain/devflow-logic.ts";
+import type { DevflowRun, PipelinePreset, StageStatus } from "../src/own.ts";
+import { STAGE_KEYS } from "../src/own.ts";
 
 const statuses = (run: Pick<DevflowRun, "stages">): StageStatus[] => run.stages.map(({ status }) => status);
 

@@ -14,9 +14,8 @@ import { componentOf, PageView, usePageView, useRegistry } from "@earendil-works
 import { TitleBarItem, TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import type { ComponentType, ReactNode } from "react";
-import type { DevflowRunId, ProjectId, TaskId } from "../contract.ts";
-import { firstStages, summaryOf } from "../devflow-logic.ts";
-import { hubPath } from "../hub-kit.tsx";
+import type { DevflowRunId, ProjectId, TaskId } from "../src/contract.ts";
+import { firstStages, summaryOf } from "../src/domain/devflow-logic.ts";
 import {
 	type DevflowRun,
 	OWNER_METHODS,
@@ -25,9 +24,10 @@ import {
 	type Task,
 	WorkHubRemote,
 	type WorkHubSnapshot,
-} from "../own.ts";
-import workHubWeb from "../web.tsx";
-import type { WorkHubRoute } from "../work-hub-route.ts";
+} from "../src/own.ts";
+import { hubPath } from "../src/web/hub-kit.tsx";
+import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
+import workHubWeb from "../src/web.tsx";
 
 export const PROJECT = "project-1" as ProjectId;
 export const RUN = "run-1" as DevflowRunId;
