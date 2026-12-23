@@ -32,7 +32,7 @@ const TABS: Readonly<Record<ProjectTab, string>> = {
 	adr: "Decisions",
 	diagram: "Diagram",
 	tasks: "Tasks",
-	devflow: "Devflow",
+	devflow: "Pipelines",
 };
 const PROJECTS: Readonly<Record<ProjectStatus, string>> = {
 	active: "Active",
@@ -102,13 +102,13 @@ const english = {
 	entry: (approvals: number) =>
 		approvals === 0 ? "Work Hub" : `Work Hub (${some(approvals, "approval", "approvals")} waiting)`,
 	count: (value: number) => formatNumber(value),
-	openHandoff: "Work Hub: hand off a project",
+	openHandoff: "Work Hub: intake a brief",
 	navigation: "Work Hub views",
 	overview: "Overview",
 	boardAndTimeline: "Board & timeline",
 	projects: "Projects",
-	gates: "Devflow gates",
-	handoff: "Duet handoff",
+	gates: "Approval gates",
+	handoff: "Brief intake",
 	jumpTo: "Jump to a project",
 	gone: "This is no longer in the hub.",
 	// Words used in several views
@@ -142,12 +142,12 @@ const english = {
 	loadSample: "Load sample project",
 	// Projects and knowledge
 	newProject: "New project",
-	noProjects: "No projects yet. Create one, or hand off your notes.",
+	noProjects: "No projects yet. Create one, or start from a brief.",
 	projectStatus: (status: ProjectStatus) => PROJECTS[status],
 	statusOf: (name: string) => `Status of ${name}`,
 	projectCounts: (specs: number, adrs: number, tasks: number) =>
 		`${some(specs, "spec", "specs")} · ${some(adrs, "decision", "decisions")} · ${some(tasks, "open task", "open tasks")}`,
-	removeProjectWarning: (name: string) => `“${name}” is deleted for good, with its tasks and devflow runs.`,
+	removeProjectWarning: (name: string) => `“${name}” is deleted for good, with its tasks and pipeline runs.`,
 	projectTabs: "Parts of the project",
 	tab: (tab: ProjectTab) => TABS[tab],
 	copyBrief: "Copy Markdown brief",
@@ -217,8 +217,8 @@ const english = {
 	unscheduled: "Without dates",
 	// Devflow
 	newRun: "New pipeline run",
-	noRuns: "No devflow runs yet.",
-	allRuns: "All devflow runs",
+	noRuns: "No pipeline runs yet.",
+	allRuns: "All pipeline runs",
 	otherRuns: "Under way",
 	completedRuns: (count: number) => `Completed (${formatNumber(count)})`,
 	presetField: "Pipeline preset",
@@ -245,11 +245,12 @@ const english = {
 	history: (count: number) => `Decisions (${formatNumber(count)})`,
 	decided: (action: GateAction, stage: StageKey, overridden: boolean) =>
 		`${action === "approve" ? "Approved" : "Requested changes on"} ${STAGES[stage]}${overridden ? ", overriding must-fix findings" : ""}`,
-	// Handoff
-	handoffIntro: "Paste a Duet’s requirement notes. Specs, decisions and tasks are read as you type.",
-	notes: "Requirement notes",
+	// Brief intake
+	handoffIntro:
+		"Paste notes, meeting minutes or a chat brainstorm in Markdown. Specs, decisions and tasks are read as you type.",
+	notes: "Brief notes",
 	notesHint: "Bullets under ## Specs, ## Decisions and ## Tasks, and “- [ ]” check lists anywhere.",
-	makeRun: "Create a devflow run too",
+	makeRun: "Create a pipeline run too",
 	preview: "Preview",
 	previewEdited: "You edited the preview, so it no longer follows the notes.",
 	readAgain: "Read the notes again",
@@ -271,8 +272,8 @@ const english = {
 	toolKnowledge: "Write knowledge and decisions",
 	toolDiagram: "Write diagrams",
 	toolTasks: "Manage tasks",
-	toolDevflow: "Report devflow progress",
-	toolHandoff: "Hand off projects",
+	toolDevflow: "Report pipeline progress",
+	toolHandoff: "Intake briefs",
 	didRead: "Read the Work Hub",
 	doesRead: "Reading the Work Hub",
 	didKnowledge: "Wrote project knowledge",
@@ -281,10 +282,10 @@ const english = {
 	doesDiagram: "Drawing a project’s diagram",
 	didTasks: "Updated tasks",
 	doesTasks: "Updating tasks",
-	didDevflow: "Reported devflow progress",
-	doesDevflow: "Reporting devflow progress",
-	didHandoff: "Handed off a project",
-	doesHandoff: "Handing off a project",
+	didDevflow: "Reported pipeline progress",
+	doesDevflow: "Reporting pipeline progress",
+	didHandoff: "Took in a brief",
+	doesHandoff: "Taking in a brief",
 };
 
 export type WorkHubMessages = typeof english;

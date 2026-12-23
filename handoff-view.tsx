@@ -1,4 +1,4 @@
-// The Duet handoff: notes in, a project with its specs, decisions and tasks out. The preview follows the notes as
+// Brief intake: notes in, a project with its specs, decisions and tasks out. The preview follows the notes as
 // they are typed, until the owner edits it.
 
 import {
@@ -23,13 +23,21 @@ import {
 	hubPath,
 	isSessionText,
 	optionsOf,
+	PresetChoice,
 	Section,
 	SessionField,
 	TextField,
 	useHub,
 	useTexts,
 } from "./hub-kit.tsx";
-import { type HandoffDraft, LIMITS, TASK_PRIORITIES, type TaskPriority } from "./own.ts";
+import {
+	DEFAULT_PIPELINE_PRESET,
+	type HandoffDraft,
+	LIMITS,
+	type PipelinePreset,
+	TASK_PRIORITIES,
+	type TaskPriority,
+} from "./own.ts";
 import styles from "./work-hub.module.css";
 
 type HandoffFields = {
@@ -41,6 +49,7 @@ type HandoffFields = {
 	readonly sessionId: string;
 	readonly branch: string;
 	readonly makesRun: boolean;
+	readonly preset: PipelinePreset;
 };
 
 const EMPTY: HandoffFields = {
@@ -52,10 +61,11 @@ const EMPTY: HandoffFields = {
 	sessionId: "",
 	branch: "",
 	makesRun: false,
+	preset: DEFAULT_PIPELINE_PRESET,
 };
 
 function draftOf(fields: HandoffFields, preview: ParsedHandoff): HandoffDraft {
-	const { title, summary, priority, dueDate, sessionId, branch, makesRun } = fields;
+	const { title, summary, priority, dueDate, sessionId, branch, makesRun, preset } = fields;
 	const draft: HandoffDraft = {
 		title: title.trim(),
 		summary,
@@ -67,7 +77,7 @@ function draftOf(fields: HandoffFields, preview: ParsedHandoff): HandoffDraft {
 		dueDate: dueDate === "" ? null : dueDate,
 		sessionId: sessionId.trim() === "" ? null : sessionId.trim(),
 	};
-	return makesRun ? { ...draft, devflow: { branch: branch.trim() } } : draft;
+	return makesRun ? { ...draft, devflow: { branch: branch.trim(), preset } } : draft;
 }
 
 /** What keeps the handoff from being sent, in the reader's words. */
@@ -173,12 +183,15 @@ function PlanFields({ fields, onChange }: HandoffFieldListProps) {
 				{text("makeRun")}
 			</SelectionControlAndLabel>
 			{fields.makesRun ? (
-				<TextField
-					label={text("branchField")}
-					max={LIMITS.branch}
-					onChange={(branch) => onChange({ branch })}
-					value={fields.branch}
-				/>
+				<>
+					<PresetChoice onPick={(preset) => onChange({ preset })} value={fields.preset} />
+					<TextField
+						label={text("branchField")}
+						max={LIMITS.branch}
+						onChange={(branch) => onChange({ branch })}
+						value={fields.branch}
+					/>
+				</>
 			) : null}
 		</>
 	);

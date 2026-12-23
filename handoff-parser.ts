@@ -1,4 +1,4 @@
-// Reads a Duet's requirement notes into a project: what is under the headings people use for specs, tasks and
+// Reads a brief's notes into a project: what is under the headings people use for specs, tasks and
 // decisions, and check lists anywhere. Whatever it does not place stays in the background, so nothing is lost. Pure.
 
 import { LIMITS } from "./own.ts";

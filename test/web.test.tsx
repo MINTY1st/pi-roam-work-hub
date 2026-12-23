@@ -249,7 +249,7 @@ it("T041 the handoff's preview follows the notes, and sending it opens the new p
 	});
 	const { screen } = page;
 	type(await screen.findByLabelText(/^Title/), "Search revamp");
-	const notes = screen.getByLabelText(/^Requirement notes/);
+	const notes = screen.getByLabelText(/^Brief notes/);
 	type(notes, "## Specs\n- Fast");
 	await waitFor(() => assert.equal(screen.getByLabelText<HTMLInputElement>("Spec 1").value, "Fast"), SOON);
 	type(notes, "## Specs\n- Fast\n## Tasks\n- [ ] Build it\n- [ ] Drop it");

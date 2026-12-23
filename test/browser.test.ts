@@ -181,7 +181,7 @@ it("T043 an owner goes from notes to an approved gate on a desktop", { skip: BRO
 	const { browser } = started;
 	const hub = await hubOf(started);
 	await browser.click(ENTRY);
-	await press(started, "Duet handoff");
+	await press(started, "Brief intake");
 	await assertSideNavigation(started, "handoff");
 	await browser.type("input[required]", "Search revamp");
 	await browser.type('textarea[rows="12"]', NOTES);
@@ -215,7 +215,7 @@ it("T043 an owner goes from notes to an approved gate on a desktop", { skip: BRO
 	await browser.wait(`document.querySelector('[data-hub-timeline="bars"]')`);
 	await look(started, "desktop-timeline");
 
-	await press(started, "Devflow gates");
+	await press(started, "Approval gates");
 	await shows(started, "1 must-fix finding is left.");
 	await look(started, "desktop-gate");
 	await browser.click('[role="checkbox"]');
@@ -263,7 +263,7 @@ it("T044 every view fits a phone, and works there", { skip: BROWSER_SKIP }, asyn
 	const views = [
 		["Overview", "Needs attention"],
 		["Projects", "New project"],
-		["Duet handoff", "Preview"],
+		["Brief intake", "Preview"],
 		["Board & timeline", "In progress (0)"],
 	] as const;
 	for (const [name, words] of views) {
@@ -290,7 +290,7 @@ it("T044 every view fits a phone, and works there", { skip: BROWSER_SKIP }, asyn
 		["Decisions", "Use an index"],
 		["Diagram", "Add node"],
 		["Tasks", "New task"],
-		["Devflow", "Your decision on"],
+		["Pipelines", "Your decision on"],
 	] as const) {
 		await press(started, tab);
 		await shows(started, words);
@@ -308,8 +308,8 @@ it("T045 shows a run that came to its gate after the connection was cut", { skip
 	const { browser } = started;
 	const hub = await hubOf(started);
 	await browser.click(ENTRY);
-	await press(started, "Devflow gates");
-	await shows(started, "No devflow runs yet.");
+	await press(started, "Approval gates");
+	await shows(started, "No pipeline runs yet.");
 	const before = await browser.evaluate<number>("testSockets.length");
 	await browser.evaluate("testSockets.forEach((socket) => socket.close())");
 	const { projectId } = await hub.createProject({ title: "Search revamp" }, context);

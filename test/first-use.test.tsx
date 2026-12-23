@@ -5,7 +5,7 @@ import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { userEvent } from "@testing-library/user-event";
 import { firstStages } from "../devflow-logic.ts";
 import { hubPath } from "../hub-kit.tsx";
-import { PIPELINE_PRESETS, type PipelinePreset, PRESET_STAGES } from "../own.ts";
+import { type HandoffDraft, PIPELINE_PRESETS, type PipelinePreset, PRESET_STAGES } from "../own.ts";
 import type { WorkHubRoute } from "../work-hub-route.ts";
 import { aHub, aProject, aRun, closed, hub, hubCalls, opened, PROJECT, RUN } from "./web-kit.tsx";
 
@@ -85,5 +85,37 @@ for (const preset of PIPELINE_PRESETS) {
 		fireEvent.click(sendBack);
 		const sentBack = ["decideGate", { ...decision, note: "Shorter", action: "request_changes" }];
 		await waitFor(() => assert.deepEqual(hubCalls(page), [approved, sentBack]), SOON);
+	});
+}
+
+it("T066 a brief's run takes the preset that was picked", async () => {
+	const page = await opened(aHub(), {
+		route: { view: "handoff" },
+		answers: () => ({ projectId: PROJECT, taskIds: ["one"], runId: RUN }),
+	});
+	fireEvent.change(await page.screen.findByLabelText(/^Title/), { target: { value: "Search revamp" } });
+	fireEvent.change(page.screen.getByLabelText(/^Brief notes/), { target: { value: "- [ ] Build it" } });
+	assert.equal(page.screen.queryAllByRole("combobox", { name: "Pipeline preset" }).length, 0);
+	fireEvent.click(page.screen.getByRole("switch", { name: "Create a pipeline run too" }));
+	await pickPreset(page, "Brief intake", "two_stage");
+	fireEvent.click(page.screen.getByRole("button", { name: "Create project" }));
+	await waitFor(() => assert.equal(hubCalls(page).length, 1), SOON);
+	const [method, sent] = hubCalls(page)[0] ?? [];
+	assert.equal(method, "intakeHandoff");
+	assert.deepEqual((sent as HandoffDraft).devflow, { branch: "", preset: "two_stage" });
+});
+
+const WORDING = {
+	en: ["Brief intake", "Approval gates", "Brief notes", /meeting minutes/, "Create a pipeline run too"],
+	ja: ["ブリーフ起票", "承認ゲート", "ブリーフ・メモ", /議事録/, "パイプライン実行も同時に作る"],
+} as const;
+
+for (const language of ["en", "ja"] as const) {
+	it(`T066 the brief's page speaks to everyone (${language})`, async () => {
+		const page = await opened(aHub(), { route: { view: "handoff" }, language });
+		for (const words of WORDING[language]) {
+			await waitFor(() => assert.ok(page.screen.queryAllByText(words).length > 0, String(words)), SOON);
+		}
+		assert.doesNotMatch(document.body.textContent ?? "", /duet|devflow/i);
 	});
 }
