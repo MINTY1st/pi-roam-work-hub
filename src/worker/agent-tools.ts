@@ -179,8 +179,8 @@ function devflowTool(hub: Hub) {
 		name: UPDATE_DEVFLOW_TOOL,
 		description:
 			"Reports a pipeline run: `create` starts one at the first stage of its `preset` (simple, standard or two_stage; " +
-			"standard when left out), or `update` reports on one by runId (currentStage of its preset, stageSummary, " +
-			" test and must-fix counts, PR link, gateStatus running or awaiting_approval). Give one of the two. " +
+			"standard when left out), or `update` reports on one by runId (currentStage of its preset, stageSummary " +
+			"of up to 2,000 characters: for a plan or design, write the plan itself; test and must-fix counts, PR link, gateStatus running or awaiting_approval). Give one of the two. " +
 			"Only the owner approves, requests changes or completes; a stage moves on after that.",
 		parameters: obj({ create: opt(DevflowDraft), update: opt(DevflowProgress), linkCurrentSession: LinkSession }),
 		structuredOutputSchema: obj({ runId: DevflowRunId }),

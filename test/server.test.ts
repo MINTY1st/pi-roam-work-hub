@@ -665,6 +665,18 @@ it("T087 answers a brief's status to a command of the server's, which writes not
 	assert.deepEqual(server.errors, []);
 });
 
+it("T088 keeps a stage's summary of 2,000 characters whole, and a project's own at 400", async () => {
+	const { hub } = await openHub();
+	const { projectId, runId } = await hub.intakeHandoff({ ...BRIEF, briefId: "ABC-01" }, context);
+	assert.ok(runId !== null);
+	const plan = "Step\n".repeat(400);
+	const report = (stageSummary: string) => outcome(hub.updateDevflow({ runId, stageSummary }, context));
+	assert.deepEqual([plan.length, await report(plan), await report(`${plan}x`)], [2000, "ok", "invalid"]);
+	assert.equal(hub.snapshot.value.devflows[0]?.stages[0]?.summary, plan);
+	const describe = (summary: string) => outcome(hub.updateProject({ projectId, summary }, context));
+	assert.deepEqual([await describe("x".repeat(400)), await describe("x".repeat(401))], ["ok", "invalid"]);
+});
+
 it("T058 loads a whole sample project at one call, and keeps it over a restart", async () => {
 	const { hub } = await openHub();
 	const answer = await hub.loadSampleProject({}, context);

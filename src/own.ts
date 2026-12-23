@@ -35,6 +35,8 @@ export const LIMITS = {
 	decisions: 50,
 	title: 160,
 	summary: 400,
+	/** A stage's summary may be the plan itself. */
+	stageSummary: 2000,
 	text: 2000,
 	background: 8000,
 	url: 500,
@@ -309,7 +311,7 @@ export const DevflowProgress = obj({
 	sessionId: opt(LinkedSession),
 	prUrl: opt(PrUrl),
 	currentStage: opt(StageKey),
-	stageSummary: opt(str({ max: LIMITS.summary })),
+	stageSummary: opt(str({ max: LIMITS.stageSummary })),
 	gateStatus: opt(oneOf("running", "awaiting_approval")),
 	testsPassed: opt(Count),
 	testsTotal: opt(Count),

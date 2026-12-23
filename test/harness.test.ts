@@ -120,6 +120,17 @@ it("T082 gives agents no way to change a project's brief ID", async () => {
 	assert.equal(project.specs[0]?.title, "Fast");
 });
 
+it("T088 lets agents write a plan of 2,000 characters into a stage, and no longer one", async () => {
+	const { said, summary } = await answer(
+		`const { projectId, runId } = await ${TOOLS}handoff({ title: "Search", requirements: "- [ ] One", pipelinePreset: "standard" });
+		const report = (stageSummary) => ${TOOLS}update_devflow({ update: { runId, stageSummary } }).then(() => "ok", () => "refused");
+		const said = [await report("x".repeat(2000)), await report("y".repeat(2001))];
+		const { devflows } = await ${TOOLS}read({ projectId });
+		return { said, summary: devflows[0].stages[0].summary.length };`,
+	);
+	assert.deepEqual([said, summary], [["ok", "refused"], 2000]);
+});
+
 it("T030 writes knowledge, a diagram and the board, linking the session it works in", async () => {
 	const hub = await ownersHub();
 	const { projectId } = await hub.createProject({ title: "Search" }, context);
