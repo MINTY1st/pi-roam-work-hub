@@ -225,7 +225,7 @@ it("T072 other plugins import the contract at the same name, and the package is 
 	assert.equal(contract.WORK_HUB_SWITCHES.length, 6);
 	assert.deepEqual(manifest.files, ["src", ...PUBLISHED_BESIDE]);
 	const published = packed();
-	assert.equal(published.filter((path) => path.startsWith("src/")).length, 40);
+	assert.equal(published.filter((path) => path.startsWith("src/")).length, 41);
 	assert.deepEqual(published.toSorted(), everythingPublished());
 	assert.deepEqual(
 		published.filter((path) => /^(?:docs|test|scripts|\.github)\//.test(path)),
@@ -294,7 +294,7 @@ it("T074 no layer imports what is not its own to: the rules nothing else, and no
 	] as const;
 	for (const [path, text] of wrong) assert.equal(trespasses(path, text).length, 1, `${path}: ${text}`);
 	const sources = filesUnder("src").filter((path) => /\.tsx?$/.test(path));
-	assert.equal(sources.length, 39);
+	assert.equal(sources.length, 40);
 	assert.deepEqual(
 		sources.flatMap((path) => trespasses(path, read(path))),
 		[],
