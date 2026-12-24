@@ -477,3 +477,89 @@ it(
 		await assertQuiet(started);
 	},
 );
+
+async function standardChrome(started: OpenedPage) {
+	const selectors = [
+		"[data-title-bar]",
+		"[data-coding-sidebar]",
+		"[data-pane-tabs]",
+		"[data-composer-field]",
+		"[data-transcript-answer-foot]",
+	];
+	await visible(started, "[data-transcript-answer-foot]");
+	await started.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 4 });
+	await started.browser.settled("[data-composer-field]");
+	return Promise.all(
+		selectors.map((selector) =>
+			styleOf(started, selector, [
+				"backgroundColor",
+				"color",
+				"fontFamily",
+				"fontSize",
+				"borderRadius",
+				"--wh-card",
+			]),
+		),
+	);
+}
+
+async function assertWidget(started: OpenedPage, selector: string, size: number, background: string) {
+	const style = await styleOf(started, selector, ["fontFamily", "fontSize", "backgroundColor"]);
+	assert.equal(style.fontSize, `${size}px`, selector);
+	assert.match(style.fontFamily ?? "", /Inter Variable/, selector);
+	assert.equal(style.backgroundColor, background, selector);
+}
+
+async function assertFields(started: OpenedPage) {
+	await assertWidget(started, "main button[data-hierarchy=primary]", 14, ACTION);
+	await assertWidget(started, `${CARD} [data-variant]`, 12, "rgba(135, 83, 0, 0.1)");
+	await assertWidget(started, "main [role=combobox]", 14, PAPER);
+	await press(started, TASK);
+	await assertPortal(started, "task", "hub");
+	await press(started, `Edit ${TASK}`);
+	await visible(started, `${DRAWER} textarea`);
+	for (const field of ["input[required]", "textarea", "[role=combobox]"]) {
+		await assertWidget(started, `${DRAWER} ${field}`, 14, PAPER);
+		await expectStyle(started, `${DRAWER} ${field}`, { color: "rgb(40, 42, 48)" });
+	}
+	await started.browser.escape();
+	await gone(started, DRAWER);
+}
+
+it(
+	"T181 hub leaves the coding chrome and answer foot standard, but reskins controls in all hub surfaces",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const started = await opened(DESKTOP, { appearance: "off", withChat: true });
+		const { browser } = started;
+		const { session } = await chatOn(started);
+		const before = await standardChrome(started);
+		const { hub, projectId } = await board(started);
+		await appearance(started, "hub");
+		await expectStyle(started, "[data-hub-skin=hub]:has(>main)", { backgroundColor: CANVAS });
+		await assertFields(started);
+		await press(started, "Projects");
+		await visible(started, "[data-hub-progress]");
+		await assertWidget(started, "[data-hub-progress] > span", 14, CLEAR);
+		await expectStyle(started, "[data-hub-progress] > div > div", { backgroundColor: ACTION });
+		const { runId } = await hub.createDevflow({ projectId, title: "Library rollout", preset: "standard" }, context);
+		await hub.updateDevflow(
+			{ runId, mustFixCount: 1, stageSummary: "Collect the books", gateStatus: "awaiting_approval" },
+			context,
+		);
+		await press(started, "Approvals");
+		await browser.click('[role="checkbox"]');
+		await visible(started, '[role="checkbox"][aria-checked="true"]');
+		const indicator = await styleOf(started, "[role=checkbox]", ["backgroundColor"], "::before");
+		assert.equal(indicator.backgroundColor, ACTION);
+		await expectStyle(started, "[role=checkbox]", { color: RAISED, fontSize: "14px" });
+		await assertWidget(started, "[data-hub-step-summary]", 13, CLEAR);
+		await openSession(started, session);
+		assert.deepEqual(await standardChrome(started), before);
+		await beside(started);
+		await expectStyle(started, `${PANE}[data-hub-skin=hub]`, { backgroundColor: CANVAS });
+		await visible(started, `${PANE} ${CARD}`);
+		await expectStyle(started, `${PANE} ${CARD}`, { backgroundColor: PAPER });
+		await assertQuiet(started);
+	},
+);

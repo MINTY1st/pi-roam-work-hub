@@ -853,6 +853,14 @@
 	}
 
 	@media (width >= 48rem) {
+		/* The portal and the pane can inherit Pi's unscaled body font in hub-only mode. */
+		.app[data-hub-skin],
+		.sidePane[data-hub-skin],
+		.drawer[data-hub-skin],
+		.gateRequest[data-hub-skin] {
+			font: var(--semantic-typography-ui-primary);
+		}
+
 		[data-hub-skin] .navigation {
 			padding: 0.5rem;
 		}
@@ -1184,6 +1192,7 @@
 	}
 
 	[data-hub-skin] .gate {
+		--semantic-color-icon-checkbox-indicator: var(--wh-on-action);
 		border-color: var(--wh-line-strong);
 	}
 
