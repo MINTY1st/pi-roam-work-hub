@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adjacentColumn, neighbourOf, type Position, steppedPriority } from "../src/domain/board-moves.ts";
+import { adjacentColumn, dropColumnOf, neighbourOf, type Position, steppedPriority } from "../src/domain/board-moves.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES } from "../src/own.ts";
-import { task } from "./hub-data.ts";
+import { aTask, task } from "./hub-data.ts";
 
 const shown: Position[] = [
 	{ taskId: task("one"), column: "backlog", lane: "first" },
@@ -53,4 +53,14 @@ test("T195 columns stop at the edges but priorities wrap both ways", () => {
 		TASK_PRIORITIES.map((priority) => steppedPriority(priority, -1)),
 		["urgent", "low", "medium", "high"],
 	);
+});
+
+test("T196 a drop changes columns only within the project or on the flat board", () => {
+	const card = aTask("one");
+	for (const lane of [card.projectId, null]) {
+		assert.equal(dropColumnOf(card, { column: "review", lane }), "review");
+		assert.equal(dropColumnOf(card, { column: card.column, lane }), undefined);
+	}
+	assert.equal(dropColumnOf(card, { column: "review", lane: "second" }), undefined);
+	assert.equal(dropColumnOf(card, null), undefined);
 });

@@ -1,5 +1,5 @@
 import type { TaskId } from "../contract.ts";
-import { TASK_COLUMNS, TASK_PRIORITIES, type TaskColumn, type TaskPriority } from "../own.ts";
+import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 
 export type Position = { readonly taskId: TaskId; readonly column: TaskColumn; readonly lane: string };
 export type Step = "next" | "previous" | "up" | "down" | "left" | "right";
@@ -33,4 +33,12 @@ export function adjacentColumn(column: TaskColumn, by: -1 | 1): TaskColumn | und
 
 export function steppedPriority(priority: TaskPriority, by: -1 | 1): TaskPriority {
 	return TASK_PRIORITIES.at(TASK_PRIORITIES.indexOf(priority) + by) ?? "low";
+}
+
+export function dropColumnOf(
+	task: Pick<Task, "column" | "projectId">,
+	over: { column: TaskColumn; lane: string | null } | null,
+): TaskColumn | undefined {
+	if (over === null || over.column === task.column) return undefined;
+	return over.lane === null || over.lane === task.projectId ? over.column : undefined;
 }
