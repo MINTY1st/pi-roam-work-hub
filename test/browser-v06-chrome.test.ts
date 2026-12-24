@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { WorkHubRemote } from "../src/own.ts";
 import { BRANCH, PULL, TASK, withGate, withReader } from "./browser-chrome-kit.ts";
-import { appearance, assertFits, assertQuiet, chatOn, closed, ENTRY, opened, press, styleOf } from "./browser-kit.ts";
+import {
+	appearance,
+	assertFits,
+	assertQuiet,
+	chatOn,
+	closed,
+	ENTRY,
+	hubOf,
+	opened,
+	press,
+	styleOf,
+} from "./browser-kit.ts";
 
 afterEach(closed);
 
@@ -325,4 +337,91 @@ it("T261 a reader has no hub entry, rail, stored preferences or hub subscription
 			}
 		});
 	}),
+);
+
+const SESSION_ROW = ':is([data-coding-item],[data-coding-pinned-item]):has([data-coding-row][aria-current="page"])';
+
+async function rowEnds({ browser }: OpenedPage) {
+	await browser.wait(`document.querySelector('${SESSION_ROW} [data-coding-session-time]')`);
+	await browser.evaluate(`(() => {
+		const row=document.querySelector('${SESSION_ROW}');
+		const position=element=>{
+			const line=row.getBoundingClientRect();
+			const box=element.getBoundingClientRect();
+			return [line.right-box.right,box.top+box.height/2-line.top-line.height/2];
+		};
+		window.rowEnds={ time:position(row.querySelector('[data-coding-session-time]')) };
+		const observer=new MutationObserver(()=>{
+			const mark=row.querySelector('[data-coding-status] [data-session-mark]');
+			if(!mark) return;
+			window.rowEnds.mark=position(mark);
+			observer.disconnect();
+		});
+		observer.observe(row,{childList:true,subtree:true});
+	})()`);
+	const replies = await browser.evaluate<number>(`document.querySelectorAll('[data-transcript-answer]').length`);
+	await browser.type("[data-message]", "Run a check");
+	await browser.click("[data-composer-send]");
+	await browser.wait(
+		`document.querySelectorAll('[data-transcript-answer]').length > ${replies} && !document.querySelector('${SESSION_ROW} [data-session-mark]')`,
+	);
+	const ends = await browser.evaluate<{ time: number[]; mark?: number[] }>("window.rowEnds");
+	assert.ok(ends.mark, JSON.stringify(ends));
+	return ends;
+}
+
+async function rowAction({ browser }: OpenedPage, action: string) {
+	const box = await browser.box(`${SESSION_ROW} [data-coding-row-name]`);
+	await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + 3, y: box.y + box.height / 2 });
+	await browser.click(`${SESSION_ROW} [data-coding-more]`);
+	await browser.click(`[data-coding-menu] [data-coding-action="pi.coding.${action}"]`);
+	await browser.wait(`!document.querySelector('[data-coding-menu]')`);
+}
+
+it(
+	"T260 a live rail group leaves New, session marks, menus and the phone rail to the host",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const started = await opened(DESKTOP, { withChat: true, appearance: "off" });
+		const { browser } = started;
+		await chatOn(started);
+		const baseline = await rowEnds(started);
+		const hub = await hubOf(started);
+		const { projectId } = await hub.createProject({ title: "Search" }, context);
+		await hub.createDevflow({ projectId, title: TASK }, context);
+		await browser.wait(`document.querySelector('${GROUP}')`);
+		assert.deepEqual(await rowEnds(started), baseline);
+		await runCommand(started, "Switch appearance");
+		await browser.click("[data-coding-new]");
+		await browser.type("[data-coding-start] [data-message]", "New note");
+		await browser.click("[data-composer-send]");
+		await browser.wait(
+			`document.querySelectorAll('[data-coding-session-time]').length >= 2 && document.querySelector('[data-transcript-answer]')`,
+		);
+		await rowAction(started, "pin");
+		await browser.wait(`document.querySelector('[data-coding-pinned] ${SESSION_ROW}')`);
+		await rowAction(started, "unpin");
+		await browser.wait(`document.querySelector('[data-coding-places] ${SESSION_ROW}')`);
+		await rowAction(started, "rename");
+		await browser.wait(`document.activeElement.matches('[data-coding-rename]')`);
+		await browser.call("Input.insertText", { text: "Renamed note" });
+		await browser.enter();
+		await browser.wait(
+			`document.querySelector('${SESSION_ROW} [data-coding-row-name]')?.textContent==='Renamed note'`,
+		);
+		assert.ok(
+			await browser.evaluate(
+				`document.querySelector('[data-coding-rail] ${ENTRY}') && !!document.querySelector('[data-coding-rail] [data-command-menu-button]')`,
+			),
+		);
+		await browser.click("[data-coding-rail-collapse]");
+		await browser.wait(`document.querySelector('[data-coding-compact-top] [data-coding-new]')`);
+		await browser.size(PHONE);
+		await browser.click("[data-coding-rail-open]");
+		await browser.settled("[data-coding-rail]");
+		assert.ok((await browser.text(GROUP)).includes(TASK));
+		await browser.escape();
+		await browser.wait(`!document.querySelector('[data-coding-rail]')?.checkVisibility()`);
+		await assertQuiet(started);
+	},
 );
