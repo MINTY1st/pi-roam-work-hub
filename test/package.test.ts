@@ -158,7 +158,7 @@ it("T069 the README's screenshots are PNG files in the repository, and none of d
 	);
 	assert.deepEqual(
 		shots.toSorted(),
-		["board", "diagram", "gates", "overview"].map((name) => `docs/screenshots/${name}.png`),
+		["board", "drawer", "gates"].map((name) => `docs/screenshots/${name}.png`),
 	);
 	for (const path of shots) {
 		assert.equal(existsSync(`${ROOT}${path}`), true, path);
@@ -241,6 +241,16 @@ it("T138 server plugins import the registry of execution providers, of types and
 	const contract = await import("../src/contract.server.ts");
 	assert.deepEqual(Object.keys(contract), ["WorkHubExecutionProviders"]);
 	assert.equal(contract.WorkHubExecutionProviders.name, "minty.work-hub.execution-providers");
+});
+
+it("T138 the README names every setting and the providers' contract, and no view that is gone", () => {
+	const readme = read("README.md");
+	const sources = filesUnder("src").map(read).join("\n");
+	const settings = new Set(sources.match(/PI_ROAM_WORK_HUB_[A-Z_]+/g));
+	assert.equal(settings.size, 3);
+	for (const setting of settings) assert.ok(readme.includes(`\`${setting}\``), setting);
+	assert.ok(readme.includes(`${manifest.name}/contract/server`));
+	assert.doesNotMatch(readme, /\bOverview\b|\btimeline\b|nothing to configure|makes no requests/i);
 });
 
 it("T073 checks the types of src/ and test/, and Pi Roam's plugin check finds nothing new", () => {

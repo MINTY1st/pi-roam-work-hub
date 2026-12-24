@@ -18,7 +18,7 @@ const INTAKE = '[data-hub-drawer="handoff"]';
 
 const SHELL = {
 	en: {
-		views: ["Board", "Projects", "Approvals1"],
+		views: ["Board", "Projects", "Approvals 1"],
 		back: "Back to chat",
 		jump: "Jump to a project",
 		tabs: ["Settled specs", "Decision log", "Tasks", "Pipelines"],
@@ -26,7 +26,7 @@ const SHELL = {
 		inbox: "Approval inbox",
 	},
 	ja: {
-		views: ["カンバン", "案件", "承認待ち1"],
+		views: ["カンバン", "案件", "承認待ち 1"],
 		back: "チャットに戻る",
 		jump: "案件へ移動",
 		tabs: ["確定仕様", "判断ログ", "タスク", "パイプライン"],
