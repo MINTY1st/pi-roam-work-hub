@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { fireEvent } from "@testing-library/dom";
 import { becomes, cardOf, drawn, focusCard, focused, openedBoard, press } from "./board-page-kit.ts";
-import { aTask, closed, has, hubCalls } from "./web-kit.tsx";
+import { aHub, aTask, closed, has, hubCalls, opened, SidePaneAlone } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -110,4 +111,23 @@ test("T209 under a drawer, a popover or a question the keys do nothing, and Esca
 	assert.ok(has(TASK_DRAWER));
 	await page.user.keyboard("{Escape}");
 	await becomes(() => has(TASK_DRAWER), false);
+});
+
+test("T215 beside a chat, and for one who is no owner, the board takes no key", async () => {
+	const beside = await openedBoard(TASKS, { address: "/", node: <SidePaneAlone /> });
+	const card = document.querySelector<HTMLElement>("[data-hub-task]");
+	assert.ok(card);
+	card.querySelector("button")?.focus();
+	assert.deepEqual(taken([...KEYS, "?"]), []);
+	fireEvent.pointerDown(card, { button: 0, clientX: 10, clientY: 10, pointerId: 1, pointerType: "mouse" });
+	fireEvent.pointerMove(card, { clientX: 90, clientY: 90, pointerId: 1, pointerType: "mouse" });
+	await drawn();
+	assert.ok(!has("[data-hub-dragging], [data-hub-drop]"));
+	assert.deepEqual(hubCalls(beside), []);
+	await closed();
+
+	await opened(aHub(), { owner: false });
+	await drawn();
+	assert.deepEqual(taken([...KEYS, "?"]), []);
+	assert.ok(!has("[data-hub-board]"));
 });
