@@ -138,3 +138,109 @@ async function exerciseBoard(started: OpenedPage) {
 	await press(started, `Move ${TASK} to Backlog`);
 	await gone(started, `[data-hub-column="in_progress"] ${CARD}`);
 }
+
+const RAISED = "rgb(255, 255, 255)";
+const MUTED = "rgb(98, 102, 109)";
+const ACTION = "rgb(81, 95, 202)";
+const METER = '[data-hub-progress="50"]';
+const SPEC = "[data-hub-spec]";
+const REQUIREMENT = "Fast lookup";
+
+async function assertProject(started: OpenedPage) {
+	const { browser } = started;
+	await press(started, "Projects");
+	await visible(started, METER);
+	await expectStyle(started, "[data-hub-project]", {
+		backgroundColor: RAISED,
+		borderTopWidth: "1px",
+		borderRadius: "8px",
+		boxShadow: "none",
+	});
+	await expectStyle(started, `${METER} > div`, { height: "4px" });
+	await expectStyle(started, `${METER} > div > div`, { backgroundColor: ACTION });
+	assert.equal(await browser.evaluate(`document.querySelector('${METER}').getAttribute('aria-valuetext')`), "50%");
+	const percent = await styleOf(started, METER, ["content", "color", "fontSize"], "::after");
+	assert.deepEqual(percent, { content: '"50%"', color: MUTED, fontSize: "12px" });
+	await press(started, PROJECT);
+	await visible(started, SPEC);
+	await expectStyle(started, SPEC, {
+		backgroundColor: PAPER,
+		borderWidth: "1px",
+		borderRadius: "8px",
+		boxShadow: "none",
+	});
+	const places = await browser.evaluate<number[]>(
+		`[...document.querySelectorAll('${SPEC}')].map(one=>one.getBoundingClientRect().left)`,
+	);
+	assert.equal(new Set(places).size, 3);
+	await assertApart(started, SPEC);
+}
+
+async function assertPortal(started: OpenedPage, kind: "task" | "spec", mode: string) {
+	const { browser } = started;
+	const box = await assertDrawerFits(started, kind);
+	assert.ok(box.width < (DESKTOP.width * 2) / 3 && Math.abs(box.x + box.width - DESKTOP.width) <= 1);
+	assert.equal(
+		await browser.evaluate(`document.querySelector('${DRAWER}').parentElement.closest('[data-hub-skin]') === null`),
+		true,
+	);
+	await expectStyle(started, `${DRAWER}[data-hub-skin="${mode}"]`, { backgroundColor: RAISED });
+	await expectStyle(started, `${DRAWER} h2`, { fontSize: "18px", fontWeight: "600" });
+	if (kind === "task") {
+		await expectStyle(started, `${DRAWER} dt`, { width: "144px", fontSize: "12px", color: MUTED });
+		await expectStyle(started, `${DRAWER} dd`, { fontSize: "13px" });
+	}
+}
+
+async function exerciseDetails(started: OpenedPage, kind: "task" | "spec", mode: string) {
+	const { browser } = started;
+	const title = kind === "task" ? TASK : REQUIREMENT;
+	const words = `Edited ${kind} details`;
+	await press(started, title);
+	await assertPortal(started, kind, mode);
+	await press(started, `Edit ${title}`);
+	await browser.type(`${DRAWER} textarea`, words);
+	await press(started, "Save");
+	await gone(started, `${DRAWER} form`);
+	await browser.wait(`document.querySelector('${DRAWER}').innerText.includes(${JSON.stringify(words)})`);
+	await browser.escape();
+	await gone(started, DRAWER);
+	assert.equal(await browser.evaluate("document.activeElement.textContent.trim()"), title);
+	await press(started, title);
+	await assertDrawerFits(started, kind);
+	assert.ok((await browser.text(DRAWER)).includes(words));
+	await press(started, `Delete ${title}`);
+	await press(started, "Delete");
+	await gone(started, DRAWER);
+	assert.equal((await browser.text("main")).includes(title), false);
+}
+
+for (const mode of ["all", "hub"] as const)
+	it(
+		`T183 ${mode} gives projects, specifications, decisions and their portal drawers the same layers`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const started = await opened(DESKTOP);
+			const { hub, projectId } = await board(started);
+			await appearance(started, mode);
+			await exerciseDetails(started, "task", mode);
+			await hub.createTask({ projectId, title: "Ready", column: "done" }, context);
+			for (const title of [REQUIREMENT, "Portable", "Offline"])
+				await hub.putSpec({ projectId, spec: { title, detail: "" } }, context);
+			await hub.putAdr(
+				{ projectId, adr: { title: "Local catalog", status: "accepted", context: "Fast lookup" } },
+				context,
+			);
+			await assertProject(started);
+			await exerciseDetails(started, "spec", mode);
+			await press(started, "Decision log");
+			await visible(started, "li[data-adr-status]");
+			await expectStyle(started, "li[data-adr-status]", {
+				backgroundColor: RAISED,
+				borderTopWidth: "1px",
+				borderLeftWidth: "2px",
+				boxShadow: "none",
+			});
+			await assertQuiet(started);
+		},
+	);
