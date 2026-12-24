@@ -4,6 +4,7 @@ import {
 	createContext,
 	type FocusEvent,
 	type KeyboardEvent,
+	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
 	type RefObject,
@@ -60,6 +61,7 @@ function dropTarget(root: BoardRoot, task: Task, event: PointerEvent) {
 
 function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges>) {
 	const candidate = useRef<Candidate | null>(null);
+	const skipClick = useRef(false);
 	const [dragging, setDragging] = useState<Drag | null>(null);
 	const start = (task: Task, event: PointerEvent) => {
 		const { currentTarget, pointerId, clientX: startX, clientY: startY } = event;
@@ -76,8 +78,27 @@ function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges
 		}
 		setDragging({ ...active, left, top, over: dropTarget(root, active.task, event) });
 	};
+	const onPointerUp = (event: PointerEvent) => {
+		const active = candidate.current;
+		if (!active || active.pointerId !== event.pointerId) return;
+		candidate.current = null;
+		if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+		setDragging(null);
+		skipClick.current = true;
+		window.setTimeout(() => {
+			skipClick.current = false;
+		}, 0);
+		const column = dropTarget(root, active.task, event);
+		if (column) void changes.send(active.task, { column });
+	};
+	const onClickCapture = (event: MouseEvent) => {
+		if (!skipClick.current) return;
+		skipClick.current = false;
+		event.preventDefault();
+		event.stopPropagation();
+	};
 	const moves = { start, dragging, pendingId: changes.pendingId };
-	return { moves, events: { onPointerMove } };
+	return { moves, events: { onPointerMove, onPointerUp, onClickCapture } };
 }
 
 function DragChip({ drag }: { readonly drag: Drag }) {

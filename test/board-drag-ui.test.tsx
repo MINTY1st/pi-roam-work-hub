@@ -48,3 +48,24 @@ test("T217 only a drag beyond six pixels reveals the source, target and issue pr
 	assert.ok(words.includes(element(`${card} [data-hub-issue-key]`).textContent));
 	assert.deepEqual(hubCalls(page), []);
 });
+
+const lift = (destination: string | null) => {
+	fireEvent.pointerDown(element(title), mouse);
+	over(destination);
+};
+const drop = () => fireEvent.pointerUp(element(title), { ...mouse, buttons: 0, clientX: 70 });
+const openedDrawer = () => has('[data-hub-drawer="task"]');
+
+test("T218 drop writes only task and column, clears the preview and consumes one trailing click", async () => {
+	const page = await board();
+	lift(column("review"));
+	await settled(() => assert.ok(has(gesture)));
+	drop();
+	fireEvent.click(element(title));
+	await settled(() => assert.deepEqual(hubCalls(page), [["updateTask", { taskId: "one", column: "review" }]]));
+	assert.equal(has(gesture), false);
+	assert.equal(openedDrawer(), false);
+	await settled(() => assert.match(element("[data-hub-board-status]").textContent, /Task one.*Review/));
+	fireEvent.click(element(title));
+	await settled(() => assert.ok(openedDrawer()));
+});
