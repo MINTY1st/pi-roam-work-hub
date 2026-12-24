@@ -32,9 +32,10 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { createContext, type ReactNode, use, useId } from "react";
 import { type ProjectId, WorkHubApp } from "../contract.ts";
+import { projectTone } from "../domain/board-logic.ts";
 import { isSessionId } from "../domain/domain.ts";
 import { messages } from "../i18n/messages.ts";
-import { LIMITS, PIPELINE_PRESETS, type PipelinePreset, type WorkHubRemote } from "../own.ts";
+import { LIMITS, PIPELINE_PRESETS, type PipelinePreset, type Project, type WorkHubRemote } from "../own.ts";
 import styles from "./work-hub.module.css";
 import { type WorkHubRoute, workHubRoute } from "./work-hub-route.ts";
 
@@ -113,6 +114,15 @@ export function SessionLink({ sessionId }: { readonly sessionId: string | null }
 		>
 			{text("openSession")}
 		</ButtonLink>
+	);
+}
+
+/** A project's name beside the dot of its colour. */
+export function ProjectBadge({ project }: { readonly project: Pick<Project, "projectId" | "title"> }) {
+	return (
+		<span className={styles.projectBadge} data-project-tone={projectTone(project.projectId)}>
+			<span className={styles.projectName}>{project.title}</span>
+		</span>
 	);
 }
 

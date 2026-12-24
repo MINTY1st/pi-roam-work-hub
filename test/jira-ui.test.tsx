@@ -1,0 +1,58 @@
+// The hub's views as a tracker has them: thin cards, details in a drawer, lanes, one stage at a time, and lists.
+import assert from "node:assert/strict";
+import { afterEach, it } from "node:test";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { aHub, aProject, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
+
+afterEach(closed);
+
+const SOON = { timeout: 5000 };
+type Page = Awaited<ReturnType<typeof opened>>;
+
+const one = (selector: string) => document.querySelector<HTMLElement>(selector);
+const textOf = (selector: string) => one(selector)?.textContent ?? "";
+const TASK_DRAWER = '[data-hub-drawer="task"]';
+
+/** Presses the card's title, and answers the drawer it opened. */
+async function openDrawer(page: Page, title: string, selector: string) {
+	fireEvent.click(await page.screen.findByRole("button", { name: title }));
+	await waitFor(() => assert.equal(has(selector), true, `${title} opens ${selector}`), SOON);
+	return within(one(selector) ?? document.body);
+}
+const isClosed = (selector: string) => waitFor(() => assert.equal(has(selector), false, `${selector} closes`), SOON);
+const pressEscape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+const detailed = aTask("one", {
+	description: "Read every note once",
+	priority: "high",
+	tags: ["search", "speed"],
+	startDate: "2099-01-01",
+	dueDate: "2099-01-31",
+	sessionId: "session-42",
+});
+
+it("T099 a task's card is thin, and its details open in a drawer that a button and Escape close", async () => {
+	const page = await opened(aHub({ projects: [aProject({ briefId: "ABC-01" })], tasks: [detailed] }), {
+		route: { view: "board" },
+	});
+	await page.screen.findByText("Task one");
+	const card = '[data-hub-task="one"]';
+	assert.equal(textOf(`${card} [data-hub-issue-key]`), "ABC-01 #1");
+	assert.equal(one(card)?.dataset.priority, "high");
+	assert.match(textOf(`${card} [data-project-tone]`), /Search revamp/);
+	for (const words of ["High", "Due 2099-01-31"]) assert.ok(textOf(card).includes(words), words);
+	assert.equal(textOf(card).includes("Read every note once"), false);
+
+	const drawer = await openDrawer(page, "Task one", TASK_DRAWER);
+	const said = textOf(TASK_DRAWER);
+	for (const words of ["ABC-01 #1", "Read every note once", "search", "speed", "2099-01-01 – 2099-01-31"])
+		assert.ok(said.includes(words), words);
+	assert.match(drawer.getByRole("link", { name: "Search revamp" }).getAttribute("href") ?? "", /project-1/);
+	assert.match(drawer.getByRole("link", { name: "Open session" }).getAttribute("href") ?? "", /session-42/);
+	fireEvent.click(drawer.getByRole("button", { name: "Close" }));
+	await isClosed(TASK_DRAWER);
+	await openDrawer(page, "Task one", TASK_DRAWER);
+	pressEscape();
+	await isClosed(TASK_DRAWER);
+	assert.deepEqual(hubCalls(page), []);
+});

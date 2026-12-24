@@ -2,9 +2,11 @@
 
 import { Button, Heading, Search, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import { AddIcon, navigate, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import type { ProjectId } from "../contract.ts";
+import { type ReactNode, useState } from "react";
+import type { ProjectId, TaskId } from "../contract.ts";
+import { issueKeysOf } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
+import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import { Choice, hubPath, optionsOf, useHub, useTexts } from "./hub-kit.tsx";
 import { TaskCard, TaskForm } from "./task-card.tsx";
 import { TimelineView } from "./timeline-view.tsx";
@@ -57,8 +59,36 @@ export function BoardView({ mode, projectId }: BoardViewProps) {
 			</div>
 			{projects.length === 0 ? <Text>{text("needsProject")}</Text> : null}
 			{adding ? <TaskForm onClose={() => setAdding(false)} projectId={projectId} /> : null}
-			{mode === "board" ? <Columns tasks={shown} /> : <TimelineView tasks={shown} />}
+			{mode === "board" ? (
+				<Board showsProject={projectId === undefined} tasks={shown} />
+			) : (
+				<TimelineView tasks={shown} />
+			)}
 		</Stack>
+	);
+}
+
+type BoardProps = { readonly tasks: readonly Task[]; readonly showsProject: boolean };
+
+/** The tasks' cards, and the details of the one that was pressed. */
+function Board({ tasks, showsProject }: BoardProps) {
+	const { tasks: everyTask, projects } = useHub();
+	const detail = useDetail<TaskId>();
+	const issueKeys = issueKeysOf(everyTask, projects);
+	const cardOf = (task: Task) => (
+		<TaskCard
+			issueKey={issueKeys.get(task.taskId)}
+			key={task.taskId}
+			onOpen={() => detail.show(task.taskId)}
+			project={showsProject ? projects.find(({ projectId }) => projectId === task.projectId) : undefined}
+			task={task}
+		/>
+	);
+	return (
+		<>
+			<Columns cardOf={cardOf} tasks={tasks} />
+			<TaskDetailDrawer detail={detail} issueKeys={issueKeys} />
+		</>
 	);
 }
 
@@ -127,7 +157,10 @@ function FilterFields({ filters, fixed, onChange }: FilterFieldsProps) {
 	);
 }
 
-function Columns({ tasks }: { readonly tasks: readonly Task[] }) {
+type CardOf = (task: Task) => ReactNode;
+type ColumnsProps = { readonly tasks: readonly Task[]; readonly cardOf: CardOf };
+
+function Columns({ tasks, cardOf }: ColumnsProps) {
 	const text = useTexts();
 	const narrow = useNarrowViewport();
 	const [chosen, setChosen] = useState<TaskColumn>("in_progress");
@@ -137,7 +170,7 @@ function Columns({ tasks }: { readonly tasks: readonly Task[] }) {
 		return (
 			<div className={styles.board}>
 				{TASK_COLUMNS.map((column) => (
-					<Column column={column} key={column} tasks={inColumn(column)} />
+					<Column cardOf={cardOf} column={column} key={column} tasks={inColumn(column)} />
 				))}
 			</div>
 		);
@@ -158,12 +191,12 @@ function Columns({ tasks }: { readonly tasks: readonly Task[] }) {
 					))}
 				</SegmentedControl.Root>
 			</div>
-			<Column column={chosen} tasks={inColumn(chosen)} />
+			<Column cardOf={cardOf} column={chosen} tasks={inColumn(chosen)} />
 		</Stack>
 	);
 }
 
-function Column({ column, tasks }: { readonly column: TaskColumn; readonly tasks: readonly Task[] }) {
+function Column({ column, tasks, cardOf }: ColumnsProps & { readonly column: TaskColumn }) {
 	const text = useTexts();
 	return (
 		<section aria-label={text("column", column)} className={styles.column} data-hub-column={column}>
@@ -171,11 +204,7 @@ function Column({ column, tasks }: { readonly column: TaskColumn; readonly tasks
 				{text("columnCount", column, tasks.length)}
 			</Heading>
 			{tasks.length === 0 ? <Text className={styles.muted}>{text("noTasks")}</Text> : null}
-			<ul className={styles.plainList}>
-				{tasks.map((task) => (
-					<TaskCard key={task.taskId} task={task} />
-				))}
-			</ul>
+			<ul className={styles.plainList}>{tasks.map(cardOf)}</ul>
 		</section>
 	);
 }

@@ -212,7 +212,213 @@
 	margin: 0;
 }
 
+/* Cards: Elanor's has an edge as a link only */
+
+.surfaceCard {
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-sticky);
+}
+
+.interactiveCard {
+	position: relative;
+}
+
+.interactiveCard:hover {
+	border-color: var(--semantic-color-border-primary);
+}
+
+.interactiveCard:focus-within {
+	border-color: var(--semantic-color-border-information);
+}
+
+/* The title's button reaches over its whole card; the card's other controls stay above it. */
+.cardTitle {
+	padding: 0;
+	border: 0;
+	color: inherit;
+	background: none;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: start;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.cardTitle::after {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	content: "";
+}
+
+.interactiveCard :is(a, button:not(.cardTitle)) {
+	position: relative;
+	z-index: var(--semantic-number-layer-raised);
+}
+
+.clamp2,
+.clamp3 {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.clamp3 {
+	-webkit-line-clamp: 3;
+}
+
+[data-project-tone="1"] {
+	--project-tone: var(--semantic-color-text-message-sender-1);
+}
+
+[data-project-tone="2"] {
+	--project-tone: var(--semantic-color-text-message-sender-2);
+}
+
+[data-project-tone="3"] {
+	--project-tone: var(--semantic-color-text-message-sender-3);
+}
+
+[data-project-tone="4"] {
+	--project-tone: var(--semantic-color-text-message-sender-4);
+}
+
+[data-project-tone="5"] {
+	--project-tone: var(--semantic-color-text-message-sender-5);
+}
+
+[data-project-tone="6"] {
+	--project-tone: var(--semantic-color-text-message-sender-6);
+}
+
+.projectBadge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.projectBadge::before {
+	flex: none;
+	inline-size: 0.6rem;
+	block-size: 0.6rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--project-tone);
+	content: "";
+}
+
+.projectName {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+/* Details in a drawer */
+
+.drawerViewport {
+	z-index: var(--semantic-number-layer-overlay);
+	inset-block-start: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+}
+
+.drawer {
+	border-color: var(--semantic-color-border-edge);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.drawer[data-swipe-direction="right"] {
+	inline-size: min(36rem, 92vw);
+}
+
+.drawer[data-swipe-direction="down"] {
+	inline-size: 100%;
+	max-block-size: min(100%, 92dvh);
+	border-start-start-radius: var(--semantic-dimension-radius-medium);
+	border-start-end-radius: var(--semantic-dimension-radius-medium);
+}
+
+.drawerContent,
+.drawerHead {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	min-inline-size: 0;
+}
+
+.drawerHead {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.drawerText > p {
+	margin: 0;
+}
+
+.properties {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.properties > div {
+	display: grid;
+	grid-template-columns: 9rem minmax(0, 1fr);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.properties dt {
+	color: var(--semantic-color-text-secondary);
+}
+
+.properties dd {
+	margin: 0;
+}
+
 /* The board */
+
+.taskCard {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-inline-start-width: var(--semantic-dimension-border-width-large);
+}
+
+.taskCard[data-priority="medium"] {
+	border-inline-start-color: var(--semantic-color-border-information);
+}
+
+.taskCard[data-priority="high"] {
+	border-inline-start-color: var(--semantic-color-border-warning);
+}
+
+.taskCard[data-priority="urgent"] {
+	border-inline-start-color: var(--semantic-color-border-negative);
+}
+
+.taskMeta {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.issueKey {
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--semantic-font-family-code);
+}
+
+.taskMoves {
+	display: flex;
+	margin-inline-start: auto;
+}
 
 .toolbar {
 	display: flex;
@@ -234,8 +440,22 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-block-start-width: var(--semantic-dimension-border-width-large);
 	border-radius: var(--semantic-dimension-radius-medium);
 	background: var(--semantic-color-background-fill-secondary);
+}
+
+.column[data-hub-column="in_progress"] {
+	border-block-start-color: var(--semantic-color-border-information);
+}
+
+.column[data-hub-column="review"] {
+	border-block-start-color: var(--semantic-color-border-warning);
+}
+
+.column[data-hub-column="done"] {
+	border-block-start-color: var(--semantic-color-border-positive);
 }
 
 /* The time line */
