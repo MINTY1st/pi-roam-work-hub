@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { DevflowRunId, ProjectId } from "../src/contract.ts";
-import { applyProgress, decideGate, firstStages, runStatus, summaryOf } from "../src/domain/devflow-logic.ts";
+import type { DevflowRunId, OperationId, ProjectId } from "../src/contract.ts";
+import {
+	applyProgress,
+	decideGate,
+	firstStages,
+	NOT_MANAGED,
+	runStatus,
+	sortedRuns,
+	summaryOf,
+} from "../src/domain/devflow-logic.ts";
 import type { DevflowRun, PipelinePreset, StageStatus } from "../src/own.ts";
 import { STAGE_KEYS } from "../src/own.ts";
 
@@ -25,6 +33,7 @@ const run = (change: Partial<DevflowRun> = {}): DevflowRun => ({
 	decisions: [],
 	createdAtMs: 1,
 	updatedAtMs: 1,
+	...NOT_MANAGED,
 	...change,
 });
 /** What `decideGate` answers, which must not be a refusal. */
@@ -254,3 +263,84 @@ for (const preset of PRESETS)
 		}
 		assert.match(runStatus(current, "Demo"), new RegExp(`^- Pipeline: ${preset}$`, "m"));
 	});
+
+const managed = (change: Partial<DevflowRun> = {}): DevflowRun =>
+	run({ managed: true, executionState: "awaiting_approval", gateRevision: 3, ...change });
+const BY = { personId: "ann", decisionId: "decision" };
+const click = (id: string) => ({ operationId: `operation-${id}` as OperationId });
+const approval = { stage: "design", action: "approve", note: "", gateRevision: 3, ...click("1") } as const;
+
+test("T116 a managed run's gate takes a decision only on the gate that waits, by its revision", () => {
+	const { gateRevision: _seen, ...unseen } = approval;
+	for (const draft of [unseen, { ...approval, gateRevision: 2 }, { ...approval, gateRevision: 4 }])
+		assert.match(String(decideGate(managed(), draft, 5, BY)), /revision 3/);
+	for (const executionState of ["queued", "running", "stopping", "stopped", "failed"] as const)
+		assert.match(String(decideGate(managed({ executionState }), approval, 5, BY)), /waits for no decision/);
+	assert.match(String(decideGate(managed({ gateStatus: "running" }), approval, 5, BY)), /waits for no decision/);
+});
+
+test("T116 an approval sends a managed run on, and one more is refused unless it is the same click", () => {
+	const next = decided(managed(), { ...approval, note: " Go " }, 5, BY);
+	assert.deepEqual(
+		[next.executionState, next.gateStatus, next.currentStage, next.gateRevision],
+		["dispatching", "approved", "implement", 4],
+	);
+	assert.deepEqual(next.decisions, [
+		{
+			action: "approve",
+			stage: "design",
+			note: "Go",
+			actor: "owner",
+			overrideMustFix: false,
+			atMs: 5,
+			gateRevision: 3,
+			operationId: "operation-1",
+			decisionId: "decision",
+			actorPersonId: "ann",
+		},
+	]);
+	assert.equal(decideGate(next, approval, 6, BY), next);
+	assert.equal(typeof decideGate(next, { ...approval, ...click("2") }, 6, BY), "string");
+	const last = managed({ currentStage: "pr" });
+	const approved = decided(last, { ...approval, stage: "pr" }, 5, BY);
+	assert.deepEqual([approved.gateStatus, approved.executionState], ["approved", "dispatching"]);
+});
+
+test("T116 a managed run is sent back with a reason, and nothing overrides its findings", () => {
+	const back = { ...approval, action: "request_changes" } as const;
+	assert.match(String(decideGate(managed(), back, 5, BY)), /needs a reason/);
+	const next = decided(managed({ mustFixCount: 2 }), { ...back, note: "Smaller" }, 5, BY);
+	assert.deepEqual(
+		[next.executionState, next.gateStatus, next.currentStage, next.gateRevision],
+		["changes_requested", "changes_requested", "design", 4],
+	);
+	for (const overrideMustFix of [undefined, false, true]) {
+		const draft = { ...approval, ...(overrideMustFix === undefined ? {} : { overrideMustFix }) };
+		assert.match(String(decideGate(managed({ mustFixCount: 2 }), draft, 5, BY)), /2 must-fix/);
+	}
+	assert.match(String(decideGate(managed(), { ...approval, overrideMustFix: true }, 5, BY)), /no override/);
+});
+
+test("T116 the inbox lists a managed run by its execution, and a finished one waits for nobody", () => {
+	const at = (executionState: DevflowRun["executionState"], gateStatus: DevflowRun["gateStatus"] = "running") =>
+		managed({ runId: executionState as string as DevflowRunId, executionState, gateStatus, mustFixCount: 1 });
+	const runs = [
+		at("queued"),
+		at("awaiting_provider"),
+		at("dispatching", "approved"),
+		at("running"),
+		at("awaiting_approval", "awaiting_approval"),
+		at("changes_requested", "changes_requested"),
+		at("stopping"),
+		at("stopped"),
+		at("completed", "completed"),
+		at("failed"),
+	];
+	const { urgent, underWay, completed } = sortedRuns(runs);
+	const ids = (of: readonly DevflowRun[]) => of.map(({ runId }) => runId);
+	assert.deepEqual(ids(urgent), ["awaiting_approval", "changes_requested", "failed"]);
+	assert.deepEqual(ids(underWay), ["queued", "awaiting_provider", "dispatching", "running", "stopping"]);
+	assert.deepEqual(ids(completed), ["stopped", "completed"]);
+	const { pendingApprovalsCount, mustFixRunsCount } = summaryOf([], [], runs);
+	assert.deepEqual([pendingApprovalsCount, mustFixRunsCount], [1, 8]);
+});

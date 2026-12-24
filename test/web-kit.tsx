@@ -64,7 +64,7 @@ type Opening = Partial<Omit<PageStandInsOptions, "answers">> & {
 };
 
 export async function opened(snapshot: WorkHubSnapshot, opening: Opening = {}): Promise<PageStandIns> {
-	const { owner = true, route = { view: "overview" }, answers = () => null, node = <Frame />, ...more } = opening;
+	const { owner = true, route = { view: "board" }, answers = () => null, node = <Frame />, ...more } = opening;
 	admission.set(true);
 	hub.set(snapshot);
 	page = await pageStandIns(

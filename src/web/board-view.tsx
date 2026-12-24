@@ -1,18 +1,26 @@
-// The tasks: a Kanban board of four columns, or a time line. On a phone, one column at a time.
+// The tasks: a Kanban board of four columns, a lane for each project. On a phone, one column at a time.
 
-import { Button, Heading, IconButton, Search, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
-import { AddIcon, ChevronRightIcon, ExpandMoreIcon, navigate, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+import { Button, Card, Heading, IconButton, Search, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import { AddIcon, ChevronRightIcon, ExpandMoreIcon, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useState } from "react";
 import type { ProjectId, TaskId } from "../contract.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
-import { BriefIdChip, Choice, HubLink, hubPath, optionsOf, ProjectBadge, useHub, useTexts } from "./hub-kit.tsx";
+import {
+	BriefIdChip,
+	Choice,
+	EmptyHub,
+	HandoffButton,
+	HubLink,
+	optionsOf,
+	ProjectBadge,
+	useHub,
+	useTexts,
+} from "./hub-kit.tsx";
 import { TaskCard, TaskForm } from "./task-card.tsx";
-import { TimelineView } from "./timeline-view.tsx";
 import styles from "./work-hub.module.css";
 
-type Mode = "board" | "timeline";
 type Grouping = "flat" | "project";
 type Filters = {
 	readonly projectId: ProjectId | "all";
@@ -35,43 +43,63 @@ function matching(tasks: readonly Task[], { projectId, priority, words }: Filter
 	);
 }
 
-type BoardViewProps = {
-	readonly mode: Mode;
-	/** Only this project's tasks, inside its own page. */
-	readonly projectId?: ProjectId;
-};
-
-export function BoardView({ mode, projectId }: BoardViewProps) {
+/** Every task, or with `projectId` only that project's, inside its own page. */
+export function BoardView({ projectId }: { readonly projectId?: ProjectId }) {
 	const text = useTexts();
-	const { tasks, projects } = useHub();
-	const [filters, setFilters] = useState(NO_FILTERS);
-	const [grouping, setGrouping] = useState<Grouping>("flat");
-	const [adding, setAdding] = useState(false);
-	const shown = matching(tasks, projectId === undefined ? filters : { ...filters, projectId });
+	const { projects } = useHub();
+	if (projectId !== undefined) return <TaskBoard projectId={projectId} />;
 	return (
 		<Stack align="stretch" gap="large">
-			{projectId === undefined ? <ModeSwitch mode={mode} /> : null}
+			<Heading level={1} size={3}>
+				{text("board")}
+			</Heading>
+			{projects.length === 0 ? (
+				<Card className={styles.surfaceCard}>
+					<EmptyHub />
+				</Card>
+			) : (
+				<>
+					<AttentionStrip />
+					<TaskBoard />
+				</>
+			)}
+		</Stack>
+	);
+}
+
+/** That something waits for the owner, and the way there; nothing while nothing does. */
+function AttentionStrip() {
+	const text = useTexts();
+	const { pendingApprovalsCount: approvals, mustFixRunsCount: findings } = useHub().summary;
+	if (approvals + findings === 0) return null;
+	return (
+		<section aria-label={text("needsAttention")} className={styles.attentionStrip} data-hub-attention-strip="">
+			<span>{text("attentionStrip", approvals, findings)}</span>
+			<HubLink route={{ view: "devflow", runId: null }}>{text("openApprovals")}</HubLink>
+		</section>
+	);
+}
+
+function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
+	const text = useTexts();
+	const { tasks } = useHub();
+	const isWhole = projectId === undefined;
+	const [filters, setFilters] = useState(NO_FILTERS);
+	const [grouping, setGrouping] = useState<Grouping>(isWhole ? "project" : "flat");
+	const [adding, setAdding] = useState(false);
+	const shown = matching(tasks, isWhole ? filters : { ...filters, projectId });
+	return (
+		<Stack align="stretch" gap="large">
 			<div className={styles.toolbar}>
-				<FilterFields filters={filters} fixed={projectId !== undefined} onChange={setFilters} />
-				{projectId === undefined && mode === "board" ? (
-					<GroupSwitch grouping={grouping} onChange={setGrouping} />
-				) : null}
-				<Button
-					density="compact"
-					disabled={projects.length === 0}
-					iconStart={<AddIcon />}
-					onClick={() => setAdding(true)}
-				>
+				<FilterFields filters={filters} fixed={!isWhole} onChange={setFilters} />
+				{isWhole ? <GroupSwitch grouping={grouping} onChange={setGrouping} /> : null}
+				{isWhole ? <HandoffButton /> : null}
+				<Button density="compact" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
 					{text("newTask")}
 				</Button>
 			</div>
-			{projects.length === 0 ? <Text>{text("needsProject")}</Text> : null}
 			{adding ? <TaskForm onClose={() => setAdding(false)} projectId={projectId} /> : null}
-			{mode === "board" ? (
-				<Board grouping={grouping} showsProject={projectId === undefined} tasks={shown} />
-			) : (
-				<TimelineView tasks={shown} />
-			)}
+			<Board grouping={grouping} showsProject={isWhole} tasks={shown} />
 		</Stack>
 	);
 }
@@ -109,27 +137,6 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 			{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
 			<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
 			<TaskDetailDrawer detail={detail} issueKeys={issueKeys} />
-		</Stack>
-	);
-}
-
-function ModeSwitch({ mode }: { readonly mode: Mode }) {
-	const text = useTexts();
-	return (
-		<Stack align="center" direction="row" gap="auto" wrap="wrap">
-			<Heading level={1} size={3}>
-				{text("boardAndTimeline")}
-			</Heading>
-			<SegmentedControl.Root<Mode>
-				aria-label={text("view")}
-				onValueChange={([view]) => {
-					if (view !== undefined) navigate(hubPath({ view }));
-				}}
-				value={[mode]}
-			>
-				<SegmentedControl.Item value="board">{text("board")}</SegmentedControl.Item>
-				<SegmentedControl.Item value="timeline">{text("timeline")}</SegmentedControl.Item>
-			</SegmentedControl.Root>
 		</Stack>
 	);
 }

@@ -1,4 +1,4 @@
-/* The work hub: its shell, board, time line, diagram and devflow cards. Elanor's tokens only. */
+/* The work hub: its shell, board, drawers and pipeline runs. Elanor's tokens only. */
 
 .app {
 	display: flex;
@@ -151,37 +151,13 @@
 	white-space: pre-wrap;
 }
 
-.metrics,
-.cards {
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-medium);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.metrics {
-	grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
-}
-
-.cards {
-	grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
-}
-
-.plainList,
-.plainRow,
-.agendaDay {
+.plainList {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin: 0;
 	padding: 0;
 	list-style: none;
-}
-
-.plainRow {
-	flex-flow: row wrap;
-	gap: var(--semantic-dimension-space-gap-medium);
 }
 
 .line {
@@ -195,7 +171,6 @@
 
 .subdued {
 	color: var(--semantic-color-text-secondary);
-	background: none;
 }
 
 .facts {
@@ -249,10 +224,17 @@
 	border-inline-start-color: var(--semantic-color-border-negative);
 }
 
-.countPill {
-	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-full);
+/* One line over the board: that something waits, and the way there. */
+.attentionStrip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-inline-start-width: var(--semantic-dimension-border-width-large);
+	border-radius: var(--semantic-dimension-radius-medium);
 	background: var(--semantic-color-background-surface);
 }
 
@@ -367,6 +349,10 @@
 
 .drawer[data-swipe-direction="right"] {
 	inline-size: min(36rem, 92vw);
+}
+
+.drawerWide[data-swipe-direction="right"] {
+	inline-size: min(48rem, 96vw);
 }
 
 .drawer[data-swipe-direction="down"] {
@@ -528,135 +514,7 @@
 	border-block-start-color: var(--semantic-color-border-positive);
 }
 
-/* The time line */
-
-.timeline {
-	inline-size: 100%;
-	border-collapse: collapse;
-}
-
-.timeline :is(th, td) {
-	padding: var(--semantic-dimension-space-padding-small);
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	text-align: start;
-	vertical-align: top;
-	font-weight: inherit;
-}
-
-.track {
-	inline-size: 60%;
-}
-
-.scale {
-	display: flex;
-	justify-content: space-between;
-	color: var(--semantic-color-text-secondary);
-}
-
-.rail {
-	position: relative;
-	block-size: 1rem;
-	margin-block-start: var(--semantic-dimension-space-gap-x-small);
-	overflow: hidden;
-}
-
-.bar {
-	position: absolute;
-	inset-block: 0.2rem;
-	min-inline-size: 6px;
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-primary-information);
-}
-
-.bar[data-milestone="true"] {
-	background: var(--semantic-color-background-fill-primary-positive);
-}
-
-.bar[data-late="true"] {
-	background: var(--semantic-color-background-fill-primary-negative);
-}
-
-.today {
-	position: absolute;
-	inset-block: 0;
-	border-inline-start: var(--semantic-dimension-border-width-medium) dashed var(--semantic-color-border-warning);
-}
-
-.agendaDay {
-	margin-block: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
-	padding-inline-start: var(--semantic-dimension-space-padding-medium);
-	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-information);
-}
-
-/* The diagram */
-
-.diagram {
-	overflow: auto;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-surface);
-}
-
-.diagram svg {
-	display: block;
-}
-
-.diagram text {
-	font-family: var(--semantic-font-family-ui);
-	font-size: 12px;
-	fill: var(--semantic-color-text-primary);
-}
-
-.edge {
-	fill: none;
-	stroke: var(--semantic-color-icon-secondary);
-	stroke-width: 1.5;
-}
-
-.arrow {
-	fill: var(--semantic-color-icon-secondary);
-}
-
-.node {
-	fill: var(--semantic-color-background-fill-secondary);
-	stroke: var(--semantic-color-border-primary);
-	stroke-width: 1.5;
-}
-
-[data-kind="actor"] > .node {
-	stroke: var(--semantic-color-border-information);
-}
-
-[data-kind="store"] > .node {
-	stroke: var(--semantic-color-border-positive);
-}
-
-[data-kind="decision"] > .node {
-	stroke: var(--semantic-color-border-warning);
-}
-
-[data-kind="artifact"] > .node {
-	stroke-dasharray: 5 3;
-}
-
-.diagram .nodeKind,
-.diagram .nodeSubtitle,
-.diagram .edgeLabel {
-	font-size: 11px;
-	fill: var(--semantic-color-text-secondary);
-}
-
-.diagram .nodeLabel {
-	font-weight: var(--semantic-font-weight-emphasis);
-}
-
-.diagram .edgeLabel {
-	paint-order: stroke;
-	stroke: var(--semantic-color-background-surface);
-	stroke-width: 4px;
-}
-
-/* The devflow runs */
+/* The pipeline runs */
 
 .runs {
 	display: grid;
@@ -784,6 +642,23 @@
 	overflow-wrap: anywhere;
 }
 
+.executionPanel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.prSyncRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
 .gate {
 	display: flex;
 	flex-direction: column;
@@ -794,7 +669,7 @@
 	background: var(--semantic-color-background-surface);
 }
 
-/* The handoff */
+/* The brief intake */
 
 .handoff {
 	display: grid;

@@ -1,6 +1,6 @@
 // The hub on the server: its store, the owner's object (`WorkHubRemote`), a session's agents' (`WorkHubAgentRemote`)
 // and the switches of their tools. The agents' object asks at each call whether they hold Work on This device, and has
-// no way to decide a gate: `decideGate` is not in its contract.
+// no way to decide a gate, or to start or stop a managed run: neither is in its contract.
 
 import {
 	allow,
@@ -8,6 +8,7 @@ import {
 	constant,
 	defineFacet,
 	deny,
+	type FacetHost,
 	forbidden,
 	type PiRoamPrincipal,
 	type Reference,
@@ -20,6 +21,7 @@ import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { WORK_HUB_SWITCHES, WorkHubToolsKind } from "./contract.ts";
 import { type ReadAnswer, type ReadQuery, WorkHubAgentRemote, WorkHubRemote, type WorkHubSnapshot } from "./own.ts";
 import { workHubPlugin } from "./plugin.ts";
+import { serveProviders } from "./server/execution-dispatcher.ts";
 import { serveStatusCommand } from "./server/status-command.ts";
 import { serveStore, WorkHubStore } from "./server/store.ts";
 
@@ -28,14 +30,17 @@ const WorkHubSwitches = workHubPlugin.thingValue(WorkHubToolsKind, "switches", s
 
 type ServerContext = Ctx<PiRoamPrincipal>;
 
-/** What the owner's page and the agents both write, each after `check` let the call through. */
+const checkedBy =
+	(check: (context: ServerContext) => Promise<void>) =>
+	<Request, Answer>(write: (request: Request, context: ServerContext) => Promise<Answer>) =>
+	async (request: Request, context: ServerContext): Promise<Answer> => {
+		await check(context);
+		return write(request, context);
+	};
+
+/** What the owner's page and the agents write alike, each after `check` let the call through. */
 function sharedWrites(store: Reference<typeof WorkHubStore>, check: (context: ServerContext) => Promise<void>) {
-	const checked =
-		<Request, Answer>(write: (request: Request, context: ServerContext) => Promise<Answer>) =>
-		async (request: Request, context: ServerContext): Promise<Answer> => {
-			await check(context);
-			return write(request, context);
-		};
+	const checked = checkedBy(check);
 	return {
 		updateProject: checked(store.updateProject),
 		putSpec: checked(store.putSpec),
@@ -44,10 +49,7 @@ function sharedWrites(store: Reference<typeof WorkHubStore>, check: (context: Se
 		removeAdr: checked(store.removeAdr),
 		setDiagram: checked(store.setDiagram),
 		createTask: checked(store.createTask),
-		updateTask: checked(store.updateTask),
-		deleteTask: checked(store.deleteTask),
 		createDevflow: checked(store.createDevflow),
-		updateDevflow: checked(store.updateDevflow),
 		intakeHandoff: checked(store.intakeHandoff),
 	};
 }
@@ -79,26 +81,8 @@ async function assertHoldsWork(session: SessionId, context: ServerContext): Prom
 		throw forbidden("work-hub: this session's agents need Work on This device");
 }
 
-export default defineFacet((host) => {
-	serveStore(host);
-	serveStatusCommand(host);
-	serveToolSwitches(host, WorkHubToolsKind, WORK_HUB_SWITCHES, WorkHubSwitches);
-	host.serve(
-		WorkHubRemote,
-		(_params, _principal, _admitted, self) => {
-			const store = self.get(WorkHubStore, {});
-			return {
-				snapshot: self.derive([store.snapshot], ([snapshot]) => snapshot),
-				...sharedWrites(store, async () => {}),
-				createProject: (request, context) => store.createProject(request, context),
-				deleteProject: (request, context) => store.deleteProject(request, context),
-				deleteDevflow: (request, context) => store.deleteDevflow(request, context),
-				decideGate: (request, context) => store.decideGate(request, context),
-				loadSampleProject: (request, context) => store.loadSampleProject(request, context),
-			};
-		},
-		{ admit: admitOwner },
-	);
+/** The hub as a session's agents have it. */
+function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		WorkHubAgentRemote,
 		({ session }, _principal, _admitted, self) => {
@@ -110,6 +94,9 @@ export default defineFacet((host) => {
 					return readHub(store.snapshot.value, asked);
 				},
 				...sharedWrites(store, check),
+				updateTask: checkedBy(check)(store.updateTaskAsAgent),
+				deleteTask: checkedBy(check)(store.deleteTaskAsAgent),
+				updateDevflow: checkedBy(check)(store.updateDevflowAsAgent),
 			};
 		},
 		{
@@ -121,4 +108,36 @@ export default defineFacet((host) => {
 				),
 		},
 	);
+}
+
+export default defineFacet((host) => {
+	serveProviders(host);
+	serveStore(host);
+	serveStatusCommand(host);
+	serveToolSwitches(host, WorkHubToolsKind, WORK_HUB_SWITCHES, WorkHubSwitches);
+	host.serve(
+		WorkHubRemote,
+		(_params, principal, _admitted, self) => {
+			if (principal.kind !== "person") throw forbidden("work-hub: an owner's page only");
+			const { person: personId } = principal;
+			const store = self.get(WorkHubStore, {});
+			return {
+				snapshot: self.derive([store.snapshot], ([snapshot]) => snapshot),
+				...sharedWrites(store, async () => {}),
+				createProject: (request, context) => store.createProject(request, context),
+				deleteProject: (request, context) => store.deleteProject(request, context),
+				deleteDevflow: (request, context) => store.deleteDevflow(request, context),
+				updateTask: (request, context) => store.updateTask(request, context),
+				deleteTask: (request, context) => store.deleteTask(request, context),
+				updateDevflow: (request, context) => store.updateDevflow(request, context),
+				decideGate: (draft, context) => store.decideGate({ personId, draft }, context),
+				startManagedRun: (draft, context) => store.startManagedRun({ personId, draft }, context),
+				stopManagedRun: (draft, context) => store.stopManagedRun({ personId, draft }, context),
+				syncPrStatus: (request, context) => store.syncPrStatus(request, context),
+				loadSampleProject: (request, context) => store.loadSampleProject(request, context),
+			};
+		},
+		{ admit: admitOwner },
+	);
+	serveAgents(host);
 });

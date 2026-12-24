@@ -1,6 +1,6 @@
 // A hub's data for the tests that need no server: a project, its tasks and runs, and the hub of them.
 import type { DevflowRunId, ProjectId, TaskId } from "../src/contract.ts";
-import { firstStages, summaryOf } from "../src/domain/devflow-logic.ts";
+import { firstStages, NOT_MANAGED, summaryOf } from "../src/domain/devflow-logic.ts";
 import type { DevflowRun, Project, Task, WorkHubSnapshot } from "../src/own.ts";
 
 export const PROJECT = "project-1" as ProjectId;
@@ -63,11 +63,15 @@ export function aRun(more: Partial<DevflowRun> = {}): DevflowRun {
 		decisions: [],
 		createdAtMs: AT,
 		updatedAtMs: AT,
+		...NOT_MANAGED,
 		...more,
 	};
 }
 
-export function aHub(more: Partial<Pick<WorkHubSnapshot, "projects" | "tasks" | "devflows">> = {}): WorkHubSnapshot {
-	const hub = { projects: [], tasks: [], devflows: [], ...more };
+type HubParts = Pick<WorkHubSnapshot, "projects" | "tasks" | "devflows" | "providerStatus">;
+export const UNCONFIGURED = { state: "unconfigured", providerId: null, displayName: null, providerCount: 0 } as const;
+
+export function aHub(more: Partial<HubParts> = {}): WorkHubSnapshot {
+	const hub = { projects: [], tasks: [], devflows: [], providerStatus: UNCONFIGURED, ...more };
 	return { version: 1, ...hub, summary: summaryOf(hub.projects, hub.tasks, hub.devflows) };
 }

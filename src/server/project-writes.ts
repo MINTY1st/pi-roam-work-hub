@@ -3,10 +3,12 @@
 
 import { eq, invalid, query, type Tx, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ProjectId } from "../contract.ts";
+import { isActiveManagedRun } from "../domain/devflow-logic.ts";
 import { diagramProblem, isBriefId } from "../domain/domain.ts";
 import {
 	type Adr,
 	type AdrDraft,
+	type DevflowRun,
 	type Diagram,
 	LIMITS,
 	type Project,
@@ -21,6 +23,7 @@ import {
 	ProjectsTable,
 	projectOf,
 	projectRow,
+	runOf,
 	type Tables,
 	TasksTable,
 } from "./tables.ts";
@@ -50,6 +53,11 @@ export async function all<Row>(rows: AsyncIterable<Row>): Promise<Row[]> {
 
 export function assertRoom(count: number, limit: number, what: string): void {
 	if (count >= limit) refuse(`the hub holds at most ${limit} ${what}`);
+}
+
+/** Refuses what a run that a provider works on can't lose: itself, its task or its project. */
+export function assertStopped(runs: readonly DevflowRun[]): void {
+	if (runs.some(isActiveManagedRun)) refuse("a managed run is at work on it: stop that first");
 }
 
 export function titleOf(text: string): string {
@@ -125,7 +133,9 @@ export async function deleteProject(write: Write, projectId: ProjectId): Promise
 	const tasks = query(TasksTable).where((row) => eq(row.projectId, projectId));
 	const runs = query(DevflowRunsTable).where((row) => eq(row.projectId, projectId));
 	for await (const { taskId } of transaction.rows(tables.tasks, tasks)) transaction.delete(tables.tasks, { taskId });
-	for await (const { runId } of transaction.rows(tables.runs, runs)) transaction.delete(tables.runs, { runId });
+	const own = (await all(transaction.rows(tables.runs, runs))).map(runOf);
+	assertStopped(own);
+	for (const { runId } of own) transaction.delete(tables.runs, { runId });
 	transaction.delete(tables.projects, { projectId });
 	return null;
 }

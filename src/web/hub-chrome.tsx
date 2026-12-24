@@ -22,14 +22,14 @@ import { workHubPlugin } from "../plugin.ts";
 import { hubPath, READ_HUB, useTexts } from "./hub-kit.tsx";
 import styles from "./work-hub.module.css";
 
-/** Work Hub: opens the hub's overview. */
+/** Work Hub: opens the hub's board. */
 export const OpenWorkHub: Command = {
 	id: workHubPlugin.id("open"),
 	title: messages.message("title"),
 	icon: ViewColumn2Icon,
 };
 
-/** Hand off a project: opens the handoff form. */
+/** Hand off a project: opens the brief intake over the board. */
 export const OpenHandoff: Command = {
 	id: workHubPlugin.id("handoff"),
 	title: messages.message("openHandoff"),
@@ -70,12 +70,13 @@ export function WorkHubPageHold() {
 }
 
 function CommandHandlers() {
-	useCommand(OpenWorkHub, () => navigate(hubPath({ view: "overview" })));
-	useCommand(OpenHandoff, () => navigate(hubPath({ view: "handoff" })));
+	useCommand(OpenWorkHub, () => navigate(hubPath({ view: "board" })));
+	useCommand(OpenHandoff, () => navigate(hubPath({ view: "board", handoff: true })));
 	return null;
 }
 
-function ApprovalCount({ approvals }: { readonly approvals: number }) {
+/** How many approvals wait; nothing for none. */
+export function ApprovalCount({ approvals }: { readonly approvals: number }) {
 	const text = useTexts();
 	if (approvals === 0) return null;
 	return (
@@ -94,7 +95,7 @@ function TitleBarEntry({ approvals }: { readonly approvals: number }) {
 			aria-label={text("entry", approvals)}
 			density="compact"
 			hierarchy="tertiary"
-			href={linkHref(hubPath({ view: "overview" }))}
+			href={linkHref(hubPath({ view: "board" }))}
 			iconStart={<ViewColumn2Icon />}
 		>
 			{narrow ? null : text("title")}
@@ -114,7 +115,7 @@ export function RailEntry() {
 			aria-label={text("entry", approvals)}
 			className={styles.railEntry}
 			hierarchy="tertiary"
-			href={linkHref(hubPath({ view: "overview" }))}
+			href={linkHref(hubPath({ view: "board" }))}
 			iconStart={<ViewColumn2Icon />}
 		>
 			{text("title")}

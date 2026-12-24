@@ -133,8 +133,8 @@ function diagramTool(hub: Hub) {
 	return defineTool({
 		name: WRITE_DIAGRAM_TOOL,
 		description:
-			"Replaces a project's diagram with `diagram`: nodes and the edges between them by node id; the hub lays it " +
-			"out. `direction` is lr (left to right) or tb (top to bottom). An edge to no node and a repeated id are refused.",
+			"Replaces a project's diagram with `diagram`: nodes and the edges between them by node id. It is kept " +
+			"for who reads it; no view draws it. `direction` is lr (left to right) or tb (top to bottom). An edge to no node and a repeated id are refused.",
 		parameters: obj({ projectId: ProjectId, diagram: DiagramDraft }),
 		structuredOutputSchema: obj({ nodes: int(), edges: int() }),
 		execute: async ({ projectId, diagram }, _api, context) => {

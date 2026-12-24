@@ -24,31 +24,22 @@ it("T067 one click fills an empty hub, up to the sample's approved gate", { skip
 	await browser.click(ENTRY);
 	await seen(started, "sample-empty", "Welcome to Work Hub");
 	await press(started, "Load sample project");
-	await seen(started, "sample-overview", "Incremental FTS5 indexer");
+	await seen(started, "sample-board", "Index notes as they change");
+	for (const column of ["backlog", "in_progress", "review", "done"])
+		await counts(started, `[data-hub-column="${column}"] [data-hub-task]`, 1);
 	assert.equal(await browser.evaluate(`document.body.innerText.includes("Welcome to Work Hub")`), false);
 
 	await press(started, "Projects");
 	await press(started, "Offline Search Index");
 	await seen(started, "sample-knowledge", "Query latency under 100 ms");
-	await press(started, "Decisions");
+	await press(started, "Decision log");
 	await seen(started, "sample-decisions", "Use SQLite FTS5 for the index");
-	await press(started, "Diagram");
-	await counts(started, "svg [data-hub-node]", 5);
-	await seen(started, "sample-diagram", "How a query is answered");
 
-	await press(started, "Board & timeline");
-	for (const column of ["backlog", "in_progress", "review", "done"])
-		await counts(started, `[data-hub-column="${column}"] [data-hub-task]`, 1);
-	await seen(started, "sample-board", "Index notes as they change");
-	await press(started, "Timeline");
-	await counts(started, '[data-hub-timeline="bars"]', 1);
-	await seen(started, "sample-timeline", "Define the index schema");
-
-	await press(started, "Approval gates");
+	await press(started, "Approvals");
 	await counts(started, '[data-hub-preset="standard"]', 1);
 	await counts(started, 'ol[aria-label="Stages of Incremental FTS5 indexer"] > li', 5);
 	await seen(started, "sample-gates", "Your decision on");
-	await press(started, "Approve");
+	await press(started, "Approve & continue");
 	await browser.wait(`document.querySelector("[data-hub-approvals]") === null`);
 	const [run] = hub.snapshot.value.devflows;
 	assert.deepEqual([run?.decisions.length, run?.currentStage, run?.gateStatus], [2, "pr", "approved"]);
@@ -65,13 +56,15 @@ const PRESETS = [
 /** Fills in a brief, picks the preset its run takes, and creates the project. */
 async function takeIn(started: OpenedPage, title: string, presetName: string): Promise<void> {
 	const { browser } = started;
+	await press(started, "Projects");
 	await press(started, "Brief intake");
+	await browser.settled('[data-hub-drawer="handoff"]');
 	await browser.type("input[required]", title);
 	await browser.type(
 		'textarea[rows="12"]',
 		"## Specs\n- Fast\n## Decisions\n- Use an index\n## Tasks\n- [ ] Build it",
 	);
-	await browser.click('main [role="switch"]');
+	await browser.click('[data-hub-drawer="handoff"] [role="switch"]');
 	if (presetName !== "Standard (5 stages)") {
 		await press(started, "Pipeline preset");
 		await press(started, presetName);
@@ -86,26 +79,27 @@ for (const [width, viewport] of [
 ] as const) {
 	it(`T068 a brief of each preset works in every view on a ${width}`, { skip: BROWSER_SKIP }, async () => {
 		const started = await opened(viewport);
-		await started.browser.click(ENTRY);
+		const { browser } = started;
+		await browser.click(ENTRY);
 		for (const [presetName, preset, stages] of PRESETS) {
 			const title = `A ${preset} brief`;
 			await takeIn(started, title, presetName);
 			await seen(started, `${width}-${preset}-intake`, "Create a pipeline run too");
 			await press(started, "Create project");
+			await browser.wait(`document.querySelector("[data-hub-drawer]") === null`);
 			await shows(started, "Fast");
 			for (const [tab, words] of [
-				["Knowledge", "Fast"],
-				["Decisions", "Use an index"],
-				["Diagram", "Add node"],
+				["Settled specs", "Fast"],
+				["Decision log", "Use an index"],
 				["Tasks", "New task"],
 				["Pipelines", presetName],
 			] as const) {
 				await press(started, tab);
-				await seen(started, `${width}-${preset}-${tab.toLowerCase()}`, words);
+				await seen(started, `${width}-${preset}-${tab.toLowerCase().replaceAll(" ", "-")}`, words);
 			}
 			await counts(started, `ol[aria-label="Stages of ${title}"] > li`, stages);
 		}
-		await press(started, "Approval gates");
+		await press(started, "Approvals");
 		await counts(started, "[data-hub-preset]", PRESETS.length);
 		await seen(started, `${width}-gates`, "Two-stage review (6 stages)");
 		await assertQuiet(started);

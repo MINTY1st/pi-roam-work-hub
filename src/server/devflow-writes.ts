@@ -3,23 +3,24 @@
 
 import { query, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { DevflowRunId } from "../contract.ts";
-import { applyProgress, decideGate, firstStageOf, firstStages } from "../domain/devflow-logic.ts";
+import { applyProgress, firstStageOf, firstStages, NOT_MANAGED } from "../domain/devflow-logic.ts";
 import { isHttpsUrl } from "../domain/domain.ts";
 import {
 	DEFAULT_PIPELINE_PRESET,
 	type DevflowDraft,
 	type DevflowProgress,
 	type DevflowRun,
-	type GateDecisionDraft,
 	type HandoffAnswer,
 	type HandoffDraft,
 	LIMITS,
 } from "../own.ts";
+import { runNamed } from "./managed-writes.ts";
 import {
 	adrOf,
 	all,
 	assertGood,
 	assertRoom,
+	assertStopped,
 	createProject,
 	projectNamed,
 	refuse,
@@ -47,6 +48,7 @@ export async function addRun(write: Write, draft: DevflowDraft, reached: Reached
 	assertGood(linksProblem(draft));
 	assertRoom((await all(transaction.rows(tables.runs, query(DevflowRunsTable)))).length, LIMITS.devflows, "runs");
 	const run: DevflowRun = {
+		...NOT_MANAGED,
 		taskId: null,
 		sessionId: null,
 		branch: "",
@@ -79,35 +81,22 @@ export async function createDevflow(write: Write, draft: DevflowDraft): Promise<
 	return { runId: await addRun(write, draft) };
 }
 
-/** Writes what `change` makes of a run, which must exist; a text is why it makes nothing. */
-async function changeRun(
-	{ transaction, tables, atMs }: Write,
-	runId: DevflowRunId,
-	change: (run: DevflowRun) => DevflowRun | string,
-): Promise<null> {
-	const row = await transaction.get(tables.runs, { runId });
-	if (row === undefined) return refuse(`there is no pipeline run ${runId}`);
-	const run = change(runOf(row));
-	if (typeof run === "string") return refuse(run);
-	transaction.put(tables.runs, runRow({ ...run, updatedAtMs: atMs }));
+export async function updateDevflow(write: Write, { runId, ...progress }: DevflowProgress): Promise<null> {
+	assertGood(linksProblem(progress));
+	const run = await runNamed(write, runId);
+	if (run.managed) refuse("only its provider reports on a managed run");
+	const next = applyProgress(run, progress);
+	if (typeof next === "string") return refuse(next);
+	const { title = run.title, branch = run.branch, sessionId = run.sessionId, prUrl = run.prUrl } = progress;
+	const prSync = prUrl === run.prUrl ? run.prSync : null;
+	const updated = { ...next, title: titleOf(title), branch, sessionId, prUrl, prSync, updatedAtMs: write.atMs };
+	write.transaction.put(write.tables.runs, runRow(updated));
 	return null;
 }
 
-export async function updateDevflow(write: Write, { runId, ...progress }: DevflowProgress): Promise<null> {
-	assertGood(linksProblem(progress));
-	return changeRun(write, runId, (run) => {
-		const next = applyProgress(run, progress);
-		if (typeof next === "string") return next;
-		const { title = run.title, branch = run.branch, sessionId = run.sessionId, prUrl = run.prUrl } = progress;
-		return { ...next, title: titleOf(title), branch, sessionId, prUrl };
-	});
-}
-
-export async function decideRunGate(write: Write, { runId, ...draft }: GateDecisionDraft): Promise<null> {
-	return changeRun(write, runId, (run) => decideGate(run, draft, write.atMs));
-}
-
 export async function deleteDevflow({ transaction, tables }: Write, runId: DevflowRunId): Promise<null> {
+	const row = await transaction.get(tables.runs, { runId });
+	if (row !== undefined) assertStopped([runOf(row)]);
 	transaction.delete(tables.runs, { runId });
 	return null;
 }

@@ -15,6 +15,7 @@ import {
 	TextArea,
 } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { uuidv7 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	type Action,
@@ -22,6 +23,7 @@ import {
 	CodeIcon,
 	ConfirmPopover,
 	DeleteIcon,
+	DescriptionIcon,
 	ErrorLine,
 	type Held,
 	homePath,
@@ -32,7 +34,7 @@ import {
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import { createContext, type ReactNode, use, useId } from "react";
-import { type ProjectId, WorkHubApp } from "../contract.ts";
+import { type OperationId, type ProjectId, WorkHubApp } from "../contract.ts";
 import { projectTone } from "../domain/board-logic.ts";
 import { isSessionId } from "../domain/domain.ts";
 import { messages } from "../i18n/messages.ts";
@@ -55,6 +57,23 @@ export function useHub() {
 	const held = use(HubContext);
 	if (held === null) throw new Error("a work hub view is outside the app");
 	return { ...held.data.snapshot, hub: held.plain };
+}
+
+/** Names one thing the owner asked for, so that the server does it once however often it is sent. */
+export const newOperationId = () => uuidv7() as OperationId;
+
+/** Opens the brief intake over the view shown. The app's shell, which holds the drawer, provides it. */
+export const HandoffContext = createContext<() => void>(() => undefined);
+
+/** The way out for work that has no brief in the hub yet. */
+export function HandoffButton() {
+	const text = useTexts();
+	const openHandoff = use(HandoffContext);
+	return (
+		<Button density="compact" hierarchy="secondary" iconStart={<DescriptionIcon />} onClick={openHandoff}>
+			{text("handoff")}
+		</Button>
+	);
 }
 
 /** The page's path of one of the hub's views. */
@@ -175,7 +194,7 @@ export function EmptyHub() {
 				>
 					{text("loadSample")}
 				</Button>
-				<HubLink route={{ view: "handoff" }}>{text("handoff")}</HubLink>
+				<HandoffButton />
 			</EmptyState.Actions>
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
 		</EmptyState.Root>

@@ -1,4 +1,4 @@
-// Brief intake: notes in, a project with its specs, decisions and tasks out. The preview follows the notes as
+// The brief intake's form: notes in, a project with its specs, decisions and tasks out. The preview follows the notes as
 // they are typed, until the owner edits it.
 
 import {
@@ -89,7 +89,12 @@ function useProblem(draft: HandoffDraft): string | undefined {
 	return items.some(({ title }) => title.trim() === "") ? text("emptyItem") : undefined;
 }
 
-export function HandoffView() {
+type HandoffFormProps = {
+	/** Called once the project is made, before the page goes to it. */
+	readonly onMade: () => void;
+};
+
+export function HandoffForm({ onMade }: HandoffFormProps) {
 	const text = useTexts();
 	const { hub } = useHub();
 	const action = useAction();
@@ -100,15 +105,13 @@ export function HandoffView() {
 	const problem = useProblem(draft);
 	const submit = async () => {
 		const made = await action.run((context) => hub.intakeHandoff(draft, context));
-		if (made.kind === "done")
-			navigate(hubPath({ view: "project", projectId: made.value.projectId, tab: "knowledge" }));
+		if (made.kind !== "done") return;
+		onMade();
+		navigate(hubPath({ view: "project", projectId: made.value.projectId, tab: "knowledge" }));
 	};
 	return (
 		<Form aria-label={text("handoff")} onFormSubmit={() => void submit()}>
 			<Stack align="stretch" gap="large">
-				<Heading level={1} size={3}>
-					{text("handoff")}
-				</Heading>
 				<Text>{text("handoffIntro")}</Text>
 				<div className={styles.handoff}>
 					<HandoffFieldList fields={fields} onChange={(changed) => setFields({ ...fields, ...changed })} />

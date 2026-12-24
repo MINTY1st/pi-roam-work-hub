@@ -12,7 +12,19 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { PROJECT_TABS, type ProjectTab } from "../src/web/work-hub-route.ts";
-import { assertFits, assertQuiet, closed, ENTRY, type Hub, hubOf, look, opened, press } from "./browser-kit.ts";
+import {
+	assertApart,
+	assertDrawerFits,
+	assertFits,
+	assertQuiet,
+	closed,
+	ENTRY,
+	type Hub,
+	hubOf,
+	look,
+	opened,
+	press,
+} from "./browser-kit.ts";
 
 afterEach(closed);
 
@@ -90,39 +102,12 @@ async function assertSurfaces({ browser }: OpenedPage, selector: string): Promis
 	for (const card of cards) assert.deepEqual(card, { ground: true, edge: true, round: true }, selector);
 }
 
-/** No two of the boxes `selector` matches lie over each other. */
-async function assertApart({ browser }: OpenedPage, selector: string): Promise<void> {
-	const over = await browser.evaluate<number>(`(() => {
-		const boxes = [...document.querySelectorAll(${JSON.stringify(selector)})].map((one) => one.getBoundingClientRect());
-		return boxes.flatMap((one, index) => boxes.slice(index + 1).filter((next) =>
-			one.left < next.right - 1 && next.left < one.right - 1 && one.top < next.bottom - 1 && next.top < one.bottom - 1,
-		)).length;
-	})()`);
-	assert.equal(over, 0, `${selector} overlap`);
-}
-
-/** The open drawer lies inside the page, nothing in it is wider than it. */
-async function assertDrawerFits({ browser }: OpenedPage, kind: string) {
-	const drawer = `[data-hub-drawer="${kind}"]`;
-	await browser.settled(drawer);
-	const placed = await browser.evaluate<Record<string, boolean>>(`(() => {
-		const one = document.querySelector(${JSON.stringify(drawer)});
-		const { left, right, bottom } = one.getBoundingClientRect();
-		return {
-			inside: left >= -1 && right <= innerWidth + 1 && bottom <= innerHeight + 1,
-			fits: one.scrollWidth <= one.clientWidth + 1,
-		};
-	})()`);
-	assert.deepEqual(placed, { inside: true, fits: true }, kind);
-	return browser.box(drawer);
-}
-
 it(
 	"T107 every kind of card has a surface, and specs stand three in a row at most",
 	{ skip: BROWSER_SKIP },
 	async () => {
 		const { started, browser } = await entered(DESKTOP);
-		await press(started, "Board & timeline");
+		await press(started, "Board");
 		await present(started, CARD.task);
 		await assertSurfaces(started, CARD.task);
 		await assertFits(started, "board");
@@ -147,11 +132,6 @@ it(
 		await press(started, "Projects");
 		await present(started, CARD.project);
 		await assertSurfaces(started, CARD.project);
-		await press(started, "Overview");
-		await present(started, "[data-hub-metric]");
-		await assertSurfaces(started, "[data-hub-metric]");
-		await assertFits(started, "overview");
-		await look(started, "jira-desktop-overview");
 		await assertQuiet(started);
 	},
 );
@@ -164,7 +144,7 @@ it("T108 a card's drawer slides in from the right, and what it changes is saved"
 			({ tasks }) => tasks.some((task) => task.taskId === ids.taskId && wanted(task)),
 			within("the task", context),
 		);
-	await press(started, "Board & timeline");
+	await press(started, "Board");
 	await press(started, TASK);
 	const box = await assertDrawerFits(started, "task");
 	assert.ok(Math.abs(box.x + box.width - DESKTOP.width) <= 1 && box.x > DESKTOP.width / 3, JSON.stringify(box));
@@ -201,7 +181,7 @@ it("T108 a card's drawer slides in from the right, and what it changes is saved"
 it("T109 the board by project has a lane for each with tasks, and a lane folds", { skip: BROWSER_SKIP }, async () => {
 	const { started, browser, ids } = await entered(DESKTOP);
 	const lane = `[data-hub-swimlane="${ids.projectId}"]`;
-	await press(started, "Board & timeline");
+	await press(started, "Board");
 	await press(started, "By project");
 	await present(started, lane);
 	const lanes = await browser.evaluate<string[]>(
@@ -246,14 +226,14 @@ async function assertGatePane(started: OpenedPage): Promise<void> {
 
 it("T110 a gate names its project once, shows a stage at a time, and is approved", { skip: BROWSER_SKIP }, async () => {
 	const { started, browser, hub } = await entered(DESKTOP);
-	await press(started, "Approval gates");
+	await press(started, "Approvals");
 	await assertGatePane(started);
 	const named = await browser.evaluate(
 		`document.querySelector("${CARD.run}").innerText.split(${JSON.stringify(TITLE)}).length - 1`,
 	);
 	assert.equal(named, 1);
 	await look(started, "jira-desktop-gate");
-	await press(started, "Approve");
+	await press(started, "Approve & continue");
 	await until(hub.snapshot, ({ devflows }) => devflows[0]?.decisions.length === 1, within("the decision", context));
 	await gone(started, "[data-hub-approvals]");
 	await assertQuiet(started);
@@ -287,7 +267,7 @@ it("T111 the projects are searched and filtered in a list that leads to each", {
 
 it("T112 on a phone nothing overlaps or is cut off, and drawers open and close", { skip: BROWSER_SKIP }, async () => {
 	const { started, browser, ids } = await entered(PHONE);
-	await press(started, "Board & timeline");
+	await press(started, "Board");
 	// A phone shows one column at a time, the one under way first.
 	await press(started, "Backlog (1)");
 	await press(started, TASK);
@@ -313,7 +293,7 @@ it("T112 on a phone nothing overlaps or is cut off, and drawers open and close",
 	await assertFits(started, "specs");
 	await look(started, "jira-phone-specs");
 
-	await press(started, "Approval gates");
+	await press(started, "Approvals");
 	await assertGatePane(started);
 	await look(started, "jira-phone-gate");
 	await press(started, "Projects");

@@ -6,20 +6,17 @@ import { type WorkHubRoute, workHubRoute } from "../src/web/work-hub-route.ts";
 const projectId = "0192f0c1-7a2b" as ProjectId;
 const runId = "0192f0c1-9999" as DevflowRunId;
 
-test("T017 each place in the hub has one address, which reads back as the same place", () => {
+test("T017 T115 each place in the hub has one address, which reads back as the same place", () => {
 	const places: [WorkHubRoute, string[]][] = [
-		[{ view: "overview" }, []],
-		[{ view: "board" }, ["board"]],
-		[{ view: "timeline" }, ["timeline"]],
+		[{ view: "board" }, []],
+		[{ view: "board", handoff: true }, ["handoff"]],
 		[{ view: "projects" }, ["projects"]],
 		[{ view: "project", projectId, tab: "knowledge" }, ["projects", projectId]],
 		[{ view: "project", projectId, tab: "adr" }, ["projects", projectId, "adr"]],
-		[{ view: "project", projectId, tab: "diagram" }, ["projects", projectId, "diagram"]],
 		[{ view: "project", projectId, tab: "tasks" }, ["projects", projectId, "tasks"]],
 		[{ view: "project", projectId, tab: "devflow" }, ["projects", projectId, "devflow"]],
 		[{ view: "devflow", runId: null }, ["devflow"]],
 		[{ view: "devflow", runId }, ["devflow", runId]],
-		[{ view: "handoff" }, ["handoff"]],
 	];
 	for (const [route, segments] of places) {
 		assert.deepEqual(workHubRoute.format(route), segments);
@@ -27,12 +24,14 @@ test("T017 each place in the hub has one address, which reads back as the same p
 	}
 });
 
-test("T018 an address the hub does not write is refused", () => {
+test("T018 T115 an address the hub does not write is refused", () => {
 	const refused = [
 		["unknown"],
 		[""],
-		["board", "extra"],
-		["timeline", "x"],
+		["overview"],
+		["board"],
+		["timeline"],
+		["projects", projectId, "diagram"],
 		["handoff", "x"],
 		["projects", projectId, "settings"],
 		["projects", projectId, "knowledge"],

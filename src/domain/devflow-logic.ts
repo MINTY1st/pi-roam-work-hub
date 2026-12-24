@@ -16,6 +16,23 @@ import type {
 import { DEFAULT_PIPELINE_PRESET, LIMITS, PRESET_STAGES } from "../own.ts";
 import { markdownLine } from "./domain.ts";
 
+/** What a run that no provider works on holds of a managed one's. */
+export const NOT_MANAGED = {
+	managed: false,
+	attempt: 1,
+	gateRevision: 1,
+	executionState: "manual",
+	dispatchId: null,
+	externalRunId: null,
+	approvedGoal: null,
+	repoKey: null,
+	baseBranch: null,
+	ownerPersonId: null,
+	artifactDigest: null,
+	lastError: null,
+	prSync: null,
+} as const satisfies Partial<DevflowRun>;
+
 /** Where a new run starts. */
 export const firstStageOf = (preset: PipelinePreset): StageKey => PRESET_STAGES[preset][0];
 
@@ -37,8 +54,25 @@ function presetProblem(preset: PipelinePreset, stage: StageKey): string | undefi
 	return order.includes(stage) ? undefined : `stage "${stage}" is not part of preset "${preset}"`;
 }
 
+/** Whether a provider may still be at work on the run: it holds its task, its project and the one place there is. */
+export const isActiveManagedRun = ({ managed, executionState }: Pick<DevflowRun, "managed" | "executionState">) =>
+	managed && !["completed", "stopped", "failed"].includes(executionState);
+
+type GateDraft = Omit<GateDecisionDraft, "runId">;
+
+/** Why a managed run's gate takes no decision now, or undefined. Its findings can't be overridden. */
+function managedGateProblem(run: DevflowRun, draft: GateDraft): string | undefined {
+	if (run.executionState !== "awaiting_approval" || run.gateStatus !== "awaiting_approval")
+		return "this managed run waits for no decision";
+	if (draft.gateRevision !== run.gateRevision) return `the gate is at revision ${run.gateRevision}: look at it again`;
+	const isHeld = draft.action === "approve" && run.mustFixCount > 0;
+	if (isHeld || draft.overrideMustFix === true)
+		return `${run.mustFixCount} must-fix findings are left, and a managed run takes no override`;
+	return undefined;
+}
+
 /** Why the gate takes no decision now, or undefined. */
-function gateProblem(run: DevflowRun, draft: Omit<GateDecisionDraft, "runId">): string | undefined {
+function gateProblem(run: DevflowRun, draft: GateDraft): string | undefined {
 	if (run.gateStatus === "completed") return "this run is completed";
 	if (run.currentStage !== draft.stage) return `this run is at ${run.currentStage}, not ${draft.stage}`;
 	const foreign = presetProblem(run.preset, run.currentStage);
@@ -50,48 +84,71 @@ function gateProblem(run: DevflowRun, draft: Omit<GateDecisionDraft, "runId">): 
 	return undefined;
 }
 
-/** The run after an owner's decision at its current stage, or why there is none. */
-export function decideGate(
-	run: DevflowRun,
-	draft: Omit<GateDecisionDraft, "runId">,
-	atMs: number,
-): DevflowRun | string {
-	const problem = gateProblem(run, draft);
-	if (problem !== undefined) return problem;
-	const { action, stage } = draft;
-	const decision: GateDecision = {
+/** Who decided, and the decision's ID, which a managed run's provider is told. */
+interface DecisionMaker {
+	readonly personId: string;
+	readonly decisionId: string;
+}
+
+function decisionOf(run: DevflowRun, draft: GateDraft, atMs: number, by?: DecisionMaker): GateDecision {
+	const { action, stage, operationId } = draft;
+	return {
 		action,
 		stage,
 		note: draft.note.trim(),
 		actor: "owner",
 		overrideMustFix: action === "approve" && run.mustFixCount > 0,
 		atMs,
+		...(run.managed ? { gateRevision: run.gateRevision } : {}),
+		...(operationId === undefined ? {} : { operationId }),
+		...(by === undefined ? {} : { decisionId: by.decisionId, actorPersonId: by.personId }),
 	};
-	const decisions = [...run.decisions, decision];
-	if (action === "request_changes") {
-		const stages = withStatus(run.stages, stage, "changes_requested");
-		return { ...run, stages, gateStatus: "changes_requested", decisions };
-	}
+}
+
+function sentBack(run: DevflowRun, stage: StageKey): DevflowRun {
+	const stages = withStatus(run.stages, stage, "changes_requested");
+	return { ...run, stages, gateStatus: "changes_requested" };
+}
+
+/** The run past `stage`. Only a managed run's provider says that it is completed. */
+function approved(run: DevflowRun, stage: StageKey): DevflowRun {
 	const passed = withStatus(run.stages, stage, "passed");
 	const order = PRESET_STAGES[run.preset];
 	const next = order[order.indexOf(stage) + 1];
-	if (next === undefined) return { ...run, stages: passed, gateStatus: "completed", decisions };
-	const stages = withStatus(passed, next, "active");
-	return { ...run, stages, currentStage: next, gateStatus: "approved", decisions };
+	if (next === undefined) return { ...run, stages: passed, gateStatus: run.managed ? "approved" : "completed" };
+	return { ...run, stages: withStatus(passed, next, "active"), currentStage: next, gateStatus: "approved" };
 }
+
+/**
+ * The run after an owner's decision at its current stage, or why there is none. The same click sent again (its
+ * `operationId`) gives back `run` itself.
+ */
+export function decideGate(run: DevflowRun, draft: GateDraft, atMs: number, by?: DecisionMaker): DevflowRun | string {
+	const { operationId, action, stage } = draft;
+	if (operationId !== undefined && run.decisions.some((decision) => decision.operationId === operationId)) return run;
+	const problem = (run.managed ? managedGateProblem(run, draft) : undefined) ?? gateProblem(run, draft);
+	if (problem !== undefined) return problem;
+	const decisions = [...run.decisions, decisionOf(run, draft, atMs, by)];
+	const next = { ...(action === "approve" ? approved(run, stage) : sentBack(run, stage)), decisions };
+	if (!run.managed) return next;
+	const executionState = action === "approve" ? "dispatching" : "changes_requested";
+	return { ...next, executionState, gateRevision: run.gateRevision + 1 };
+}
+
+const isOver = ({ gateStatus, executionState }: Pick<DevflowRun, "gateStatus" | "executionState">): boolean =>
+	gateStatus === "completed" || executionState === "stopped";
 
 /** What needs attention, in numbers. A completed run's findings were overridden, so they count no more. */
 export function summaryOf(
 	projects: readonly Pick<Project, "status">[],
 	tasks: readonly Pick<Task, "column">[],
-	runs: readonly Pick<DevflowRun, "gateStatus" | "mustFixCount">[],
+	runs: readonly Pick<DevflowRun, "gateStatus" | "mustFixCount" | "executionState">[],
 ): WorkHubSummary {
 	return {
 		activeProjectsCount: projects.filter(({ status }) => status === "active").length,
 		inProgressTasksCount: tasks.filter(({ column }) => column === "in_progress").length,
 		pendingApprovalsCount: runs.filter(({ gateStatus }) => gateStatus === "awaiting_approval").length,
-		mustFixRunsCount: runs.filter(({ gateStatus, mustFixCount }) => mustFixCount > 0 && gateStatus !== "completed")
-			.length,
+		mustFixRunsCount: runs.filter((run) => run.mustFixCount > 0 && !isOver(run)).length,
 	};
 }
 
@@ -153,15 +210,15 @@ export function applyProgress(run: DevflowRun, progress: Omit<DevflowProgress, "
 	return { ...moved, stages, testsPassed, testsTotal, mustFixCount: progress.mustFixCount ?? run.mustFixCount };
 }
 
-/** Runs in the order an owner needs them: at the gate, sent back, under way, done; the latest first in each. */
+/** Runs in the order an owner needs them: at the gate, sent back, failed, under way, over; the latest first in each. */
 export function sortedRuns(runs: readonly DevflowRun[]) {
 	const latest = runs.toSorted((left, right) => right.updatedAtMs - left.updatedAtMs);
-	const at = (status: DevflowRun["gateStatus"]) => latest.filter(({ gateStatus }) => gateStatus === status);
-	return {
-		urgent: [...at("awaiting_approval"), ...at("changes_requested")],
-		underWay: latest.filter(({ gateStatus }) => gateStatus === "running" || gateStatus === "approved"),
-		completed: at("completed"),
-	};
+	const at = (status: DevflowRun["gateStatus"]) =>
+		latest.filter((run) => run.gateStatus === status && !isOver(run) && run.executionState !== "failed");
+	const failed = latest.filter(({ executionState }) => executionState === "failed");
+	const urgent = [...at("awaiting_approval"), ...at("changes_requested"), ...failed];
+	const completed = latest.filter((run) => isOver(run));
+	return { urgent, underWay: latest.filter((run) => !urgent.includes(run) && !isOver(run)), completed };
 }
 
 /** A run as Markdown, to paste into a chat or an issue. */

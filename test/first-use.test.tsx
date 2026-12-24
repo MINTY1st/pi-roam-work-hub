@@ -5,7 +5,6 @@ import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { userEvent } from "@testing-library/user-event";
 import { firstStages } from "../src/domain/devflow-logic.ts";
 import { type HandoffDraft, PIPELINE_PRESETS, type PipelinePreset, PRESET_STAGES } from "../src/own.ts";
-import { hubPath } from "../src/web/hub-kit.tsx";
 import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
 import { aHub, aProject, aRun, closed, hub, hubCalls, opened, PROJECT, RUN } from "./web-kit.tsx";
 
@@ -19,16 +18,15 @@ const buttons = (name: string) =>
 async function loadsSampleFrom(route: WorkHubRoute): Promise<void> {
 	const page = await opened(aHub(), { route, answers: () => ({ projectId: PROJECT, created: true }) });
 	await waitFor(() => assert.equal(buttons("Load sample project").length, 1), SOON);
-	const links = [...document.querySelectorAll("main a")].map((link) => link.getAttribute("href"));
-	assert.ok(links.includes(hubPath({ view: "handoff" })), "the way to a brief");
+	assert.equal(buttons("Brief intake").length, 1, "the way to a brief");
 	buttons("Load sample project")[0]?.click();
 	await waitFor(() => assert.deepEqual(hubCalls(page), [["loadSampleProject", {}]]), SOON);
 	hub.set(aHub({ projects: [aProject()] }));
 	await waitFor(() => assert.equal(buttons("Load sample project").length, 0), SOON);
 }
 
-it("T063 an empty overview offers the sample at one click, until there is a project", async () => {
-	await loadsSampleFrom({ view: "overview" });
+it("T063 an empty board offers the sample at one click, until there is a project", async () => {
+	await loadsSampleFrom({ view: "board" });
 });
 
 it("T064 the empty list of projects offers it too", async () => {
@@ -75,7 +73,7 @@ for (const preset of PIPELINE_PRESETS) {
 		const steps = within(await page.screen.findByRole("list", { name: "Stages of Index rebuild" }));
 		assert.equal(steps.getAllByRole("listitem").length, { simple: 3, standard: 5, two_stage: 6 }[preset]);
 		assert.equal(document.querySelector(`[data-hub-preset="${preset}"]`)?.textContent, PRESET_NAMES[preset]);
-		fireEvent.click(page.screen.getByRole("button", { name: "Approve" }));
+		fireEvent.click(page.screen.getByRole("button", { name: "Approve & continue" }));
 		const decision = { runId: RUN, stage, overrideMustFix: false };
 		const approved = ["decideGate", { ...decision, note: "", action: "approve" }];
 		await waitFor(() => assert.deepEqual(hubCalls(page), [approved]), SOON);
@@ -90,7 +88,7 @@ for (const preset of PIPELINE_PRESETS) {
 
 it("T066 a brief's run takes the preset that was picked", async () => {
 	const page = await opened(aHub(), {
-		route: { view: "handoff" },
+		route: { view: "board", handoff: true },
 		answers: () => ({ projectId: PROJECT, taskIds: ["one"], runId: RUN }),
 	});
 	fireEvent.change(await page.screen.findByLabelText(/^Title/), { target: { value: "Search revamp" } });
@@ -106,13 +104,13 @@ it("T066 a brief's run takes the preset that was picked", async () => {
 });
 
 const WORDING = {
-	en: ["Brief intake", "Approval gates", "Brief notes", /meeting minutes/, "Create a pipeline run too"],
-	ja: ["ブリーフ起票", "承認ゲート", "ブリーフ・メモ", /議事録/, "パイプライン実行も同時に作る"],
+	en: ["Brief intake", "Approvals", "Brief notes", /meeting minutes/, "Create a pipeline run too"],
+	ja: ["ブリーフ起票", "承認待ち", "ブリーフ・メモ", /議事録/, "パイプライン実行も同時に作る"],
 } as const;
 
 for (const language of ["en", "ja"] as const) {
 	it(`T066 the brief's page speaks to everyone (${language})`, async () => {
-		const page = await opened(aHub(), { route: { view: "handoff" }, language });
+		const page = await opened(aHub(), { route: { view: "board", handoff: true }, language });
 		for (const words of WORDING[language]) {
 			await waitFor(() => assert.ok(page.screen.queryAllByText(words).length > 0, String(words)), SOON);
 		}

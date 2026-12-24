@@ -4,7 +4,16 @@ import { eq, query, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ProjectId, TaskId } from "../contract.ts";
 import { isDateRange, isIsoDate, isSessionId } from "../domain/domain.ts";
 import { LIMITS, type Task, type TaskChange, type TaskColumn, type TaskDraft } from "../own.ts";
-import { all, assertGood, assertRoom, projectNamed, refuse, titleOf, type Write } from "./project-writes.ts";
+import {
+	all,
+	assertGood,
+	assertRoom,
+	assertStopped,
+	projectNamed,
+	refuse,
+	titleOf,
+	type Write,
+} from "./project-writes.ts";
 import { DevflowRunsTable, runOf, runRow, TasksTable, taskOf, taskRow } from "./tables.ts";
 
 export function sessionProblem(sessionId: string | null | undefined): string | undefined {
@@ -92,12 +101,13 @@ export async function updateTask(write: Write, { taskId, order, ...change }: Tas
 	return null;
 }
 
-/** Removes a task; a run made for it stays, without it. */
-export async function deleteTask(write: Write, taskId: TaskId): Promise<null> {
+/** Removes a task; a run made for it stays, without it, but one that a provider works on keeps its task. */
+export async function deleteTask(write: Write, { taskId }: { readonly taskId: TaskId }): Promise<null> {
 	const { transaction, tables } = write;
 	const ofTask = query(DevflowRunsTable).where((row) => eq(row.taskId, taskId));
-	for (const run of await all(transaction.rows(tables.runs, ofTask)))
-		transaction.put(tables.runs, runRow({ ...runOf(run), taskId: null }));
+	const runs = (await all(transaction.rows(tables.runs, ofTask))).map(runOf);
+	assertStopped(runs);
+	for (const run of runs) transaction.put(tables.runs, runRow({ ...run, taskId: null }));
 	transaction.delete(tables.tasks, { taskId });
 	return null;
 }

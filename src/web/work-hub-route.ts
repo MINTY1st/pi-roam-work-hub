@@ -4,11 +4,13 @@
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
 import type { DevflowRunId, ProjectId } from "../contract.ts";
 
-export const PROJECT_TABS = ["knowledge", "adr", "diagram", "tasks", "devflow"] as const;
+export const PROJECT_TABS = ["knowledge", "adr", "tasks", "devflow"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 
 export type WorkHubRoute =
-	| { readonly view: "overview" | "board" | "timeline" | "projects" | "handoff" }
+	/** The start: the board, or with `handoff` the board with the brief intake open over it. */
+	| { readonly view: "board"; readonly handoff?: true }
+	| { readonly view: "projects" }
 	| { readonly view: "project"; readonly projectId: ProjectId; readonly tab: ProjectTab }
 	| { readonly view: "devflow"; readonly runId: DevflowRunId | null };
 
@@ -27,16 +29,14 @@ function parseSegments(segments: readonly string[]): WorkHubRoute | undefined {
 	const [view, id, tab] = segments;
 	switch (view) {
 		case undefined:
-			return { view: "overview" };
+			return { view: "board" };
+		case "handoff":
+			return { view: "board", handoff: true };
 		case "projects":
 			return id === undefined ? { view } : parseProject(id, tab);
 		case "devflow":
 			if (id === undefined) return { view, runId: null };
 			return isRecordId<DevflowRunId>(id) ? { view, runId: id } : undefined;
-		case "board":
-		case "timeline":
-		case "handoff":
-			return { view };
 		default:
 			return undefined;
 	}
@@ -51,14 +51,14 @@ export const workHubRoute: RouteShape<WorkHubRoute> = {
 	},
 	format: (route) => {
 		switch (route.view) {
-			case "overview":
-				return [];
+			case "board":
+				return route.handoff === true ? ["handoff"] : [];
+			case "projects":
+				return ["projects"];
 			case "project":
 				return ["projects", route.projectId, ...(route.tab === "knowledge" ? [] : [route.tab])];
 			case "devflow":
 				return ["devflow", ...(route.runId === null ? [] : [route.runId])];
-			default:
-				return [route.view];
 		}
 	},
 };

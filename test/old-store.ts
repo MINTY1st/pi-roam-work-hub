@@ -18,11 +18,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { workHubPlugin } from "../src/plugin.ts";
+import { type Pace, serveProviders } from "../src/server/execution-dispatcher.ts";
 import { serveStore, WorkHubStore } from "../src/server/store.ts";
-import { DevflowRunsTableV1, ProjectsTableV1 } from "../src/server/tables.ts";
+import { DevflowRunsTableV1, DevflowRunsTableV2, ProjectsTableV1 } from "../src/server/tables.ts";
 
 type ColumnsOf<Definition> = Definition extends TableDefinition<infer Columns, infer _> ? Columns : never;
 type OldRun = PutRowOf<ColumnsOf<typeof DevflowRunsTableV1>>;
+type RunV2 = PutRowOf<ColumnsOf<typeof DevflowRunsTableV2>>;
 type OldProject = PutRowOf<ColumnsOf<typeof ProjectsTableV1>>;
 
 /** The store's own name, so its tables are the ones that `serveStore` opens. */
@@ -36,6 +38,20 @@ const oldRunFacet = (run: OldRun) =>
 	defineFacet((host) => {
 		host.serve(OldStore, (_params, self) => {
 			const runs = self.table(DevflowRunsTableV1);
+			return {
+				put: (_request, callContext) =>
+					self.tx(async (transaction) => {
+						transaction.put(runs, run);
+						return null;
+					}, callContext),
+			};
+		});
+	});
+
+const runV2Facet = (run: RunV2) =>
+	defineFacet((host) => {
+		host.serve(OldStore, (_params, self) => {
+			const runs = self.table(DevflowRunsTableV2);
 			return {
 				put: (_request, callContext) =>
 					self.tx(async (transaction) => {
@@ -60,10 +76,10 @@ const oldProjectFacet = (project: OldProject) =>
 		});
 	});
 
-/** Runs `work` with the store file at `path` and `facet` on it. */
-async function on(
+/** Runs `work` with the store file at `path` and the plugins `facets` on it. */
+export async function on(
 	path: string,
-	facet: Facet<PiRoamPrincipal>,
+	facets: Readonly<Record<string, Facet<PiRoamPrincipal>>>,
 	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
@@ -75,7 +91,10 @@ async function on(
 		onError: (error) => assert.fail(error.kind),
 	});
 	try {
-		await host.load([{ name: "work-hub", facet }], context);
+		await host.load(
+			Object.entries(facets).map(([name, facet]) => ({ name, facet })),
+			context,
+		);
 		await work(host);
 	} finally {
 		await host.close(context);
@@ -84,24 +103,30 @@ async function on(
 }
 
 const writeOld = (path: string, facet: Facet<PiRoamPrincipal>): Promise<void> =>
-	on(path, facet, async (host) => {
+	on(path, { "work-hub": facet }, async (host) => {
 		await (await host.get(OldStore, {}, context)).put({}, context);
 	});
 
 /** Writes `run` into a store file at `path` with the first release's table. */
 export const writeOldRun = (path: string, run: OldRun): Promise<void> => writeOld(path, oldRunFacet(run));
 
+/** Writes `run` into a store file at `path` with version 0.2's table. */
+export const writeRunV2 = (path: string, run: RunV2): Promise<void> => writeOld(path, runV2Facet(run));
+
 /** Writes `project` into a store file at `path` with the first release's table. */
 export const writeOldProject = (path: string, project: OldProject): Promise<void> =>
 	writeOld(path, oldProjectFacet(project));
 
-type Store = Awaited<ReturnType<typeof storeOf>>;
-const storeOf = (host: Host<PiRoamPrincipal>) => host.get(WorkHubStore, {}, context);
+export type Store = Awaited<ReturnType<typeof storeOf>>;
+export const storeOf = (host: Host<PiRoamPrincipal>) => host.get(WorkHubStore, {}, context);
+
+/** The hub's registry and its store, which looks after its managed runs at `pace`. */
+export const storeFacet = (pace: Pace = {}) =>
+	defineFacet((host) => {
+		serveProviders(host);
+		serveStore(host, pace);
+	});
 
 /** Opens the store file at `path` with today's store, for `work`. */
 export const withStore = (path: string, work: (store: Store) => Promise<void>): Promise<void> =>
-	on(
-		path,
-		defineFacet((host) => serveStore(host)),
-		async (host) => work(await storeOf(host)),
-	);
+	on(path, { "work-hub": storeFacet() }, async (host) => work(await storeOf(host)));

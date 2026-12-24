@@ -33,28 +33,8 @@ const NOTES = [
 	"- [ ] Move the readers",
 ].join("\n");
 
-const DIAGRAM = {
-	title: "How a search runs",
-	direction: "lr",
-	nodes: [
-		{ id: "reader", label: "Reader", subtitle: "Types a query", kind: "actor" },
-		{ id: "search", label: "Search API", subtitle: "Ranks the hits", kind: "service" },
-		{ id: "index", label: "Index", subtitle: "Rebuilt each night", kind: "store" },
-		{ id: "log", label: "Query log", subtitle: "Kept for a week", kind: "artifact" },
-	],
-	edges: [
-		{ id: "ask", from: "reader", to: "search", label: "asks" },
-		{ id: "read", from: "search", to: "index", label: "reads" },
-		{ id: "write", from: "search", to: "log", label: "" },
-	],
-} as const;
-
-/** Draws the project's diagram and brings its run before the gate, as a session's agent would have. */
+/** Brings the project's run before the gate, as a session's agent would have. */
 async function atTheGate(hub: Hub, projectId: ProjectId, mustFixCount: number): Promise<void> {
-	await hub.setDiagram(
-		{ projectId, diagram: { ...DIAGRAM, nodes: [...DIAGRAM.nodes], edges: [...DIAGRAM.edges] } },
-		context,
-	);
 	const run = hub.snapshot.value.devflows.find((candidate) => candidate.projectId === projectId);
 	assert.ok(run, "the handoff made a run");
 	const checks = { testsPassed: 18, testsTotal: 20, mustFixCount };
@@ -68,25 +48,22 @@ it("T043 an owner goes from notes to an approved gate on a desktop", { skip: BRO
 	await browser.click(ENTRY);
 	await press(started, "Brief intake");
 	await assertSideNavigation(started, "handoff");
+	await browser.settled('[data-hub-drawer="handoff"]');
 	await browser.type("input[required]", "Search revamp");
 	await browser.type('textarea[rows="12"]', NOTES);
-	await browser.click('main [role="switch"]');
+	await browser.click('[data-hub-drawer="handoff"] [role="switch"]');
 	await look(started, "desktop-handoff");
 	await press(started, "Create project");
 	await shows(started, "Answers in 200 ms");
 	await look(started, "desktop-knowledge");
-	await press(started, "Decisions");
+	await press(started, "Decision log");
 	await shows(started, "Use an index");
 	await look(started, "desktop-adr");
 
 	const projectId = hub.snapshot.value.projects[0]?.projectId;
 	assert.ok(projectId, "the handoff made a project");
 	await atTheGate(hub, projectId, 1);
-	await press(started, "Diagram");
-	await browser.wait(`document.querySelectorAll("[data-hub-node]").length === 4`);
-	await look(started, "desktop-diagram");
-
-	await press(started, "Board & timeline");
+	await press(started, "Board");
 	await press(started, "Move Build the index to In progress");
 	await browser.wait(`document.querySelector('[data-hub-column="in_progress"] [data-hub-task]')`);
 	await assertSideNavigation(started, "board");
@@ -94,22 +71,14 @@ it("T043 an owner goes from notes to an approved gate on a desktop", { skip: BRO
 	await look(started, "desktop-board");
 	const first = hub.snapshot.value.tasks.find(({ title }) => title === "Build the index");
 	assert.equal(first?.column, "in_progress");
-	if (first !== undefined)
-		await hub.updateTask({ taskId: first.taskId, startDate: "2026-12-01", dueDate: "2026-12-10" }, context);
-	await press(started, "Timeline");
-	await browser.wait(`document.querySelector('[data-hub-timeline="bars"]')`);
-	await look(started, "desktop-timeline");
 
-	await press(started, "Approval gates");
+	await press(started, "Approvals");
 	await shows(started, "1 must-fix finding is left.");
 	await look(started, "desktop-gate");
 	await browser.click('[role="checkbox"]');
-	await press(started, "Approve");
+	await press(started, "Approve & continue");
 	await browser.wait(`document.querySelector("[data-hub-approvals]") === null`);
 	assert.equal(hub.snapshot.value.devflows[0]?.decisions[0]?.overrideMustFix, true);
-	await press(started, "Overview");
-	await assertFits(started, "overview");
-	await look(started, "desktop-overview");
 
 	await hub.createProject({ title: TITLE }, context);
 	await press(started, "Projects");
@@ -146,10 +115,9 @@ it("T044 every view fits a phone, and works there", { skip: BROWSER_SKIP }, asyn
 	await atTheGate(hub, projectId, 0);
 	await browser.click(ENTRY);
 	const views = [
-		["Overview", "Needs attention"],
+		["Approvals", "Needs attention"],
 		["Projects", "New project"],
-		["Brief intake", "Preview"],
-		["Board & timeline", "In progress (0)"],
+		["Board", "In progress (0)"],
 	] as const;
 	for (const [name, words] of views) {
 		await press(started, name);
@@ -163,17 +131,12 @@ it("T044 every view fits a phone, and works there", { skip: BROWSER_SKIP }, asyn
 	assert.equal(await browser.evaluate(`document.querySelectorAll("[data-hub-column]").length`), 1);
 	await assertFits(started, "one column");
 	await look(started, "phone-column");
-	await press(started, "Timeline");
-	await browser.wait(`document.querySelector('[data-hub-timeline="agenda"]')`);
-	await assertFits(started, "agenda");
-	await look(started, "phone-agenda");
 
 	await press(started, "Projects");
 	await press(started, TITLE);
 	for (const [tab, words] of [
-		["Knowledge", "Answers in 200 ms"],
-		["Decisions", "Use an index"],
-		["Diagram", "Add node"],
+		["Settled specs", "Answers in 200 ms"],
+		["Decision log", "Use an index"],
 		["Tasks", "New task"],
 		["Pipelines", "Your decision on"],
 	] as const) {
@@ -182,7 +145,7 @@ it("T044 every view fits a phone, and works there", { skip: BROWSER_SKIP }, asyn
 		await assertFits(started, tab);
 		await look(started, `phone-project-${tab.toLowerCase().replaceAll(" ", "-")}`);
 	}
-	await press(started, "Approve");
+	await press(started, "Approve & continue");
 	await browser.wait(`document.querySelector("[data-hub-approvals]") === null`);
 	assert.equal(hub.snapshot.value.devflows[0]?.decisions.length, 1);
 	await assertQuiet(started);
@@ -229,8 +192,9 @@ for (const viewport of [DESKTOP, PHONE]) {
 		const { browser } = started;
 		await browser.click(ENTRY);
 		for (const [name, words] of [
-			["Overview", "Welcome"],
-			["Brief intake", "Preview"],
+			["Board", "Welcome"],
+			["Projects", "New project"],
+			["Approvals", "No pipeline runs yet."],
 		] as const) {
 			await press(started, name);
 			await shows(started, words);
@@ -257,7 +221,7 @@ it("T045 shows a run that came to its gate after the connection was cut", { skip
 	const { browser } = started;
 	const hub = await hubOf(started);
 	await browser.click(ENTRY);
-	await press(started, "Approval gates");
+	await press(started, "Approvals");
 	await shows(started, "No pipeline runs yet.");
 	const before = await browser.evaluate<number>("testSockets.length");
 	await browser.evaluate("testSockets.forEach((socket) => socket.close())");

@@ -12,6 +12,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	type JsonValue,
+	type PersonId,
 	type PiRoamPrincipal,
 	type SessionId,
 	until,
@@ -28,6 +29,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { type DevflowRunId, type ProjectId, WorkHubToolsKind } from "../src/contract.ts";
+import { NOT_MANAGED } from "../src/domain/devflow-logic.ts";
 import { diagramProblem } from "../src/domain/domain.ts";
 import {
 	type DevflowRun,
@@ -400,9 +402,10 @@ it("T056 reads the runs that the first release stored as two-stage ones, and goe
 		await writeOldRun(path, { ...old, stages: [...old.stages], decisions: [...old.decisions] });
 		await withStore(path, async (store) => {
 			const [read] = store.snapshot.value.devflows;
-			assert.deepEqual(read, { ...old, taskId: null, sessionId: null, preset: "two_stage" });
+			assert.deepEqual(read, { ...old, ...NOT_MANAGED, taskId: null, sessionId: null, preset: "two_stage" });
 			await store.updateDevflow({ runId: old.runId, mustFixCount: 0, stageSummary: "Built" }, context);
-			await store.decideGate({ runId: old.runId, stage: "implement", action: "approve", note: "Go" }, context);
+			const draft = { runId: old.runId, stage: "implement", action: "approve", note: "Go" } as const;
+			await store.decideGate({ personId: "owner" as PersonId, draft }, context);
 		});
 		await withStore(path, async (store) => {
 			const [kept] = store.snapshot.value.devflows;

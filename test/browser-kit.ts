@@ -13,7 +13,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { WorkHubRemote } from "../src/own.ts";
-import { pluginCopy } from "./plugin-copy.ts";
+import { pluginCopy, providerPlugin } from "./plugin-copy.ts";
 
 /** Keeps the page's sockets, so a test can cut them. */
 const KEEP_SOCKETS = `
@@ -24,15 +24,15 @@ const KEEP_SOCKETS = `
 `;
 
 export const ENTRY = 'a[aria-label^="Work Hub"]';
-let plugin: string | undefined;
+let plugins: string[] = [];
 let page: OpenedPage | undefined;
 
 /** Closes the page and removes its plugin: for a test file's `afterEach`. */
 export async function closed(): Promise<void> {
 	await page?.close(context);
 	page = undefined;
-	if (plugin !== undefined) await rm(plugin, { recursive: true, force: true });
-	plugin = undefined;
+	for (const plugin of plugins) await rm(plugin, { recursive: true, force: true });
+	plugins = [];
 }
 
 /** The server's owner, renamed from this computer's account: a screenshot may be published. */
@@ -42,9 +42,12 @@ const namedOwner: typeof owner = async (server, given) => {
 	return owner(server, given);
 };
 
-export async function opened(viewport: Viewport): Promise<OpenedPage> {
-	plugin = await pluginCopy();
-	const started = await openPage({ plugins: [plugin], as: namedOwner, viewport }, context);
+/** Opens the chat, with the hub installed and, when asked, a provider that executes its managed runs. */
+export async function opened(viewport: Viewport, { withProvider = false } = {}): Promise<OpenedPage> {
+	const hub = await pluginCopy();
+	plugins = [hub];
+	if (withProvider) plugins.push(await providerPlugin(hub));
+	const started = await openPage({ plugins, as: namedOwner, viewport }, context);
 	page = started;
 	await started.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_SOCKETS });
 	await started.open("/");
@@ -61,10 +64,12 @@ export async function hubOf({ server }: OpenedPage) {
 }
 export type Hub = Awaited<ReturnType<typeof hubOf>>;
 
-/** Presses the control of that name: a button, a link, a tab. */
+/** Presses the control of that name: a button, a link, a tab. A count after the name is left out. */
 export async function press({ browser }: OpenedPage, name: string): Promise<void> {
-	const find = `[...document.querySelectorAll("button, a, [role=option]")].find((one) =>
-		one.checkVisibility() && (one.ariaLabel ?? one.textContent.trim()) === ${JSON.stringify(name)})`;
+	const find = `[...document.querySelectorAll("button, a, [role=option]")].find((one) => {
+		const name = one.ariaLabel ?? one.textContent.trim();
+		return one.checkVisibility() && [name, name.replace(/\\s*\\d+$/, "")].includes(${JSON.stringify(name)});
+	})`;
 	await browser.wait(`(() => {
 		document.querySelector("[data-test-press]")?.removeAttribute("data-test-press");
 		const found = ${find};
@@ -84,6 +89,33 @@ export async function assertFits({ browser }: OpenedPage, where: string): Promis
 		.map((one) => one.tagName + "." + one.className + " " + one.scrollWidth + " > " + one.clientWidth)`);
 	assert.deepEqual(wide, [], where);
 	assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, where);
+}
+
+/** No two of the boxes `selector` matches lie over each other. */
+export async function assertApart({ browser }: OpenedPage, selector: string): Promise<void> {
+	const over = await browser.evaluate<number>(`(() => {
+		const boxes = [...document.querySelectorAll(${JSON.stringify(selector)})].map((one) => one.getBoundingClientRect());
+		return boxes.flatMap((one, index) => boxes.slice(index + 1).filter((next) =>
+			one.left < next.right - 1 && next.left < one.right - 1 && one.top < next.bottom - 1 && next.top < one.bottom - 1,
+		)).length;
+	})()`);
+	assert.equal(over, 0, `${selector} overlap`);
+}
+
+/** The open drawer lies inside the page, nothing in it is wider than it. */
+export async function assertDrawerFits({ browser }: OpenedPage, kind: string) {
+	const drawer = `[data-hub-drawer="${kind}"]`;
+	await browser.settled(drawer);
+	const placed = await browser.evaluate<Record<string, boolean>>(`(() => {
+		const one = document.querySelector(${JSON.stringify(drawer)});
+		const { left, right, bottom } = one.getBoundingClientRect();
+		return {
+			inside: left >= -1 && right <= innerWidth + 1 && bottom <= innerHeight + 1,
+			fits: one.scrollWidth <= one.clientWidth + 1,
+		};
+	})()`);
+	assert.deepEqual(placed, { inside: true, fits: true }, kind);
+	return browser.box(drawer);
 }
 
 type Placed = {
