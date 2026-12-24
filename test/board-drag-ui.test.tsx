@@ -164,3 +164,25 @@ test("T221 links, controls, PR chips, modifiers and non-mouse or narrow gestures
 	await board(withRun(), { viewport: PHONE });
 	await inertDown(title);
 });
+
+test("T222 every drop, even for a managed task, is only an edit; arrows still move in one click", async () => {
+	for (const snapshot of [sample(), withRun()]) {
+		const page = await board(snapshot);
+		const destinations = ["in_progress", "review", "done"].filter((name) => name !== snapshot.tasks[0]?.column);
+		for (const [index, destination] of destinations.entries()) {
+			lift(column(destination));
+			drop();
+			await settled(() => assert.equal(hubCalls(page).length, index + 1));
+			await settled(() => assert.ok(element("[data-hub-board-status]").textContent));
+		}
+		const button = element(`${card} button[aria-label^="Move Task one"]`);
+		await page.user.click(button);
+		await settled(() => assert.equal(hubCalls(page).length, destinations.length + 1));
+		const next = snapshot.tasks[0]?.column === "backlog" ? "in_progress" : "backlog";
+		assert.deepEqual(
+			hubCalls(page),
+			[...destinations, next].map((column) => ["updateTask", { taskId: "one", column }]),
+		);
+		await closed();
+	}
+});
