@@ -22,12 +22,17 @@ Three screens: Board, Projects and Approvals.
 
 - **Appearance.** Choose **All of Pi Roam** (the default), **Work Hub only**, or **Standard** to restore Pi Roam's original look. Use **Appearance** in the hub's navigation or run **Work Hub: Switch appearance** to cycle through the choices. The browser remembers your choice on this device.
 - **Board.** The hub opens here. Tasks stand in four columns (Backlog, In progress, Review, Done), in a lane per project. A card opens the task in a drawer. A task can link to the Pi Roam session it is worked on in.
+- **Keyboard.** On the board, `j` and `k` step through the tasks and the arrow keys go around the columns. `Enter` opens a task, `[` and `]` move it a column, `p` and `Shift+p` raise and lower its priority, `c` starts a new task, `/` goes to the search, and `?` shows all the keys. You can change the letter and symbol keys in Pi Roam's settings.
+- **Drag and drop.** Drag a card with the mouse to another column. As with the card's buttons, a move never starts a pipeline.
+- **List and display.** Switch between Board and List. **Display** orders the tasks by priority or due date, chooses what each one shows and hides empty columns. The browser remembers both on this device.
 - **Projects.** Background, settled specs, a decision log (context, decision, rationale, alternatives), tasks and pipelines. **Copy Markdown brief** copies a whole project as Markdown.
 - **Approvals.** The inbox of every project's pipeline runs, those that need you first. A run goes through the stages of its preset (see below). Each run shows its tests, its must-fix findings and its pull request. When a run waits for approval, the owner approves it or requests changes with a note.
 - **Brief intake.** Paste notes, meeting minutes or a chat brainstorm in Markdown. List items under a Specs, Decisions or Tasks heading, and check boxes anywhere, become a project's specs, decision records and tasks. The preview follows as you type, and you can correct it before you create the project. It can record a pipeline run too.
 - **Pipelines from a task.** Start one in the drawer of a Backlog task, then approve it, request changes or stop it there or in the inbox. See [Pipelines that a provider executes](#pipelines-that-a-provider-executes).
 - **Tasks that follow their pipeline.** A managed run moves its task to In progress when a provider takes it up, and to Review when it reaches the PR stage or completes. It never moves a task back, and never to Done: that stays with you.
 - **In Pi Roam's inbox.** The gate of a pipeline run also waits in Pi Roam's own Inbox, for the owner who started the run. Decide it there, or press **Open in Work Hub** for the whole run. A gate decided in one place is over in the other.
+- **In the rail.** For an owner, the coding rail lists up to five pipeline runs under way, those that need you first, each with its branch, pull request, checks and session.
+- **Chat width.** Below **Appearance**, choose **Standard**, **Wide** or **Full** for the conversation's column. It is there only while **All of Pi Roam** is chosen, and on a screen wider than a phone's.
 - **Beside the chat.** In a session, press **+** (Add a view) and pick **Work Hub**. The board, the projects and the approvals open next to the conversation, with the session's own tasks first.
 - **Pull requests as they are.** A run with a GitHub pull request shows its state, its checks and whether it conflicts.
 
@@ -156,6 +161,9 @@ What is found has the project's title and status, the number of tasks in each co
 
 - In **Work Hub only**, menus and popovers that Pi Roam opens outside the hub keep their standard appearance.
 - Work Hub uses Pi Roam's `AnswerFoot` replacement slot in every mode. It hands the footer back to Pi Roam outside **All of Pi Roam**, but another plugin cannot replace it at the same time.
+- Drag and drop needs a mouse or a trackpad. On a touch screen, use the card's buttons. The order within a column can't be changed.
+- The coding rail shows five runs under way and counts the rest. No screen shows a run's worktree.
+- Links to a pull request's diff and checks are for github.com only. Another host's pull request has just its own link.
 - The hub is one per Pi, shared by all its owners.
 - It holds at most 200 projects, 500 tasks and 500 pipeline runs. A project has at most 100 specs, 100 decision records and a diagram of 30 nodes. A stage's summary has at most 2,000 characters.
 - The hub runs no tests and no stage by itself. Agents or a provider report progress, and the owner decides.

@@ -1,7 +1,6 @@
 // The hub's texts in Japanese.
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
-import type { TaskSort } from "../domain/board-display.ts";
 import type {
 	AdrStatus,
 	CiRollupStatus,
@@ -51,7 +50,7 @@ const COLUMNS: Readonly<Record<TaskColumn, string>> = {
 	review: "レビュー",
 	done: "完了",
 };
-const SORTS: Readonly<Record<TaskSort, string>> = { manual: "標準", priority: "優先度順", due: "期限順" };
+const SORTS = { manual: "標準", priority: "優先度順", due: "期限順" };
 const PRIORITIES: Readonly<Record<TaskPriority, string>> = { low: "低", medium: "中", high: "高", urgent: "緊急" };
 const PRESETS: Readonly<Record<PipelinePreset, string>> = {
 	simple: "シンプル（3段階）",

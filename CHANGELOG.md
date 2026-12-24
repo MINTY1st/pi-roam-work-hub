@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- The keyboard on the board: `j` and `k` step through the tasks, the arrow keys go around the columns, `Enter` opens a task, `[` and `]` move it a column, `p` and `Shift+p` change its priority, `c` starts a new task, `/` goes to the search and `?` shows the keys. Pi Roam's settings can change every one of them but the arrows, `Enter` and `Escape`.
+- Drag and drop: drag a card with the mouse to another column. A move never starts a pipeline.
+- A List view beside the Board, and a Display menu: order by priority or due date, choose what a task shows, and hide empty columns. Both are kept on this device.
+- The runs under way in the coding rail, for owners: up to five, those that need you first, with their branch, pull request, checks and session.
+- Chat width: Standard, Wide or Full, below the appearance, while **All of Pi Roam** is chosen. **Work Hub: Switch chat width** steps through them.
+- The branch, the pull request and its checks in one strip right above the approval, in the hub, a task's drawer, beside the chat and in Pi Roam's Inbox, with links to the pull request's diff and checks.
+
+### Changed
+
+- What is chosen in the hub's navigation is a quiet fill, without the blue inner line. The focus ring stays.
+- A run's branch and pull request moved from its links into the strip above the approval.
+- There is no data migration: the hub's store is that of 0.5.0.
+
+### Limitations
+
+- Drag and drop needs a mouse or a trackpad. On a touch screen, use the card's buttons. The order within a column can't be changed.
+- The rail shows five runs under way and counts the rest. It shows no worktree.
+- Links to a pull request's diff and checks are for github.com only.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

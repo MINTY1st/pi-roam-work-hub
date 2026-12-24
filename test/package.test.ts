@@ -228,7 +228,7 @@ it("T072 other plugins import the contract at the same name, and the package is 
 	assert.equal(contract.WORK_HUB_SWITCHES.length, 6);
 	assert.deepEqual(manifest.files, ["src", ...PUBLISHED_BESIDE]);
 	const published = packed();
-	assert.equal(published.filter((path) => path.startsWith("src/")).length, 59);
+	assert.equal(published.filter((path) => path.startsWith("src/")).length, 72);
 	assert.deepEqual(published.toSorted(), everythingPublished());
 	assert.deepEqual(
 		published.filter((path) => /^(?:docs|test|scripts|\.github)\//.test(path)),
@@ -255,7 +255,7 @@ it("T138 the README names every setting and the providers' contract, and no view
 });
 
 it("T156 the README tells of the hub beside the chat, Pi Roam's inbox and the column that follows a run", () => {
-	assert.equal(manifest.version, "0.5.0");
+	assert.equal(manifest.version, "0.6.0");
 	const [, has = ""] = read("README.md").split("\n## What it has\n");
 	const [features = ""] = has.split("\n## ");
 	assert.match(features, /\n- \*\*Beside the chat\.\*\* [^\n]*Add a view/);
@@ -324,7 +324,7 @@ it("T074 no layer imports what is not its own to: the rules nothing else, and no
 	] as const;
 	for (const [path, text] of wrong) assert.equal(trespasses(path, text).length, 1, `${path}: ${text}`);
 	const sources = filesUnder("src").filter((path) => /\.tsx?$/.test(path));
-	assert.equal(sources.length, 57);
+	assert.equal(sources.length, 68);
 	assert.deepEqual(
 		sources.flatMap((path) => trespasses(path, read(path))),
 		[],
@@ -380,19 +380,19 @@ it("T170 the palette meets text and input contrast in both schemes", () => {
 	contrasts(["line-input"], ["raised", "canvas"], 3);
 });
 
-it("T169 release 0.5.0 adds just the appearance module and stylesheet to the published sources", () => {
+it("T169 release 0.6.0 keeps the appearance to its module and stylesheet", () => {
 	const lock = JSON.parse(read("package-lock.json"));
 	assert.deepEqual(
 		[manifest.version, lock.version, lock.packages[""].version, JSON.parse(read("plugin.json")).version],
-		Array(4).fill("0.5.0"),
+		Array(4).fill("0.6.0"),
 	);
-	assert.match(read("CHANGELOG.md"), /^## \[0\.5\.0\]/m);
+	assert.match(read("CHANGELOG.md"), /^## \[0\.6\.0\]/m);
 	const sources = filesUnder("src");
 	assert.deepEqual(sources.filter((path) => path.includes("/appearance.")).sort(), [
 		paletteSheet,
 		"src/web/appearance.tsx",
 	]);
-	assert.deepEqual([sources.length, sources.filter((path) => /\.tsx?$/.test(path)).length], [59, 57]);
+	assert.deepEqual([sources.length, sources.filter((path) => /\.tsx?$/.test(path)).length], [72, 68]);
 });
 
 it("T174 only AnswerFoot is replaced, without a testing back door", () => {
