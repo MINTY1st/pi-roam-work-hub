@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { BRANCH, PULL, TASK, withGate } from "./browser-chrome-kit.ts";
-import { appearance, assertFits, assertQuiet, chatOn, closed, opened, press, styleOf } from "./browser-kit.ts";
+import { WorkHubRemote } from "../src/own.ts";
+import { BRANCH, PULL, TASK, withGate, withReader } from "./browser-chrome-kit.ts";
+import { appearance, assertFits, assertQuiet, chatOn, closed, ENTRY, opened, press, styleOf } from "./browser-kit.ts";
 
 afterEach(closed);
 
@@ -275,4 +276,53 @@ it(
 			await assertApproved();
 			await browser.wait(`!document.querySelector('[data-hub-gate-request="open"]')`);
 		}),
+);
+
+// Count matching outgoing frames without retaining the wire contents.
+const COUNT_HUB = `
+window.hubFrames=0;
+const send=WebSocket.prototype.send;
+WebSocket.prototype.send=function(data) {
+	const frame=typeof data === 'string' ? data : new TextDecoder().decode(data);
+	if(frame.includes(${JSON.stringify(WorkHubRemote.name)})) window.hubFrames++;
+	return send.call(this, data);
+};`;
+
+it("T261 a reader has no hub entry, rail, stored preferences or hub subscription", { skip: BROWSER_SKIP }, () =>
+	withGate(async ({ started }) => {
+		const { browser, origin } = started;
+		await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: COUNT_HUB });
+		await browser.reload();
+		await browser.wait(`document.querySelector('${GROUP}')`);
+		assert.equal(
+			await browser.evaluate("window.hubFrames > 0"),
+			true,
+			"the observer sees the owner's hub subscription",
+		);
+		const hubUrl = await browser.evaluate<string>(`document.querySelector('${ENTRY}').href`);
+		await withReader(started, async (reader) => {
+			await reader.call("Page.addScriptToEvaluateOnNewDocument", { source: COUNT_HUB });
+			for (const url of [`${origin}/-?app=pi.coding.app`, hubUrl]) {
+				await reader.open(url);
+				await reader.wait(
+					url === hubUrl
+						? `document.body.innerText.includes('Not available')`
+						: `document.querySelector('[data-coding-rail]')`,
+				);
+				assert.equal(
+					await reader.evaluate(
+						`document.querySelectorAll('${GROUP}, ${ENTRY}, [data-hub-chat-width], [data-hub-view]').length`,
+					),
+					0,
+				);
+				assert.deepEqual(
+					await reader.evaluate(
+						`[...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(name=>/minty\\.work-hub\\.(chat-width|board-view|board-display)/.test(name))`,
+					),
+					[],
+				);
+				assert.equal(await reader.evaluate("window.hubFrames"), 0);
+			}
+		});
+	}),
 );

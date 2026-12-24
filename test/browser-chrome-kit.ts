@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
-import { DESKTOP, type OpenedPage, openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, until } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { Browser, DESKTOP, type OpenedPage, openPage, owner, person, within } from "@earendil-works/pi-roam/v1/testing";
 import type { OperationId } from "../src/contract.ts";
 import { assertQuiet, ENTRY, hubOf, openSession, sessionOn } from "./browser-kit.ts";
 import { pluginCopy, providerPlugin, quicken } from "./plugin-copy.ts";
@@ -88,5 +90,39 @@ export async function withGate(check: (gate: Awaited<ReturnType<typeof managedGa
 	} finally {
 		process.env.PATH = previous;
 		for (const folder of folders) await rm(folder, { recursive: true, force: true });
+	}
+}
+
+/** A different browser and temporary test principal on the same local server. */
+export async function withReader({ server, origin }: OpenedPage, check: (browser: Browser) => Promise<void>) {
+	const root = await server.host.root(async (scope) => (await scope.get(Things, {})).pi({}, scope), context);
+	const reader = await person(server, { name: "Reader", in: [root] }, context);
+	const issued = await server.host.root(
+		async (scope) =>
+			(await scope.get(SignIns, {})).issue(
+				{
+					person: reader.person,
+					name: reader.name,
+					provider: "test",
+					subject: reader.person,
+					label: "browser test",
+					kind: "browser",
+				},
+				scope,
+			),
+		context,
+	);
+	const browser = await Browser.start();
+	try {
+		await browser.size(DESKTOP);
+		await browser.open(`${origin}/_pi-roam/signed-in`);
+		await browser.evaluate(
+			`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(issued.token)})`,
+		);
+		await check(browser);
+		assert.deepEqual(await browser.leave(), []);
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		await browser.close();
 	}
 }
