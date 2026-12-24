@@ -1,12 +1,22 @@
 // Something's details over the page: a sheet at its right, or on a phone from its bottom, with what can be done to it.
 
 import { Chip, Drawer, IconButton, Stack } from "@earendil-works/elanor-react";
-import { CloseIcon, useNarrowViewport, usePopup } from "@earendil-works/pi-roam/v1/web";
+import { CloseIcon, EditIcon, ErrorLine, useAction, useNarrowViewport, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
-import type { Task } from "../own.ts";
-import { HubLink, ProjectBadge, SessionLink, useHub, useTexts } from "./hub-kit.tsx";
-import { PriorityChip } from "./task-card.tsx";
+import { TASK_COLUMNS, type Task } from "../own.ts";
+import {
+	Choice,
+	HubLink,
+	optionsOf,
+	ProjectBadge,
+	RemoveButton,
+	type RemoveButtonProps,
+	SessionLink,
+	useHub,
+	useTexts,
+} from "./hub-kit.tsx";
+import { PriorityChip, TaskForm } from "./task-card.tsx";
 import styles from "./work-hub.module.css";
 
 export type Detail<Id extends string> = {
@@ -86,18 +96,64 @@ export function TaskDetailDrawer({ detail, issueKeys }: TaskDetailDrawerProps) {
 	return (
 		<DetailDrawer detail={detail} kind="task">
 			{task === undefined ? null : (
-				<TaskDetail issueKey={issueKeys.get(task.taskId)} key={task.taskId} task={task} />
+				<TaskDetail
+					issueKey={issueKeys.get(task.taskId)}
+					key={task.taskId}
+					onDeleted={() => detail.onOpenChange(false)}
+					task={task}
+				/>
 			)}
 		</DetailDrawer>
 	);
 }
 
-function TaskDetail({ task, issueKey }: { readonly task: Task; readonly issueKey: string | undefined }) {
+type TaskDetailProps = {
+	readonly task: Task;
+	readonly issueKey: string | undefined;
+	readonly onDeleted: () => void;
+};
+
+function TaskDetail({ task, issueKey, onDeleted }: TaskDetailProps) {
+	const { hub } = useHub();
+	const [isEditing, setIsEditing] = useState(false);
+	const { taskId, projectId, title } = task;
+	const onDelete: RemoveButtonProps["onConfirm"] = async (context) => {
+		await hub.deleteTask({ taskId }, context);
+		onDeleted();
+	};
 	return (
 		<>
-			<DetailHead issueKey={issueKey} title={task.title} />
-			<Description task={task} />
-			<TaskProperties task={task} />
+			<DetailHead
+				actions={<DetailActions name={title} onDelete={onDelete} onEdit={() => setIsEditing(true)} />}
+				issueKey={issueKey}
+				title={title}
+			/>
+			{isEditing ? (
+				<TaskForm onClose={() => setIsEditing(false)} projectId={projectId} task={task} />
+			) : (
+				<>
+					<Description task={task} />
+					<TaskProperties task={task} />
+				</>
+			)}
+		</>
+	);
+}
+
+type DetailActionsProps = {
+	readonly name: string;
+	readonly onEdit: () => void;
+	readonly onDelete: RemoveButtonProps["onConfirm"];
+};
+
+function DetailActions({ name, onEdit, onDelete }: DetailActionsProps) {
+	const text = useTexts();
+	return (
+		<>
+			<IconButton aria-label={text("edit", name)} density="compact" onClick={onEdit}>
+				<EditIcon />
+			</IconButton>
+			<RemoveButton name={name} onConfirm={onDelete} />
 		</>
 	);
 }
@@ -120,6 +176,9 @@ function TaskProperties({ task }: { readonly task: Task }) {
 	const project = projects.find((candidate) => candidate.projectId === projectId);
 	return (
 		<dl aria-label={text("properties")} className={styles.properties}>
+			<Property name={text("columnField")}>
+				<ColumnChoice task={task} />
+			</Property>
 			<Property name={text("priorityField")}>
 				<PriorityChip priority={priority} />
 			</Property>
@@ -149,6 +208,26 @@ function TaskProperties({ task }: { readonly task: Task }) {
 			<Property name={text("createdAt")}>{text("moment", createdAtMs)}</Property>
 			<Property name={text("updatedAt")}>{text("moment", updatedAtMs)}</Property>
 		</dl>
+	);
+}
+
+/** The task's column; picking another moves it there at once. */
+function ColumnChoice({ task: { taskId, column } }: { readonly task: Task }) {
+	const text = useTexts();
+	const { hub } = useHub();
+	const action = useAction();
+	return (
+		<Stack align="start" gap="xSmall">
+			<Choice
+				disabled={action.pending}
+				label={text("columnField")}
+				onPick={(next) => void action.run((context) => hub.updateTask({ taskId, column: next }, context))}
+				options={optionsOf(TASK_COLUMNS, (choice) => text("column", choice))}
+				quiet
+				value={column}
+			/>
+			{action.error === undefined ? null : <ErrorLine text={action.error} />}
+		</Stack>
 	);
 }
 

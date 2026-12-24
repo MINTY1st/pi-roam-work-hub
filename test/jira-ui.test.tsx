@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import { aHub, aProject, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
+import { aHub, aProject, aTask, closed, has, hub, hubCalls, opened, task } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -21,6 +21,12 @@ async function openDrawer(page: Page, title: string, selector: string) {
 }
 const isClosed = (selector: string) => waitFor(() => assert.equal(has(selector), false, `${selector} closes`), SOON);
 const pressEscape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+/** Picks one of a choice's options. */
+async function pick(page: Page, drawer: Pick<Page["screen"], "getByRole">, choice: string, option: string) {
+	await page.user.click(drawer.getByRole("combobox", { name: choice }));
+	await page.user.click(await page.screen.findByRole("option", { name: option }));
+}
 
 const detailed = aTask("one", {
 	description: "Read every note once",
@@ -55,4 +61,43 @@ it("T099 a task's card is thin, and its details open in a drawer that a button a
 	pressEscape();
 	await isClosed(TASK_DRAWER);
 	assert.deepEqual(hubCalls(page), []);
+});
+
+it("T100 a task's drawer changes its status, saves its form, deletes it after a question, and closes with it", async () => {
+	const page = await opened(aHub({ projects: [aProject()], tasks: [detailed, aTask("two")] }), {
+		route: { view: "board" },
+	});
+	let drawer = await openDrawer(page, "Task one", TASK_DRAWER);
+	await pick(page, drawer, "Column", "Review");
+	await waitFor(
+		() => assert.deepEqual(hubCalls(page), [["updateTask", { taskId: task("one"), column: "review" }]]),
+		SOON,
+	);
+
+	fireEvent.click(drawer.getByRole("button", { name: "Edit Task one" }));
+	const form = await drawer.findByRole("form", { name: "Edit Task one" });
+	fireEvent.input(within(form).getByRole("textbox", { name: "Title" }), { target: { value: "Task 1" } });
+	fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+	await waitFor(() => assert.equal(has(`${TASK_DRAWER} form`), false), SOON);
+	const [, saved] = hubCalls(page);
+	assert.equal(saved?.[0], "updateTask");
+	assert.deepEqual(saved?.[1], {
+		taskId: task("one"),
+		title: "Task 1",
+		description: "Read every note once",
+		priority: "high",
+		startDate: "2099-01-01",
+		dueDate: "2099-01-31",
+		tags: ["search", "speed"],
+		sessionId: "session-42",
+	});
+
+	fireEvent.click(drawer.getByRole("button", { name: "Delete Task one" }));
+	fireEvent.click(await page.screen.findByRole("button", { name: "Delete" }));
+	await isClosed(TASK_DRAWER);
+	assert.deepEqual(hubCalls(page)[2], ["deleteTask", { taskId: task("one") }]);
+
+	drawer = await openDrawer(page, "Task two", TASK_DRAWER);
+	hub.set(aHub({ projects: [aProject()], tasks: [detailed] }));
+	await isClosed(TASK_DRAWER);
 });

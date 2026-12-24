@@ -311,7 +311,7 @@ export function optionsOf<Value extends string>(
 	return values.map((value) => ({ value, label: nameOf(value) }));
 }
 
-type RemoveButtonProps = {
+export type RemoveButtonProps = {
 	readonly name: string;
 	readonly warning?: string;
 	readonly onConfirm: Parameters<typeof ConfirmPopover>[0]["onConfirm"];
