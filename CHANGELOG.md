@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0] - 2026-12-24
+
+**Back up Pi Roam's data directory before you update.** This version adds a table to the hub's store, for the requests it raises in Pi Roam's Inbox, and Pi Roam has no rollback for a plugin's data.
+
+### Added
+
+- Work Hub beside a session's chat, for owners only: press **+** (Add a view) and pick **Work Hub**. The board, the projects and the approvals show in one narrow column, the board one task column at a time. A session with linked tasks or runs starts on its own projects, with its own tasks first, and a switch shows everything.
+- Pipeline gates in Pi Roam's own Inbox. Each gate that waits is raised there once, for the owner who started the run, or for Pi Roam's owner when the run has no such owner. That owner approves or requests changes there, and Work Hub records the decision.
+- When a gate is decided in Work Hub, or its run ends, its request in the Inbox closes by itself as soon as the owner has a Pi Roam page open.
+
+### Changed
+
+- The task of a managed run follows it on the board: to In progress once a provider is connected to take the run, and to Review when the run reaches the PR stage or completes. It never moves back, and never to Done by itself.
+
 ## [0.3.0] - 2026-12-24
 
 **Back up Pi Roam's data directory before you update.** This version adds fields to the stored pipeline runs, and 0.2 can't open them after that.
