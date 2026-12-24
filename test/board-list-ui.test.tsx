@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { aHub, aProject, aTask, closed, has, opened } from "./web-kit.tsx";
 
@@ -43,4 +44,22 @@ it("T225 the original board switches to one list group per column and back", asy
 	await chooseView("Board");
 	assert.equal(has("[data-hub-row]"), false);
 	assert.equal(all("[data-hub-column] [data-hub-task]").length, 2);
+});
+
+const toggleCommand = () =>
+	commandsAt(document.activeElement).find(({ command }) => command === "minty.work-hub.board-toggle-view");
+
+it("T231 only the active board handles the Board / List command", async () => {
+	const page = await opened(sample);
+	await page.screen.findByText(detailed.title);
+	const command = toggleCommand();
+	assert.ok(command);
+	command.handler.run(undefined);
+	await waitFor(() => assert.ok(has('[data-hub-view="list"]')));
+	const key = Object.keys(window.localStorage).find((key) => key.includes("minty.work-hub.board-view"));
+	assert.ok(key);
+	assert.equal(JSON.parse(window.localStorage.getItem(key) ?? "{}").value, "list");
+	await closed();
+	await opened(sample, { address: "/", node: <p>Elsewhere</p> });
+	assert.equal(toggleCommand(), undefined);
 });
