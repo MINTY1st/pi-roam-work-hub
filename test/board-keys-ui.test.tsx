@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
+import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
-import { Commands } from "@earendil-works/pi-roam/v1/web/kit";
+import { Commands, KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import workHubWeb from "../src/web.tsx";
 import { aHub, aProject, aTask, closed, hub, hubCalls, opened } from "./web-kit.tsx";
 
 afterEach(closed);
@@ -182,4 +184,39 @@ test("T210 p and Shift+p change just the focused priority and announce the new v
 		await settled(() => assert.ok(document.activeElement?.closest(`[data-priority="${priority}"]`)));
 	}
 	assert.equal(hubCalls(page).length, 4);
+});
+
+const rebound = defineFacet((_host, self) => {
+	const person = new Map([
+		["minty.work-hub.board-next", { remove: ["j"], add: ["x"] }],
+		["minty.work-hub.board-previous", { remove: ["k"] }],
+	]);
+	self.contribute(KeyRules, { admin: new Map(), pi: new Map(), person });
+});
+
+test("T214 shortcut help lists native and rebound keys and names removed bindings in both languages", async () => {
+	for (const [language, unbound, note] of [
+		["en", "Unassigned", /Pi Roam settings/],
+		["ja", "未割り当て", /Pi Roam の設定/],
+	] as const) {
+		await opened(sample(), {
+			language,
+			facets: [
+				{ name: "minty.work-hub", facet: workHubWeb },
+				{ name: "test.rebound", facet: rebound },
+			],
+		});
+		await settled(() => assert.ok(document.querySelector("[data-hub-board]")));
+		press("?", "Slash", { shiftKey: true });
+		await settled(() => assert.ok(document.querySelector("[data-hub-shortcuts]")));
+		const list = document.querySelector("[data-hub-shortcuts] dl");
+		assert.ok(list);
+		const keys = [...list.querySelectorAll("kbd")].map((key) => key.textContent);
+		for (const key of ["X", unbound, "Enter", "Space", "C", "/", "[", "]", "P", "Escape"])
+			assert.ok(keys.includes(key), keys.join(","));
+		assert.equal(list.querySelectorAll("dt").length, 12);
+		assert.equal(list.querySelectorAll("dd").length, 12);
+		assert.match(document.querySelector("[data-hub-shortcuts]")?.textContent ?? "", note);
+		await closed();
+	}
 });

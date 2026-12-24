@@ -174,11 +174,11 @@
 
 @media (forced-colors: active) {
 	[data-hub-board] [data-hub-column][data-hub-drop="over"] {
-		outline: 2px solid Highlight;
+		outline: 2px solid currentColor;
 	}
 
 	[data-hub-board] [data-hub-dragging] {
-		outline: 1px dashed CanvasText;
+		outline: 1px dashed currentColor;
 	}
 }
 
@@ -190,4 +190,29 @@
 
 [data-hub-board] [data-hub-task][aria-busy="true"] {
 	opacity: 0.7;
+}
+
+[data-hub-shortcuts] {
+	inline-size: min(24rem, calc(100vw - 2rem));
+}
+
+.shortcuts {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0;
+	font-size: 0.8125rem;
+}
+
+.shortcuts dd {
+	margin: 0;
+	text-align: end;
+}
+
+.shortcuts kbd {
+	padding: 0.0625rem 0.25rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 0.25rem;
+	font-size: 0.75rem;
 }
