@@ -4,6 +4,7 @@ import { Card, Chip, Form, Heading, IconButton, Stack } from "@earendil-works/el
 import { ChevronLeftIcon, ChevronRightIcon, ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useState } from "react";
 import type { ProjectId } from "../contract.ts";
+import { type BoardDisplay, DEFAULT_DISPLAY } from "../domain/board-display.ts";
 import { isDateRange } from "../domain/domain.ts";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
 import {
@@ -34,7 +35,8 @@ import styles from "./work-hub.module.css";
 
 const PRIORITY_TONES = { low: "neutral", medium: "neutral", high: "warning", urgent: "negative" } as const;
 
-type TaskCardProps = {
+export type TaskCardProps = {
+	readonly display?: BoardDisplay;
 	readonly task: Task;
 	readonly issueKey: string | undefined;
 	/** Its project, where the place doesn't name it already. */
@@ -43,7 +45,7 @@ type TaskCardProps = {
 };
 
 /** What tells one task from the others; the rest is in its details, which a press anywhere on the card opens. */
-export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
+export function TaskCard({ task, issueKey, project, onOpen, display }: TaskCardProps) {
 	const { taskId, title, priority } = task;
 	return (
 		<Card
@@ -60,31 +62,52 @@ export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
 				{project === undefined ? null : <ProjectBadge project={project} />}
 			</div>
 			<Heading level={3} size={6}>
-				<button aria-haspopup="dialog" className={styles.cardTitle} onClick={onOpen} type="button">
+				<button
+					aria-haspopup="dialog"
+					data-hub-task-open={display === undefined ? undefined : ""}
+					className={styles.cardTitle}
+					onClick={onOpen}
+					type="button"
+				>
 					<span className={styles.clamp2}>{title}</span>
 				</button>
 			</Heading>
 			<TaskExecution task={task} />
-			<TaskFoot task={task} />
+			<TaskFoot task={task} display={display ?? DEFAULT_DISPLAY} />
 		</Card>
 	);
 }
 
-function TaskFoot({ task }: { readonly task: Task }) {
-	const text = useTexts();
-	const { priority, dueDate, sessionId } = task;
-	const isOverdue = isTaskOverdue(task, localDay(new Date()));
+function TaskFoot({ task, display }: { readonly task: Task; readonly display: BoardDisplay }) {
 	return (
 		<div className={styles.line}>
-			<PriorityChip priority={priority} />
-			{dueDate === null ? null : (
-				<span className={isOverdue ? styles.late : styles.muted}>
-					{text(isOverdue ? "overdue" : "due", dueDate)}
-				</span>
-			)}
-			<SessionLink sessionId={sessionId} />
+			{display.showsPriority ? <PriorityChip priority={task.priority} /> : null}
+			{display.showsDue ? <TaskDue task={task} /> : null}
+			{display.showsTags ? <TaskTags task={task} limit={3} /> : null}
+			<SessionLink sessionId={task.sessionId} />
 			<TaskMoves task={task} />
 		</div>
+	);
+}
+
+export function TaskDue({ task }: { readonly task: Task }) {
+	const text = useTexts();
+	if (task.dueDate === null) return null;
+	const isOverdue = isTaskOverdue(task, localDay(new Date()));
+	return (
+		<span className={isOverdue ? styles.late : styles.muted}>
+			{text(isOverdue ? "overdue" : "due", task.dueDate)}
+		</span>
+	);
+}
+
+export function TaskTags({ task: { tags }, limit }: { readonly task: Task; readonly limit: number }) {
+	if (tags.length === 0) return null;
+	return (
+		<span className={styles.muted} data-hub-tags="">
+			{tags.slice(0, limit).join(", ")}
+			{tags.length > limit ? ` +${tags.length - limit}` : null}
+		</span>
 	);
 }
 
@@ -102,7 +125,7 @@ export function PriorityChip({ priority }: { readonly priority: TaskPriority }) 
 }
 
 /** Moves the task one column either way. */
-function TaskMoves({ task }: { readonly task: Task }) {
+export function TaskMoves({ task }: { readonly task: Task }) {
 	const text = useTexts();
 	const { hub } = useHub();
 	const action = useAction();

@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { Commands } from "@earendil-works/pi-roam/v1/web/kit";
-import { aHub, closed, opened } from "./web-kit.tsx";
+import { fireEvent, waitFor } from "@testing-library/dom";
+import { aHub, aProject, aTask, closed, hubCalls, opened } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -36,4 +37,39 @@ test("T216 eleven localized Work Hub commands use Pi's dispatcher, never global 
 		for (const label of labels) assert.match(label.textContent ?? "", /^Work Hub: .+/);
 		await closed();
 	}
+});
+
+const sample = () =>
+	aHub({
+		projects: [aProject()],
+		tasks: [aTask("one"), aTask("two", { order: 1 }), aTask("three", { column: "review" })],
+	});
+const focused = () => document.activeElement?.closest<HTMLElement>("[data-hub-task]")?.dataset.hubTask;
+const press = (key: string, code: string, more: KeyboardEventInit = {}) =>
+	fireEvent.keyDown(document.activeElement ?? document.body, { key, code, ...more });
+const onTask = async (name: string) => {
+	await waitFor(() => assert.equal(focused(), name), { timeout: 500 });
+	assert.ok(document.activeElement?.matches("button[data-hub-task-open]"));
+};
+
+async function openBoard() {
+	const page = await opened(sample());
+	await page.screen.findByRole("button", { name: "Task one" });
+	return page;
+}
+
+test("T202 j and k start at either end of the visible tasks and only move focus", async () => {
+	const page = await openBoard();
+	for (const [key, name] of [
+		["j", "one"],
+		["j", "two"],
+		["k", "one"],
+	] as const) {
+		press(key, `Key${key.toUpperCase()}`);
+		await onTask(name);
+	}
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	press("k", "KeyK");
+	await onTask("three");
+	assert.deepEqual(hubCalls(page), []);
 });
