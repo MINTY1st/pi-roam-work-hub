@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor, within } from "@testing-library/dom";
+import { useLayoutEffect } from "react";
 import type { DevflowRunId } from "../src/contract.ts";
 import type { DevflowRun, PrSyncSnapshot } from "../src/own.ts";
-import { hubPath } from "../src/web/hub-kit.tsx";
-import { aHub, aRun, closed, has, hub, opened, Rail } from "./web-kit.tsx";
+import { WorkHubRemote } from "../src/own.ts";
+import { hubPath, useOwnedHub } from "../src/web/hub-kit.tsx";
+import workHubWeb from "../src/web.tsx";
+import { admission, aHub, aRun, askedForHub, closed, has, hub, opened, Rail } from "./web-kit.tsx";
 
 afterEach(closed);
 const GROUP = "[data-hub-rail-runs]";
@@ -120,4 +126,74 @@ it("T235 the rail follows a gate, synchronized checks and completion without nav
 	hub.set(aHub({ devflows: [{ ...run, gateStatus: "completed" }] }));
 	await expectRows(0);
 	assert.equal(has(GROUP), false);
+});
+
+const holdCount = (page: PageStandIns) =>
+	page.frames.holds().filter(({ contract }) => contract === WorkHubRemote.name).length;
+it("T236 the rail and entry share the owner's hold and disappear if access is withdrawn", async () => {
+	const snapshot = aHub({ devflows: [active] });
+	const guest = await opened(snapshot, { ...rail, owner: false });
+	assert.equal(askedForHub(guest), false);
+	assert.equal(has(GROUP), false);
+	await closed();
+	const entry = await opened(snapshot, { address: "/", node: <Rail /> });
+	await waitFor(() => assert.ok(has("[data-rail] a")));
+	const baseline = holdCount(entry);
+	assert.ok(baseline > 0);
+	await closed();
+	const page = await opened(snapshot, {
+		address: "/",
+		node: (
+			<>
+				<Rail />
+				{rail.node}
+			</>
+		),
+	});
+	await expectRows(1);
+	assert.equal(holdCount(page), baseline);
+	admission.set(false);
+	await waitFor(() => assert.equal(has(GROUP), false));
+	assert.equal(has("[data-rail] a"), false);
+});
+
+function HoldProbe({ reads }: { readonly reads: Map<string, boolean> }) {
+	const { hold, me } = useOwnedHub();
+	useLayoutEffect(() => {
+		if (me !== undefined) reads.set(hold.kind, has(GROUP));
+	}, [me, hold.kind, reads]);
+	return <span data-probe={me === undefined ? "unresolved" : hold.kind} />;
+}
+
+it("T236 unresolved, loading and failed holds never draw a rail group", async () => {
+	const page = await pageStandIns(
+		{
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			builtIns: ["things", "transcript", "coding", "preferences"],
+			facets: [{ name: "minty.work-hub", facet: workHubWeb }],
+		},
+		context,
+	);
+	try {
+		page.frames.gate("");
+		const reads = new Map<string, boolean>();
+		page.render(
+			<>
+				<HoldProbe reads={reads} />
+				{rail.node}
+			</>,
+		);
+		await waitFor(() => assert.ok(page.frames.held().length > 0));
+		assert.ok(has('[data-probe="unresolved"]'));
+		assert.equal(has(GROUP), false);
+		assert.equal(askedForHub(page), false);
+		page.behavior.failHolds(WorkHubRemote, "Hub unavailable");
+		page.frames.release();
+		await waitFor(() => assert.ok(has('[data-probe="failed"]')));
+		assert.equal(reads.get("loading"), false);
+		assert.equal(has(GROUP), false);
+	} finally {
+		await page.close(context);
+	}
+	assert.deepEqual(page.errors, []);
 });
