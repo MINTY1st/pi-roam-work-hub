@@ -20,3 +20,17 @@ test("T193 next and previous follow document order without wrapping", () => {
 	assert.equal(neighbourOf(shown, task("five"), "next"), undefined);
 	for (const step of ["next", "previous"] as const) assert.equal(neighbourOf([], null, step), undefined);
 });
+
+test("T194 arrows stay in the lane, skipping empty columns and clamping the row", () => {
+	assert.equal(neighbourOf(shown, task("one"), "down"), "two");
+	assert.equal(neighbourOf(shown, task("two"), "up"), "one");
+	assert.equal(neighbourOf(shown, task("two"), "down"), undefined);
+	assert.equal(neighbourOf(shown, task("five"), "up"), undefined);
+	assert.equal(neighbourOf(shown, task("two"), "right"), "three");
+	assert.equal(neighbourOf(shown, task("three"), "left"), "one");
+	assert.equal(neighbourOf(shown, task("four"), "right"), undefined);
+	assert.equal(neighbourOf(shown, task("five"), "right"), undefined);
+	const expanded = [...shown, { taskId: task("six"), lane: "first", column: "review" } as const];
+	assert.equal(neighbourOf(expanded, task("two"), "right"), "six");
+	assert.equal(neighbourOf(expanded, task("six"), "left"), "two");
+});
