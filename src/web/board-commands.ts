@@ -59,6 +59,20 @@ export const MoveTaskRight: Command = {
 	keys: ["]"],
 };
 
+export const RaisePriority: Command = {
+	id: workHubPlugin.id("board-priority-next"),
+	title: messages.message("commandRaisePriority"),
+	icon: ArrowUpwardIcon,
+	keys: ["p"],
+};
+
+export const LowerPriority: Command = {
+	id: workHubPlugin.id("board-priority-previous"),
+	title: messages.message("commandLowerPriority"),
+	icon: ArrowDownwardIcon,
+	keys: ["shift+p"],
+};
+
 export const ShowShortcuts: Command = {
 	id: workHubPlugin.id("board-shortcuts"),
 	title: messages.message("commandShortcuts"),
@@ -73,5 +87,7 @@ export function boardCommands(self: FacetSelf): void {
 	command(self, FocusSearch);
 	command(self, MoveTaskLeft);
 	command(self, MoveTaskRight);
+	command(self, RaisePriority);
+	command(self, LowerPriority);
 	command(self, ShowShortcuts);
 }

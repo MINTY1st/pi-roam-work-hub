@@ -274,6 +274,9 @@ const english = {
 	commandMoveLeft: "Work Hub: Move task to the previous column",
 	commandMoveRight: "Work Hub: Move task to the next column",
 	movedTo: (title: string, column: TaskColumn) => `${title} moved to ${COLUMNS[column]}`,
+	commandRaisePriority: "Work Hub: Raise task priority",
+	commandLowerPriority: "Work Hub: Lower task priority",
+	prioritySet: (title: string, priority: TaskPriority) => `Priority of ${title} is now ${PRIORITIES[priority]}`,
 	commandShortcuts: "Work Hub: Keyboard shortcuts",
 	shortcuts: "Keyboard shortcuts",
 	// Devflow

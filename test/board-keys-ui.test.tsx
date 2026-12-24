@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
 	becomes,
+	cardOf,
 	columnOf,
 	DRAWER,
 	drawerTitle,
@@ -117,4 +118,24 @@ test("T206 the brackets move the card one column, and the focus goes with it", a
 	assert.equal(press("]"), true, "nothing is after done");
 	await becomes(() => statusLine(), "Task a1 moved to Backlog");
 	assert.equal(hubCalls(page).length, 2);
+});
+
+test("T210 p raises the card's priority a step, around to low, and Shift+p lowers it", async () => {
+	const page = await openedBoard(TASKS);
+	assert.deepEqual([press("p"), press("P")], [true, true], "no card has the focus");
+	await focusCard("a1");
+	const steps = [
+		["p", "high", "High"],
+		["p", "urgent", "Urgent"],
+		["p", "low", "Low"],
+		["P", "urgent", "Urgent"],
+	] as const;
+	for (const [at, [key, priority, name]] of steps.entries()) {
+		press(key);
+		await becomes(() => hubCalls(page).slice(at), [["updateTask", { taskId: "a1", priority }]]);
+		served(TASKS, { a1: { priority } });
+		await becomes(() => statusLine(), `Priority of Task a1 is now ${name}`);
+		await becomes(() => cardOf("a1").dataset.priority, priority);
+		assert.equal(focused(), "a1");
+	}
 });

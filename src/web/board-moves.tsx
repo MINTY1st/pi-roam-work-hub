@@ -3,9 +3,9 @@
 import { ErrorLine, useAction, useCommand } from "@earendil-works/pi-roam/v1/web";
 import { type FocusEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { TaskId } from "../contract.ts";
-import { adjacentColumn, neighbourOf, type Position, type Step } from "../domain/board-moves.ts";
+import { adjacentColumn, neighbourOf, type Position, type Step, steppedPriority } from "../domain/board-moves.ts";
 import { TASK_COLUMNS, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
-import { MoveTaskLeft, MoveTaskRight, NextTask, PreviousTask } from "./board-commands.ts";
+import { LowerPriority, MoveTaskLeft, MoveTaskRight, NextTask, PreviousTask, RaisePriority } from "./board-commands.ts";
 import styles from "./board-extras.module.css";
 import { useHub, useTexts } from "./hub-kit.tsx";
 
@@ -112,17 +112,26 @@ export function useBoardMoves() {
 		const to = neighbourOf(positionsIn(board), focusedIn(board), step);
 		if (to !== undefined) focusTask(board, to);
 	};
+	const changing = pending ? undefined : tasks.find(({ taskId }) => taskId === focusedId);
 	const move = (by: -1 | 1) => {
-		const task = tasks.find(({ taskId }) => taskId === focusedId);
-		const column = task && adjacentColumn(task.column, by);
-		if (task === undefined || column === undefined || pending) return undefined;
-		const { taskId, title } = task;
+		if (changing === undefined) return undefined;
+		const column = adjacentColumn(changing.column, by);
+		if (column === undefined) return undefined;
+		const { taskId, title } = changing;
 		return () => void change({ taskId, column }, text("movedTo", title, column));
+	};
+	const prioritize = (by: -1 | 1) => {
+		if (changing === undefined) return undefined;
+		const { taskId, title } = changing;
+		const priority = steppedPriority(changing.priority, by);
+		return () => void change({ taskId, priority }, text("prioritySet", title, priority));
 	};
 	useCommand(NextTask, () => go("next"));
 	useCommand(PreviousTask, () => go("previous"));
 	useCommand(MoveTaskLeft, move(-1));
 	useCommand(MoveTaskRight, move(1));
+	useCommand(RaisePriority, prioritize(1));
+	useCommand(LowerPriority, prioritize(-1));
 	const onKeyDown = (event: KeyboardEvent) => {
 		const step = arrowStep(event);
 		if (step === undefined) return;
