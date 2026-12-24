@@ -7,6 +7,7 @@ import {
 	columnOf,
 	DRAWER,
 	drawerTitle,
+	drawn,
 	focusCard,
 	focused,
 	openedBoard,
@@ -16,7 +17,7 @@ import {
 	statusLine,
 	until,
 } from "./board-page-kit.ts";
-import { aTask, closed, has, hubCalls } from "./web-kit.tsx";
+import { aRun, aTask, closed, has, hubCalls } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -138,4 +139,51 @@ test("T210 p raises the card's priority a step, around to low, and Shift+p lower
 		await becomes(() => cardOf("a1").dataset.priority, priority);
 		assert.equal(focused(), "a1");
 	}
+});
+
+test("T211 a press while the answer is out adds no call, and a refusal shows with the focus kept", async () => {
+	const answers: PromiseWithResolvers<unknown>[] = [];
+	const page = await openedBoard(TASKS, {
+		answers: () => {
+			const answer = Promise.withResolvers<unknown>();
+			answers.push(answer);
+			return answer.promise;
+		},
+	});
+	await focusCard("a1");
+	for (const [at, first] of ["]", "p"].entries()) {
+		press(first);
+		await becomes(() => answers.length, at + 1);
+		for (const key of ["[", "]", "p", "P"]) press(key);
+		await drawn();
+		assert.equal(hubCalls(page).length, at + 1, first);
+		answers[at]?.reject(new Error("no"));
+		await becomes(() => has("[data-hub-board] [role=alert]"), true);
+		assert.equal(focused(), "a1");
+		assert.equal(columnOf("a1"), "backlog");
+		assert.equal(statusLine(), "");
+	}
+});
+
+test("T212 no run is started, decided, stopped or synced by any row of these keys", async () => {
+	const column = "in_progress";
+	const tasks = [aTask("a1"), aTask("b1", { column }), aTask("c1", { column: "review" })];
+	const run = aRun({ taskId: tasks[1]?.taskId ?? null, managed: true });
+	const page = await openedBoard(tasks);
+	served(tasks, {}, { devflows: [run] });
+	await focusCard("a1");
+	for (const key of "]p]pjk[jP]kj[[pj]]p") {
+		press(key);
+		await drawn();
+	}
+	const calls = hubCalls(page);
+	assert.ok(calls.some(([, input]) => (input as { column?: string }).column === column));
+	assert.ok(calls.some(([, input]) => (input as { taskId?: string }).taskId === "b1"));
+	assert.deepEqual([...new Set(calls.map(([method]) => method))], ["updateTask"]);
+	const given = calls.map(([, input]) =>
+		Object.keys(input as object)
+			.toSorted()
+			.join(),
+	);
+	assert.deepEqual([...new Set(given)].toSorted(), ["column,taskId", "priority,taskId"]);
 });
