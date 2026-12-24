@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { fireEvent } from "@testing-library/dom";
-import { aHub, aProject, aTask, closed, hubCalls, opened } from "./web-kit.tsx";
+import { fireEvent, waitFor } from "@testing-library/dom";
+import { aHub, aProject, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -19,6 +19,9 @@ const pressed = (key: string) => {
 	press(key);
 	return focused();
 };
+
+const DRAWER = "[data-hub-drawer]";
+const drawerTitle = () => document.querySelector(DRAWER)?.querySelector("h2")?.textContent;
 
 const TASKS = [
 	aTask("a1", { order: 0 }),
@@ -59,5 +62,22 @@ test("T203 the arrows go within a column and to the nearest one with cards, and 
 	assert.equal(press("ArrowDown", { ctrlKey: true }), true);
 	document.querySelector<HTMLElement>('[data-hub-task="a1"] [aria-label="Move Task a1 to In progress"]')?.focus();
 	assert.equal(press("ArrowDown"), true, "the card's other controls keep their arrows");
+	assert.deepEqual(hubCalls(page), []);
+});
+
+test("T204 Enter and Space open the card's details, and Escape gives the focus back to it", async () => {
+	const page = await openedBoard();
+	pressed("j");
+	for (const [index, key] of ["{Enter}", " "].entries()) {
+		const taskId = ["a1", "a2"][index];
+		assert.equal(focused(), taskId);
+		await page.user.keyboard(key);
+		await waitFor(() => assert.equal(drawerTitle(), `Task ${taskId}`));
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.equal(has(DRAWER), false));
+		await waitFor(() => assert.equal(focused(), taskId));
+		pressed("j");
+	}
+	assert.equal(focused(), "c1");
 	assert.deepEqual(hubCalls(page), []);
 });
