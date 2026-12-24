@@ -1,8 +1,11 @@
 // The board from the keyboard: the presses go where a browser sends them, to what has the focus.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { PHONE } from "@earendil-works/pi-roam/v1/testing";
+import type { ProjectId } from "../src/contract.ts";
 import {
 	becomes,
+	blurred,
 	cardOf,
 	columnOf,
 	DRAWER,
@@ -17,7 +20,7 @@ import {
 	statusLine,
 	until,
 } from "./board-page-kit.ts";
-import { aRun, aTask, closed, has, hubCalls } from "./web-kit.tsx";
+import { aProject, aRun, aTask, closed, has, hubCalls } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -186,4 +189,46 @@ test("T212 no run is started, decided, stopped or synced by any row of these key
 			.join(),
 	);
 	assert.deepEqual([...new Set(given)].toSorted(), ["column,taskId", "priority,taskId"]);
+});
+
+test("T213 the keys go through what is shown: over lanes, not folded or filtered, one column on a phone", async () => {
+	const other = "project-2" as ProjectId;
+	const column = "in_progress";
+	const tasks = [
+		aTask("a1"),
+		aTask("a2", { column }),
+		aTask("b1", { projectId: other, title: "Another b1" }),
+		aTask("b2", { projectId: other, column }),
+	];
+	const projects = [aProject(), aProject({ projectId: other, title: "Second" })];
+	const page = await openedBoard(tasks, {}, projects);
+	const walk = (count: number) => Array.from({ length: count }, () => pressed("j"));
+	assert.deepEqual(walk(4), ["a1", "a2", "b1", "b2"]);
+	const [fold] = page.screen.getAllByRole("button", { name: /^Collapse/ });
+	assert.ok(fold);
+	await page.user.click(fold);
+	blurred();
+	assert.deepEqual(walk(3), ["b1", "b2", "b2"]);
+	await page.user.type(page.screen.getByLabelText("Search tasks"), "another");
+	blurred();
+	assert.deepEqual(walk(2), ["b1", "b1"]);
+	await closed();
+
+	const cards = ["d1", "d2", "d3"].map((id, order) => aTask(id, { column, order }));
+	const phone = await openedBoard([aTask("a1"), ...cards], { viewport: PHONE });
+	assert.deepEqual(walk(4), ["d1", "d2", "d3", "d3"]);
+	const after = [aTask("a1"), ...cards];
+	for (const [from, to] of [
+		["d2", "d3"],
+		["d3", "d1"],
+	] as const) {
+		await focusCard(from);
+		press("]");
+		await drawn();
+		const at = after.findIndex(({ taskId }) => taskId === from);
+		after.splice(at, 1, aTask(from, { column: "review" }));
+		served(after, {});
+		await becomes(() => focused(), to);
+	}
+	assert.equal(hubCalls(phone).length, 2);
 });
