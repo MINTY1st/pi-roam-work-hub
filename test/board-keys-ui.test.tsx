@@ -300,6 +300,7 @@ test("T209 dialogs, including a nested deletion prompt, block the underlying Boa
 	const page = await openBoard();
 	const active = async (selector: string) => {
 		await settled(() => assert.ok(document.querySelector(selector), selector));
+		await settled(() => assert.equal(focused(), undefined, selector));
 		const before = document.querySelectorAll("form").length;
 		typeBoardKeys();
 		assert.equal(focused(), undefined, selector);
@@ -461,4 +462,18 @@ test("T215 neither a side-pane board nor a non-owner handles board commands or d
 	assert.deepEqual(boardCommandsAtFocus(), []);
 	typeBoardKeys();
 	assert.deepEqual(hubCalls(guest), []);
+});
+
+test("T210 a live snapshot cannot leave a command targeting a now-hidden task", async () => {
+	const page = await opened(aHub({ projects: [aProject()], tasks: [aTask("one", { column: "in_progress" })] }), {
+		viewport: PHONE,
+	});
+	await page.screen.findByText("Task one");
+	press("j", "KeyJ");
+	await onTask("one");
+	hub.set(aHub({ projects: [aProject()], tasks: [aTask("one", { column: "done" })] }));
+	await settled(() => assert.equal(focused(), undefined));
+	assert.equal(press("p", "KeyP"), true);
+	assert.equal(left(), true);
+	assert.deepEqual(hubCalls(page), []);
 });

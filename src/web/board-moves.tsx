@@ -250,9 +250,19 @@ function useBoardChanges(root: BoardRoot) {
 	return { send, pendingId, status, error: action.error };
 }
 
+function taskAt(element: Element | null) {
+	return element?.matches(openButton) ? element.closest<HTMLElement>("[data-hub-task]")?.dataset.hubTask : undefined;
+}
+
 function useMoveKeys(changes: ReturnType<typeof useBoardChanges>) {
 	const { tasks } = useHub();
 	const [focused, setFocused] = useState<string>();
+	// Removing the focused node for a new snapshot need not fire a blur event.
+	useLayoutEffect(() => {
+		if (focused === undefined) return;
+		const active = taskAt(document.activeElement);
+		if (active !== focused) setFocused(active);
+	});
 	const task = changes.pendingId === null ? tasks.find((item) => item.taskId === focused) : undefined;
 	const move = (by: -1 | 1) => {
 		if (!task) return;
@@ -266,10 +276,7 @@ function useMoveKeys(changes: ReturnType<typeof useBoardChanges>) {
 	useCommand(MoveTaskLeft, move(-1));
 	useCommand(MoveTaskRight, move(1));
 	return {
-		onFocus: ({ target }: FocusEvent) =>
-			setFocused(
-				target.matches(openButton) ? target.closest<HTMLElement>("[data-hub-task]")?.dataset.hubTask : undefined,
-			),
+		onFocus: ({ target }: FocusEvent) => setFocused(taskAt(target)),
 		onBlur: () => setFocused(undefined),
 	};
 }
