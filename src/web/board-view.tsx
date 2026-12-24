@@ -1,12 +1,20 @@
 // The tasks: a Kanban board of four columns, a lane for each project. On a phone, one column at a time.
 
 import { Button, Card, Heading, IconButton, Search, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
-import { AddIcon, ChevronRightIcon, ExpandMoreIcon, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useState } from "react";
+import {
+	AddIcon,
+	ChevronRightIcon,
+	ExpandMoreIcon,
+	useCommand,
+	useNarrowViewport,
+} from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ProjectId, TaskId } from "../contract.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
+import { FocusSearch, NewTask } from "./board-commands.ts";
 import { useBoardKeys } from "./board-moves.tsx";
+import { ShortcutsButton } from "./board-shortcuts.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import {
 	BriefIdChip,
@@ -89,20 +97,48 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 	const [grouping, setGrouping] = useState<Grouping>(isWhole ? "project" : "flat");
 	const [adding, setAdding] = useState(false);
 	const shown = matching(tasks, isWhole ? filters : { ...filters, projectId });
+	const { search, form } = useToolbarKeys(adding, () => setAdding(true));
 	return (
 		<Stack align="stretch" gap="large">
 			<div className={styles.toolbar}>
-				<FilterFields filters={filters} fixed={!isWhole} onChange={setFilters} />
+				<FilterFields filters={filters} fixed={!isWhole} onChange={setFilters} search={search} />
 				{isWhole ? <GroupSwitch grouping={grouping} onChange={setGrouping} /> : null}
 				{isWhole ? <HandoffButton /> : null}
 				<Button density="compact" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
 					{text("newTask")}
 				</Button>
+				<ShortcutsButton />
 			</div>
-			{adding ? <TaskForm onClose={() => setAdding(false)} projectId={projectId} /> : null}
+			{adding ? (
+				<div ref={form}>
+					<TaskForm onClose={() => setAdding(false)} projectId={projectId} />
+				</div>
+			) : null}
 			<Board grouping={grouping} showsProject={isWhole} tasks={shown} />
 		</Stack>
 	);
+}
+
+/** Search and New task from the keyboard. A form opened with a press of its button leaves the focus where it was. */
+function useToolbarKeys(adding: boolean, add: () => void) {
+	const search = useRef<HTMLInputElement>(null);
+	const form = useRef<HTMLDivElement>(null);
+	const [asked, setAsked] = useState(0);
+	useCommand(FocusSearch, () => {
+		search.current?.focus();
+		search.current?.select();
+	});
+	useCommand(NewTask, () => {
+		add();
+		setAsked(asked + 1);
+	});
+	const latest = useRef(asked);
+	useEffect(() => {
+		if (!adding || latest.current === asked) return;
+		latest.current = asked;
+		form.current?.querySelector<HTMLInputElement>("input[required]")?.focus();
+	}, [adding, asked]);
+	return { search, form };
 }
 
 type BoardProps = {
@@ -174,9 +210,10 @@ type FilterFieldsProps = {
 	readonly filters: Filters;
 	readonly fixed: boolean;
 	readonly onChange: (filters: Filters) => void;
+	readonly search: RefObject<HTMLInputElement | null>;
 };
 
-function FilterFields({ filters, fixed, onChange }: FilterFieldsProps) {
+function FilterFields({ filters, fixed, onChange, search }: FilterFieldsProps) {
 	const text = useTexts();
 	const { projects } = useHub();
 	const { projectId, priority, words } = filters;
@@ -186,6 +223,7 @@ function FilterFields({ filters, fixed, onChange }: FilterFieldsProps) {
 				aria-label={text("search")}
 				onChange={(event) => onChange({ ...filters, words: event.currentTarget.value })}
 				placeholder={text("search")}
+				ref={search}
 				value={words}
 			/>
 			{fixed ? null : (

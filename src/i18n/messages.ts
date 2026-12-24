@@ -269,6 +269,10 @@ const english = {
 	// The board's keys
 	commandNextTask: "Work Hub: Next task",
 	commandPreviousTask: "Work Hub: Previous task",
+	commandNewTask: "Work Hub: New task",
+	commandSearch: "Work Hub: Search tasks",
+	commandShortcuts: "Work Hub: Keyboard shortcuts",
+	shortcuts: "Keyboard shortcuts",
 	// Devflow
 	newRun: "New pipeline run",
 	noRuns: "No pipeline runs yet.",

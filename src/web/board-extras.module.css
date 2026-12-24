@@ -1,0 +1,8 @@
+/* The board's keys, drags, list and display. The colours are the page's own, which the skin gives its values. */
+
+.popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-inline-size: min(24rem, 92vw);
+}

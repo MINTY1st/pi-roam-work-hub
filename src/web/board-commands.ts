@@ -1,7 +1,15 @@
 // What the board does from the keyboard, as the page's commands: the owner can give each other keys, or none.
 
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
-import { ArrowDownwardIcon, ArrowUpwardIcon, type Command, command } from "@earendil-works/pi-roam/v1/web";
+import {
+	AddIcon,
+	ArrowDownwardIcon,
+	ArrowUpwardIcon,
+	type Command,
+	command,
+	KeyboardIcon,
+	SearchIcon,
+} from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../i18n/messages.ts";
 import { workHubPlugin } from "../plugin.ts";
 
@@ -21,7 +29,31 @@ export const PreviousTask: Command = {
 	repeats: true,
 };
 
+export const NewTask: Command = {
+	id: workHubPlugin.id("board-new-task"),
+	title: messages.message("commandNewTask"),
+	icon: AddIcon,
+	keys: ["c"],
+};
+
+export const FocusSearch: Command = {
+	id: workHubPlugin.id("board-search"),
+	title: messages.message("commandSearch"),
+	icon: SearchIcon,
+	keys: ["/"],
+};
+
+export const ShowShortcuts: Command = {
+	id: workHubPlugin.id("board-shortcuts"),
+	title: messages.message("commandShortcuts"),
+	icon: KeyboardIcon,
+	keys: ["shift+/"],
+};
+
 export function boardCommands(self: FacetSelf): void {
 	command(self, NextTask);
 	command(self, PreviousTask);
+	command(self, NewTask);
+	command(self, FocusSearch);
+	command(self, ShowShortcuts);
 }

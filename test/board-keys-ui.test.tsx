@@ -20,6 +20,7 @@ const pressed = (key: string) => {
 	return focused();
 };
 
+const SHORTCUTS = "[data-hub-shortcuts]";
 const DRAWER = "[data-hub-drawer]";
 const drawerTitle = () => document.querySelector(DRAWER)?.querySelector("h2")?.textContent;
 
@@ -79,5 +80,29 @@ test("T204 Enter and Space open the card's details, and Escape gives the focus b
 		pressed("j");
 	}
 	assert.equal(focused(), "c1");
+	assert.deepEqual(hubCalls(page), []);
+});
+
+const labelled = (label: string) => document.activeElement?.getAttribute("aria-label") === label;
+
+test("T205 c writes a new task, / searches and ? lists the keys", async () => {
+	const page = await openedBoard();
+	assert.equal(press("c"), false, "the letter isn't typed");
+	await waitFor(() => assert.ok(document.activeElement?.matches("form input[required]")));
+	assert.equal(document.activeElement, page.screen.getByLabelText(/^Title/));
+	document.body.focus();
+	assert.ok(document.activeElement instanceof HTMLElement);
+	document.activeElement.blur();
+
+	assert.equal(press("/", { code: "Slash" }), false, "the slash is not typed");
+	assert.ok(labelled("Search tasks"));
+	assert.equal(document.activeElement.getAttribute("value"), "");
+	document.activeElement.blur();
+
+	press("?", { shiftKey: true, code: "Slash" });
+	await waitFor(() => assert.ok(has(SHORTCUTS)));
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.equal(has(SHORTCUTS), false));
+	await waitFor(() => assert.ok(labelled("Keyboard shortcuts")));
 	assert.deepEqual(hubCalls(page), []);
 });
