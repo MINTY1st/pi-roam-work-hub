@@ -1,7 +1,8 @@
 // Where the board's keys are not the board's: in text, with a modifier, under a drawer or a popover.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { drawn, focusCard, focused, openedBoard, press } from "./board-page-kit.ts";
+import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { becomes, cardOf, drawn, focusCard, focused, openedBoard, press } from "./board-page-kit.ts";
 import { aTask, closed, has, hubCalls } from "./web-kit.tsx";
 
 afterEach(closed);
@@ -61,4 +62,52 @@ test("T208 with Ctrl, Meta or Alt, or while an input method composes, the keys a
 	assert.equal(focused(), "b1");
 	assert.ok(!has("form"));
 	assert.deepEqual(hubCalls(page), []);
+});
+
+const TASK_DRAWER = '[data-hub-drawer="task"]';
+type Overlay = { readonly shown: string; readonly open: (page: PageStandIns) => Promise<void> };
+
+/** Presses the title of b1, which opens its details. */
+const openDetails = (page: PageStandIns) =>
+	page.user.click(cardOf("b1").querySelector("[data-hub-task-open]") ?? document.body);
+
+const OVERLAYS: readonly Overlay[] = [
+	{ shown: TASK_DRAWER, open: openDetails },
+	{
+		shown: '[data-hub-drawer="handoff"]',
+		open: (page) => page.user.click(page.screen.getByRole("button", { name: "Brief intake" })),
+	},
+	{
+		shown: SHORTCUTS,
+		open: (page) => page.user.click(page.screen.getByRole("button", { name: "Keyboard shortcuts" })),
+	},
+];
+
+test("T209 under a drawer, a popover or a question the keys do nothing, and Escape closes the one on top", async () => {
+	const page = await openedBoard(TASKS);
+	const still = async (shown: string) => {
+		await becomes(() => has(shown), true);
+		for (const key of KEYS) press(key);
+		await drawn();
+		assert.equal(focused(), undefined, shown);
+		assert.deepEqual(hubCalls(page), [], shown);
+		assert.ok(has(shown), shown);
+	};
+	for (const { shown, open } of OVERLAYS) {
+		await focusCard("a1");
+		await open(page);
+		await still(shown);
+		await page.user.keyboard("{Escape}");
+		await becomes(() => has(shown), false);
+	}
+	await openDetails(page);
+	await becomes(() => has(TASK_DRAWER), true);
+	await page.user.click(await page.screen.findByRole("button", { name: "Delete Task b1" }));
+	await becomes(() => document.body.textContent?.includes("is deleted for good"), true);
+	await still(TASK_DRAWER);
+	await page.user.keyboard("{Escape}");
+	await becomes(() => document.body.textContent?.includes("is deleted for good"), false);
+	assert.ok(has(TASK_DRAWER));
+	await page.user.keyboard("{Escape}");
+	await becomes(() => has(TASK_DRAWER), false);
 });
