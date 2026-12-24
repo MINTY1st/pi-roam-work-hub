@@ -7,6 +7,7 @@ import type {
 	ExecutionState,
 	GateAction,
 	GateStatus,
+	InboxCloseReason,
 	PipelinePreset,
 	ProjectStatus,
 	PrState,
@@ -35,6 +36,13 @@ const TABS: Readonly<Record<ProjectTab, string>> = {
 	adr: "Decision log",
 	tasks: "Tasks",
 	devflow: "Pipelines",
+};
+const CLOSINGS: Readonly<Record<InboxCloseReason, string>> = {
+	decided: "decided there",
+	stopped: "the run was stopped",
+	completed: "the run is complete",
+	superseded: "a newer gate replaced it",
+	gone: "the run is no longer there",
 };
 const PROJECTS: Readonly<Record<ProjectStatus, string>> = {
 	active: "Active",
@@ -304,6 +312,11 @@ const english = {
 	executionState: (state: ExecutionState) => EXECUTIONS[state],
 	managedMustFixBlocked: (count: number) =>
 		`${some(count, "must-fix finding blocks", "must-fix findings block")} approval on managed runs.`,
+	// In Pi Roam's own inbox
+	inboxGateTitle: "Pipeline approval",
+	openInHub: "Open in Work Hub",
+	gateHandled: "Work Hub has already handled this gate.",
+	closedByHub: (reason: InboxCloseReason) => `Closed by Work Hub: ${CLOSINGS[reason]}`,
 	gateRevisionLabel: (revision: number) => `Rev ${formatNumber(revision)}`,
 	prStateLabel: (state: PrState | "draft") => PULL_REQUESTS[state],
 	ciStatusLabel: (status: CiRollupStatus) => CHECKS[status],

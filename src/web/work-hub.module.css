@@ -88,6 +88,7 @@
 /* A title may be long: its link wraps, where a button's label wouldn't. */
 .content .hubLink,
 .sidePane .hubLink,
+.gateRequest .hubLink,
 .drawer .hubLink {
 	block-size: auto;
 	max-inline-size: 100%;
@@ -736,4 +737,14 @@
 
 .sidePane .projectRow {
 	grid-template-columns: minmax(0, 1fr);
+}
+
+/* A gate in Pi Roam's own inbox */
+
+.gateRequest {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
 }

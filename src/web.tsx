@@ -1,7 +1,7 @@
 // The work hub on the page: its app, the ways into it, the agents' tools in Settings and their cards.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, CheckRow, pageHold, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
+import { appView, CheckRow, pageHold, requestForm, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -17,8 +17,10 @@ import {
 	WRITE_KNOWLEDGE_TOOL,
 } from "./contract.ts";
 import { messages } from "./i18n/messages.ts";
+import { GateApprovalRequest } from "./own.ts";
 import { workHubPlugin } from "./plugin.ts";
 import { hubCommands, RailEntry, WorkHubPageHold } from "./web/hub-chrome.tsx";
+import { GateApprovalDescription, GateApprovalForm } from "./web/inbox-request-form.tsx";
 import { hubBeside } from "./web/side-pane-entry.tsx";
 import { WorkHubAppView } from "./web/work-hub-app.tsx";
 import { workHubRoute } from "./web/work-hub-route.ts";
@@ -46,6 +48,13 @@ export default defineFacet((host, self) => {
 	pageHold(self, WorkHubPageHold);
 	hubCommands(self);
 	hubBeside(host, self);
+	requestForm(self, GateApprovalRequest, GateApprovalForm, {
+		icon: ViewColumn2Icon,
+		title: messages.message("inboxGateTitle"),
+		description: GateApprovalDescription,
+		// The inbox reads its requests again whenever any of them changes: a note being written outlives that.
+		keepDraft: true,
+	});
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: workHubPlugin.id("rail-entry"), order: 20, component: RailEntry },
 	]);

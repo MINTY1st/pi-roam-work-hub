@@ -16,8 +16,8 @@ import {
 	sessionLinksOf,
 } from "../domain/side-pane-logic.ts";
 import { HandoffDrawer } from "./handoff-drawer.tsx";
-import { ApprovalCount, useOwnedHub } from "./hub-chrome.tsx";
-import { EmptyHub, HandoffContext, HubContext, hubPath, useHub, useTexts } from "./hub-kit.tsx";
+import { ApprovalCount } from "./hub-chrome.tsx";
+import { EmptyHub, HandoffContext, HubContext, hubPath, useHub, useOwnedHub, useTexts } from "./hub-kit.tsx";
 import type { SidePaneRoute } from "./side-pane-route.ts";
 import { SideBoard, SideProjects, SideRuns } from "./side-pane-views.tsx";
 import styles from "./work-hub.module.css";

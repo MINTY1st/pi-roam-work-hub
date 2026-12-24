@@ -1,7 +1,15 @@
 // The hub's page stand-in: a server holding a hub the test sets, the title bar as a row of its items, the coding
 // rail's sections as they are contributed, and the page at the address.
 import assert from "node:assert/strict";
-import { allow, bool, BACKGROUND_CONTEXT as context, deny, plugin } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	bool,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	deny,
+	plugin,
+	Request,
+} from "@earendil-works/pi-roam/v1";
 import { DESKTOP, ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -84,6 +92,9 @@ export function SidePaneAlone({ start = { tab: "board" } }: { readonly start?: S
 	return <WorkHubSidePaneView conversation={ROOT_CONVERSATION} route={route} session={SESSION} />;
 }
 
+/** The objects whose calls the test answers. */
+const ANSWERED: readonly string[] = [WorkHubRemote.name, Request.name];
+
 type Opening = Partial<Omit<PageStandInsOptions, "answers">> & {
 	readonly owner?: boolean;
 	readonly route?: WorkHubRoute;
@@ -93,6 +104,22 @@ type Opening = Partial<Omit<PageStandInsOptions, "answers">> & {
 };
 
 type Serve = NonNullable<PageStandInsOptions["serve"]>[number]["serve"];
+
+/** Serves Pi Roam's own requests, which are only ever answered here; the answers are the test's to take. */
+const serveRequests: Serve = (host, calls) => {
+	host.serve(
+		Request,
+		(params) => {
+			const methods = ["read", "answer", "decline", "withdraw"].map((method) => [
+				method,
+				(input: unknown, call: Parameters<typeof calls.answer>[1]) =>
+					calls.answer({ contract: Request.name, params, method, args: input }, call),
+			]);
+			return Object.fromEntries(methods) as never;
+		},
+		{ admit: () => constant(allow({ granted: ["view", "respond"] })) },
+	);
+};
 
 /** Serves the hub that the test set; its calls are the test's to answer. */
 const serveHub: Serve = (host, calls) => {
@@ -131,12 +158,8 @@ export async function opened(snapshot: WorkHubSnapshot, opening: Opening = {}): 
 			as: { person: ids.person("anna"), name: "Anna", owner },
 			address: hubPath(route),
 			viewport: DESKTOP,
-			answers: (call) => (call.contract === WorkHubRemote.name ? answers(call) : undefined),
-			serve: [
-				{
-					serve: serveHub,
-				},
-			],
+			answers: (call) => (ANSWERED.includes(call.contract) ? answers(call) : undefined),
+			serve: [{ serve: serveHub }, { serve: serveRequests }],
 			components: [componentOf(TitleBarItem, FakeTitleBarItem), componentOf(TitleBarTitle, FakeTitle)],
 			builtIns: ["things", "transcript", "coding", "preferences"],
 			facets: [{ name: "minty.work-hub", facet: workHubWeb }],
@@ -162,6 +185,13 @@ export async function closed(): Promise<void> {
 	const { errors } = open;
 	await open.close(context);
 	assert.deepEqual(errors, []);
+}
+
+/** The answers the page gave to requests, each the request and the answer. */
+export function requestAnswers(of: PageStandIns): (readonly [unknown, unknown])[] {
+	return of.log.calls
+		.filter(({ contract }) => contract === Request.name)
+		.map((call) => [(call.params as { request: string }).request, call.args] as const);
 }
 
 /** The calls the page made to the hub, each its method and argument. */

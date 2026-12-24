@@ -6,6 +6,7 @@ import type {
 	CiRollupStatus,
 	ExecutionState,
 	GateStatus,
+	InboxCloseReason,
 	PipelinePreset,
 	ProjectStatus,
 	PrState,
@@ -23,6 +24,13 @@ const TABS: Readonly<Record<ProjectTab, string>> = {
 	adr: "判断ログ",
 	tasks: "タスク",
 	devflow: "パイプライン",
+};
+const CLOSINGS: Readonly<Record<InboxCloseReason, string>> = {
+	decided: "決定済み",
+	stopped: "停止済み",
+	completed: "完了済み",
+	superseded: "新しい承認待ちに更新済み",
+	gone: "対象の実行は削除済み",
 };
 const PROJECTS: Readonly<Record<ProjectStatus, string>> = {
 	active: "進行中",
@@ -277,6 +285,10 @@ export const japanese: WorkHubMessages = {
 	stopRunTitle: (name) => `${name} を停止`,
 	executionState: (state) => EXECUTIONS[state],
 	managedMustFixBlocked: (count) => `管理実行では必須指摘が ${formatNumber(count)} 件残っている間は承認できません。`,
+	inboxGateTitle: "パイプラインの承認",
+	openInHub: "Work Hub で開く",
+	gateHandled: "このゲートは Work Hub 側で既に処理されました。",
+	closedByHub: (reason) => `Work Hub 側で解消済み（${CLOSINGS[reason]}）`,
 	gateRevisionLabel: (revision) => `第 ${formatNumber(revision)} 版`,
 	prStateLabel: (state) => PULL_REQUESTS[state],
 	ciStatusLabel: (status) => CHECKS[status],

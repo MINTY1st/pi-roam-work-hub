@@ -9,17 +9,15 @@ import {
 	DescriptionIcon,
 	navigate,
 	useCommand,
-	useHeld,
 	useLinkHref,
-	useMe,
 	useNarrowViewport,
 	ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { messages } from "../i18n/messages.ts";
-import { WorkHubRemote } from "../own.ts";
 import { workHubPlugin } from "../plugin.ts";
-import { hubPath, READ_HUB, useTexts } from "./hub-kit.tsx";
+import { hubPath, useOwnedHub, useTexts } from "./hub-kit.tsx";
+import { InboxRequestSettler } from "./inbox-request-form.tsx";
 import styles from "./work-hub.module.css";
 
 /** Work Hub: opens the hub's board. */
@@ -41,27 +39,20 @@ export function hubCommands(self: FacetSelf): void {
 	command(self, OpenHandoff);
 }
 
-/** The hub as an owner's page holds it; anyone else holds nothing. */
-export function useOwnedHub() {
-	const me = useMe();
-	const owner = me?.kind === "person" && me.owner;
-	const hold = useHeld(WorkHubRemote, owner ? {} : undefined, READ_HUB);
-	return { me, owner, hold };
-}
-
 /** The approvals waiting for the owner, or undefined where there is no hub to enter. */
 function useApprovals(): number | undefined {
 	const { hold } = useOwnedHub();
 	return hold.kind === "ready" ? hold.held.data.snapshot.summary.pendingApprovalsCount : undefined;
 }
 
-/** The title bar's entry and the commands, on every page of an owner. */
+/** On every page of an owner: the title bar's entry, the commands, and what closes the inbox's requests that are over. */
 export function WorkHubPageHold() {
 	const approvals = useApprovals();
 	if (approvals === undefined) return null;
 	return (
 		<>
 			<CommandHandlers />
+			<InboxRequestSettler />
 			<TitleBarItem id="minty.work-hub.entry">
 				<TitleBarEntry approvals={approvals} />
 			</TitleBarItem>

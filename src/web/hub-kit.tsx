@@ -28,8 +28,10 @@ import {
 	type Held,
 	homePath,
 	useAction,
+	useHeld,
 	useLinkHref,
 	useLinks,
+	useMe,
 	useMessages,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
@@ -38,7 +40,7 @@ import { type OperationId, type ProjectId, WorkHubApp } from "../contract.ts";
 import { projectTone } from "../domain/board-logic.ts";
 import { isSessionId } from "../domain/domain.ts";
 import { messages } from "../i18n/messages.ts";
-import { LIMITS, PIPELINE_PRESETS, type PipelinePreset, type Project, type WorkHubRemote } from "../own.ts";
+import { LIMITS, PIPELINE_PRESETS, type PipelinePreset, type Project, WorkHubRemote } from "../own.ts";
 import styles from "./work-hub.module.css";
 import { type WorkHubRoute, workHubRoute } from "./work-hub-route.ts";
 
@@ -47,8 +49,16 @@ export function useTexts() {
 	return useMessages(messages).t;
 }
 
-export const READ_HUB = ["snapshot"] as const;
+const READ_HUB = ["snapshot"] as const;
 export type HeldHub = Held<typeof WorkHubRemote, typeof READ_HUB>;
+
+/** The hub as an owner's page holds it; anyone else holds nothing. */
+export function useOwnedHub() {
+	const me = useMe();
+	const owner = me?.kind === "person" && me.owner;
+	const hold = useHeld(WorkHubRemote, owner ? {} : undefined, READ_HUB);
+	return { me, owner, hold };
+}
 
 export const HubContext = createContext<HeldHub | null>(null);
 
