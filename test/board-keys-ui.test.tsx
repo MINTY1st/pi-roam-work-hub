@@ -270,3 +270,23 @@ test("T207 search, editable text, task fields and the priority menu own their pl
 	assert.ok(document.querySelector('[role="listbox"]'));
 	assert.deepEqual(hubCalls(page), []);
 });
+
+test("T208 modified presses and both IME signals leave the focused task alone", async () => {
+	const page = await openBoard();
+	press("j", "KeyJ");
+	await onTask("one");
+	for (const modifier of [
+		{ ctrlKey: true },
+		{ altKey: true },
+		{ metaKey: true },
+		{ isComposing: true },
+		{ keyCode: 229 },
+	]) {
+		for (const [key, code] of boardKeys) {
+			assert.equal(press(key, code, { ...modifier, shiftKey: key === "?" }), true, key);
+			assert.equal(focused(), "one");
+		}
+	}
+	assert.deepEqual(hubCalls(page), []);
+	assert.ok(!document.querySelector("[data-hub-shortcuts], form"));
+});
