@@ -623,37 +623,67 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
-.urgent {
-	border-inline-start: var(--semantic-dimension-border-width-large) solid var(--semantic-color-border-warning);
+.runCard {
+	border-inline-start-width: var(--semantic-dimension-border-width-large);
+}
+
+.runCard[data-gate="awaiting_approval"] {
+	border-inline-start-color: var(--semantic-color-border-warning);
+}
+
+.runCard[data-gate="changes_requested"] {
+	border-inline-start-color: var(--semantic-color-border-negative);
 }
 
 .stepper {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+	display: flex;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin: 0;
 	padding: 0;
+	overflow-x: auto;
 	list-style: none;
 }
 
 .stepper > li {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 0;
-	padding-block-start: var(--semantic-dimension-space-padding-x-small);
-	border-block-start: var(--semantic-dimension-border-width-large) solid var(--semantic-color-border-secondary);
-	overflow-wrap: anywhere;
+	flex: 1 0 auto;
 }
 
-.stepper > [data-status="passed"] {
+.stepButton {
+	display: flex;
+	flex-direction: column;
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-block-start: var(--semantic-dimension-border-width-large) solid var(--semantic-color-border-secondary);
+	color: inherit;
+	background: none;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.stepButton:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.stepButton:focus-visible {
+	outline: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-information);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-medium));
+}
+
+.stepButton[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.stepButton[data-status="passed"] {
 	border-color: var(--semantic-color-border-positive);
 }
 
-.stepper > [data-status="active"] {
+.stepButton[data-status="active"] {
 	border-color: var(--semantic-color-border-information);
 }
 
-.stepper > [data-status="changes_requested"] {
+.stepButton[data-status="changes_requested"] {
 	border-color: var(--semantic-color-border-negative);
 }
 
@@ -664,23 +694,50 @@
 	font-weight: var(--semantic-font-weight-ui-emphasis);
 }
 
-.stepStatus,
-.stepSummary {
+.stepStatus {
 	color: var(--semantic-color-text-secondary);
 }
 
-.stepSummary {
-	max-block-size: 10rem;
-	overflow-y: auto;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}
-
-.stepDot {
+.stepDot,
+.stepRecord {
+	flex: none;
 	inline-size: 0.6rem;
 	block-size: 0.6rem;
 	border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-icon-secondary);
 	border-radius: var(--semantic-dimension-radius-full);
+}
+
+.stepButton[data-status="active"] .stepDot {
+	border-color: var(--semantic-color-border-information);
+	background: var(--semantic-color-border-information);
+}
+
+.stepRecord {
+	inline-size: 0.4rem;
+	block-size: 0.4rem;
+	border: 0;
+	background: var(--semantic-color-icon-secondary);
+}
+
+.stageDetailPane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.stageDetailPane > p {
+	margin: 0;
+}
+
+.stageDetailSummary {
+	max-block-size: 24rem;
+	overflow-y: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 .meter {
@@ -698,8 +755,9 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
 	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
 	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-fill-ghost-hover);
+	background: var(--semantic-color-background-surface);
 }
 
 /* The handoff */

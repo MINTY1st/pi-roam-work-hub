@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import type { ProjectId } from "../src/contract.ts";
-import { aHub, aProject, aTask, closed, has, hub, hubCalls, opened, PROJECT, task } from "./web-kit.tsx";
+import { aHub, aProject, aRun, aTask, closed, has, hub, hubCalls, opened, PROJECT, task } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -193,3 +193,40 @@ for (const [language, words] of [
 		await waitFor(() => assert.deepEqual(lanes(), []), SOON);
 	});
 }
+
+/** The one stage a run's card shows, and what its record says. */
+const shownStage = () =>
+	[...document.querySelectorAll<HTMLElement>("[data-hub-stage-pane]")].map((pane) => pane.dataset.hubStagePane);
+const stageButton = (stage: string) => one(`ol [data-hub-stage-button="${stage}"]`);
+
+it("T103 a run shows one stage's record below its steps: the current one, until another is pressed", async () => {
+	const written: Readonly<Record<string, string>> = { design: "The plan\nin lines", implement: "Built it" };
+	const stages = aRun().stages.map((stage) => ({ ...stage, summary: written[stage.stage] ?? "" }));
+	const run = aRun({ stages, gateStatus: "awaiting_approval" });
+	const page = await opened(aHub({ projects: [aProject()], devflows: [run] }), {
+		route: { view: "devflow", runId: null },
+	});
+	const { screen } = page;
+	await waitFor(() => assert.deepEqual(shownStage(), ["design"]), SOON);
+	assert.equal(stageButton("design")?.getAttribute("aria-pressed"), "true");
+	assert.equal(has("ol [data-hub-step-summary]"), false);
+	assert.equal(textOf('[data-hub-step-summary="design"]'), written.design);
+	assert.equal(screen.queryByRole("button", { name: "Back to the waiting stage" }), null);
+
+	fireEvent.input(screen.getByLabelText(/^Note/), { target: { value: "Shorter" } });
+	fireEvent.click(stageButton("implement") ?? document.body);
+	await waitFor(() => assert.equal(textOf('[data-hub-step-summary="implement"]'), "Built it"), SOON);
+	assert.equal(has('[data-hub-step-summary="design"]'), false);
+	assert.equal(stageButton("design")?.getAttribute("aria-pressed"), "false");
+	fireEvent.click(stageButton("verify") ?? document.body);
+	await waitFor(() => assert.match(textOf('[data-hub-stage-pane="verify"]'), /Nothing recorded/), SOON);
+	assert.equal(screen.getByLabelText<HTMLTextAreaElement>(/^Note/).value, "Shorter");
+	fireEvent.click(screen.getByRole("button", { name: "Back to the waiting stage" }));
+	await waitFor(() => assert.deepEqual(shownStage(), ["design"]), SOON);
+
+	fireEvent.click(stageButton("verify") ?? document.body);
+	await waitFor(() => assert.deepEqual(shownStage(), ["verify"]), SOON);
+	hub.set(aHub({ projects: [aProject()], devflows: [{ ...run, currentStage: "implement", gateStatus: "running" }] }));
+	await waitFor(() => assert.deepEqual(shownStage(), ["implement"]), SOON);
+	assert.deepEqual(hubCalls(page), []);
+});

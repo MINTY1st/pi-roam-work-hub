@@ -211,7 +211,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
 			const lines = one.innerText.split("\\n").length;
 			one.scrollTop = 50;
-			return { keepsLines: lines > 300, isLow: one.clientHeight > 0 && one.clientHeight <= 10 * rem + 1,
+			return { keepsLines: lines > 300, isLow: one.clientHeight > 0 && one.clientHeight <= 24 * rem + 1,
 				scrolls: one.scrollTop === 50, isNarrow: one.scrollWidth <= one.clientWidth + 1 };
 		})()`);
 		assert.deepEqual(box, { keepsLines: true, isLow: true, scrolls: true, isNarrow: true });

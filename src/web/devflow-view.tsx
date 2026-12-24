@@ -15,9 +15,10 @@ import {
 import { AddIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { ProjectId } from "../contract.ts";
+import { defaultSelectedStage } from "../domain/board-logic.ts";
 import { runStatus, sortedRuns } from "../domain/devflow-logic.ts";
 import { isHttpsUrl } from "../domain/domain.ts";
-import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS } from "../own.ts";
+import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS, type StageKey } from "../own.ts";
 import { Gate } from "./gate-form.tsx";
 import {
 	Disclosure,
@@ -43,6 +44,13 @@ const GATE_TONES = {
 	approved: "positive",
 	changes_requested: "negative",
 	completed: "neutral",
+} as const;
+
+const STAGE_TONES = {
+	pending: "neutral",
+	active: "neutral",
+	passed: "positive",
+	changes_requested: "negative",
 } as const;
 
 export function GateChip({ status }: { readonly status: GateStatus }) {
@@ -131,22 +139,73 @@ function RunCards({ runs }: { readonly runs: readonly DevflowRun[] }) {
 
 function RunCard({ run }: { readonly run: DevflowRun }) {
 	const { runId, gateStatus, currentStage, title, stages } = run;
-	const isUrgent = gateStatus === "awaiting_approval" || gateStatus === "changes_requested";
+	const [picked, setPicked] = useState<{ stage: StageKey; during: StageKey } | null>(null);
+	// What was picked counts until the run moves on: then its new stage shows.
+	const selected = picked?.during === currentStage ? picked.stage : defaultSelectedStage(run);
+	const onSelect = (stage: StageKey) => setPicked({ stage, during: currentStage });
 	return (
 		<Card
-			className={isUrgent ? styles.urgent : undefined}
+			className={`${styles.surfaceCard} ${styles.runCard}`}
+			data-gate={gateStatus}
 			data-hub-run={runId}
 			render={<article aria-label={title} />}
 		>
 			<Stack align="stretch" gap="medium">
 				<RunHead run={run} />
-				<Stepper current={currentStage} stages={stages} title={title} />
+				<Stepper current={currentStage} onSelect={onSelect} selected={selected} stages={stages} title={title} />
+				<StageDetailPane onSelect={onSelect} run={run} selected={selected} />
 				<RunChecks run={run} />
 				<RunLinks run={run} />
 				{gateStatus === "awaiting_approval" ? <Gate key={currentStage} run={run} /> : null}
 				<Decisions run={run} />
 			</Stack>
 		</Card>
+	);
+}
+
+type StageDetailPaneProps = {
+	readonly run: DevflowRun;
+	readonly selected: StageKey;
+	readonly onSelect: (stage: StageKey) => void;
+};
+
+/** What the selected stage's record says, over the card's whole width. */
+function StageDetailPane({ run, selected, onSelect }: StageDetailPaneProps) {
+	const text = useTexts();
+	const { currentStage, gateStatus, stages } = run;
+	const shown = stages.find(({ stage }) => stage === selected);
+	if (shown === undefined) return null;
+	const { stage, status, summary } = shown;
+	const isCurrent = stage === currentStage;
+	return (
+		<section aria-label={text("stage", stage)} className={styles.stageDetailPane} data-hub-stage-pane={stage}>
+			<div className={styles.line}>
+				<Heading level={3} size={5}>
+					{text("stage", stage)}
+				</Heading>
+				<Chip.Root density="compact" semantic={STAGE_TONES[status]} variant="soft">
+					<Chip.Label>{text("stageStatus", status)}</Chip.Label>
+				</Chip.Root>
+				{isCurrent ? (
+					<Chip.Root density="compact" variant="outline">
+						<Chip.Label>{text("currentStageTag")}</Chip.Label>
+					</Chip.Root>
+				) : null}
+				{!isCurrent && gateStatus === "awaiting_approval" ? (
+					<Button density="compact" hierarchy="tertiary" onClick={() => onSelect(currentStage)}>
+						{text("backToWaitingStage")}
+					</Button>
+				) : null}
+			</div>
+			{summary === "" ? (
+				<p className={styles.muted}>{text("noStageSummary")}</p>
+			) : (
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: a long record scrolls, and has to with the keyboard too
+				<div className={styles.stageDetailSummary} data-hub-step-summary={stage} tabIndex={0}>
+					{summary}
+				</div>
+			)}
+		</section>
 	);
 }
 
@@ -291,7 +350,7 @@ function RunForm({ projectId, onClose }: RunFormProps) {
 		if (made.kind === "done") onClose();
 	};
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Form aria-label={text("newRun")} onFormSubmit={() => void submit()}>
 				<Stack align="stretch" gap="medium">
 					{projectId === undefined ? <ProjectChoice onPick={setChosen} value={chosen} /> : null}
