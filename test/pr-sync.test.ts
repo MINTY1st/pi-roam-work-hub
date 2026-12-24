@@ -1,7 +1,7 @@
 // Which pull request links the host's `gh` may be asked about, and what its answers come to.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { allowedHosts, normalizeGhPrView, parseGitHubPrUrl } from "../src/domain/pr-sync.ts";
+import { allowedHosts, normalizeGhPrView, parseGitHubPrUrl, prLinksOf } from "../src/domain/pr-sync.ts";
 
 it("T119 a pull request's address is read, and written anew from its parts", () => {
 	const parsed = {
@@ -124,4 +124,20 @@ it("T120 an answer that is no pull request is an error, not an empty one", () =>
 		const shown = normalizeGhPrView(raw, 9);
 		assert.deepEqual([shown.status, shown.ciStatus, shown.prState], ["error", "unknown", undefined]);
 	}
+});
+
+it("T201 only a canonical github.com pull request has links to its diff and checks", () => {
+	const pull = "https://github.com/o/r/pull/12";
+	const links = { number: 12, pull, files: `${pull}/files`, checks: `${pull}/checks` };
+	assert.deepEqual(prLinksOf(pull), links);
+	assert.deepEqual(prLinksOf(`${pull}/`), links);
+	for (const bad of [
+		"http://github.com/o/r/pull/12",
+		"https://git.example.org/o/r/pull/12",
+		links.files,
+		`${pull}?q`,
+		"https://github.com/o/r..s/pull/12",
+		"https://github.com/o/r/pull/0",
+	])
+		assert.equal(prLinksOf(bad), null, bad);
 });
