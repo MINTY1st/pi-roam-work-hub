@@ -184,9 +184,19 @@ it("T128 mirrors what the owner writes, soon after", async () => {
 	const specs = join(folder, ".pi-roam", "work-hub", "projects");
 	const index = join(folder, ".pi-roam", "work-hub", "INDEX.md");
 	const text = async (path: string) => readFile(path, "utf8").catch(() => "");
-	for (let tries = 0; tries < 100 && !(await text(index)).includes("Search"); tries++) await sleep(50, context);
-	assert.match(await text(index), /Search/);
-	const slug = /projects\/([^/)]+)\//.exec(await text(index))?.[1] ?? "";
-	assert.match(await text(join(specs, slug, "specs.md")), /Fast enough/);
+	const mirrored = async () => {
+		const listed = await text(index);
+		const slug = /projects\/([^/)]+)\//.exec(listed)?.[1];
+		return { listed, written: slug === undefined ? "" : await text(join(specs, slug, "specs.md")) };
+	};
+	// The index is written before the files it lists, so it alone does not tell that the spec is there.
+	let seen = await mirrored();
+	for (let tries = 0; tries < 100; tries++) {
+		if (seen.listed.includes("Search") && seen.written.includes("Fast enough")) break;
+		await sleep(50, context);
+		seen = await mirrored();
+	}
+	assert.match(seen.listed, /Search/);
+	assert.match(seen.written, /Fast enough/);
 	assert.deepEqual(server.errors, []);
 });

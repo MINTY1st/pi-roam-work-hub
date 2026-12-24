@@ -1,8 +1,16 @@
 // The hub's page stand-in: a server holding a hub the test sets, the title bar as a row of its items, the coding
 // rail's sections as they are contributed, and the page at the address.
 import assert from "node:assert/strict";
-import { allow, bool, BACKGROUND_CONTEXT as context, deny, plugin } from "@earendil-works/pi-roam/v1";
-import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
+import {
+	allow,
+	bool,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	deny,
+	plugin,
+	Request,
+} from "@earendil-works/pi-roam/v1";
+import { DESKTOP, ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
 	type PageStandInsOptions,
@@ -13,9 +21,18 @@ import {
 import { componentOf, PageView, usePageView, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem, TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
-import type { ComponentType, ReactNode } from "react";
-import { OWNER_METHODS, SHARED_METHODS, WorkHubRemote, type WorkHubSnapshot } from "../src/own.ts";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type ComponentType, type ReactNode, useState } from "react";
+import {
+	type ClosingInboxRequest,
+	OWNER_METHODS,
+	SHARED_METHODS,
+	WorkHubRemote,
+	type WorkHubSnapshot,
+} from "../src/own.ts";
 import { hubPath } from "../src/web/hub-kit.tsx";
+import { WorkHubSidePaneView } from "../src/web/side-pane.tsx";
+import type { SidePaneRoute } from "../src/web/side-pane-route.ts";
 import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
 import workHubWeb from "../src/web.tsx";
 import { aHub } from "./hub-data.ts";
@@ -27,6 +44,7 @@ const Admitted = plugin("test.work-hub").local("admitted", { version: 1, params:
 
 export const admission = standInValue<boolean>(true);
 export const hub = standInValue<WorkHubSnapshot>(aHub());
+export const closingInbox = standInValue<ClosingInboxRequest[]>([]);
 
 let page: PageStandIns | undefined;
 
@@ -55,6 +73,28 @@ export function Rail() {
 	);
 }
 
+/** The hub's entries beside a session's chat, each as the session's area is told to place it. */
+export function SideParts() {
+	const parts = (useRegistry(SessionParts) ?? []).filter(({ part }) => part.startsWith("minty.work-hub."));
+	const words = parts.map((part) => {
+		if (part.slot !== "side") return part.slot;
+		return [part.part, part.placement, part.opens, part.tabs, part.commands && "commands"].join(" ");
+	});
+	return <p data-side-parts="">{words.join()}</p>;
+}
+
+export const SESSION = ids.session("session-1");
+
+/** The hub's pane beside the chat of `SESSION`, though nothing offered it. */
+export function SidePaneAlone({ start = { tab: "board" } }: { readonly start?: SidePaneRoute }) {
+	const [value, setValue] = useState(start);
+	const route = { value, inner: [], go: setValue, replace: setValue };
+	return <WorkHubSidePaneView conversation={ROOT_CONVERSATION} route={route} session={SESSION} />;
+}
+
+/** The objects whose calls the test answers. */
+const ANSWERED: readonly string[] = [WorkHubRemote.name, Request.name];
+
 type Opening = Partial<Omit<PageStandInsOptions, "answers">> & {
 	readonly owner?: boolean;
 	readonly route?: WorkHubRoute;
@@ -63,40 +103,63 @@ type Opening = Partial<Omit<PageStandInsOptions, "answers">> & {
 	readonly node?: ReactNode;
 };
 
+type Serve = NonNullable<PageStandInsOptions["serve"]>[number]["serve"];
+
+/** Serves Pi Roam's own requests, which are only ever answered here; the answers are the test's to take. */
+const serveRequests: Serve = (host, calls) => {
+	host.serve(
+		Request,
+		(params) => {
+			const methods = ["read", "answer", "decline", "withdraw"].map((method) => [
+				method,
+				(input: unknown, call: Parameters<typeof calls.answer>[1]) =>
+					calls.answer({ contract: Request.name, params, method, args: input }, call),
+			]);
+			return Object.fromEntries(methods) as never;
+		},
+		{ admit: () => constant(allow({ granted: ["view", "respond"] })) },
+	);
+};
+
+/** Serves the hub that the test set; its calls are the test's to answer. */
+const serveHub: Serve = (host, calls) => {
+	host.serve(Admitted, (_params, self) => ({ admitted: admission.watch(self) }));
+	const methods = Object.fromEntries(
+		Object.keys({ ...SHARED_METHODS, ...OWNER_METHODS }).map((method) => [
+			method,
+			(input: unknown, call: Parameters<typeof calls.answer>[1]) =>
+				calls.answer({ contract: WorkHubRemote.name, params: {}, method, args: input }, call),
+		]),
+	);
+	host.serve(
+		WorkHubRemote,
+		(_params, _principal, _admitted, self) =>
+			({
+				snapshot: hub.watch(self),
+				closingInboxRequests: closingInbox.watch(self),
+				...methods,
+			}) as never,
+		{
+			admit: (_params, _principal, self) =>
+				self.derive([self.get(Admitted, {}).admitted], ([admitted]) =>
+					admitted ? allow({}) : deny("not an owner"),
+				),
+		},
+	);
+};
+
 export async function opened(snapshot: WorkHubSnapshot, opening: Opening = {}): Promise<PageStandIns> {
 	const { owner = true, route = { view: "board" }, answers = () => null, node = <Frame />, ...more } = opening;
 	admission.set(true);
 	hub.set(snapshot);
+	closingInbox.set([]);
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner },
 			address: hubPath(route),
 			viewport: DESKTOP,
-			answers: (call) => (call.contract === WorkHubRemote.name ? answers(call) : undefined),
-			serve: [
-				{
-					serve: (host, calls) => {
-						host.serve(Admitted, (_params, self) => ({ admitted: admission.watch(self) }));
-						const methods = Object.fromEntries(
-							Object.keys({ ...SHARED_METHODS, ...OWNER_METHODS }).map((method) => [
-								method,
-								(input: unknown, call: Parameters<typeof calls.answer>[1]) =>
-									calls.answer({ contract: WorkHubRemote.name, params: {}, method, args: input }, call),
-							]),
-						);
-						host.serve(
-							WorkHubRemote,
-							(_params, _principal, _admitted, self) => ({ snapshot: hub.watch(self), ...methods }) as never,
-							{
-								admit: (_params, _principal, self) =>
-									self.derive([self.get(Admitted, {}).admitted], ([admitted]) =>
-										admitted ? allow({}) : deny("not an owner"),
-									),
-							},
-						);
-					},
-				},
-			],
+			answers: (call) => (ANSWERED.includes(call.contract) ? answers(call) : undefined),
+			serve: [{ serve: serveHub }, { serve: serveRequests }],
 			components: [componentOf(TitleBarItem, FakeTitleBarItem), componentOf(TitleBarTitle, FakeTitle)],
 			builtIns: ["things", "transcript", "coding", "preferences"],
 			facets: [{ name: "minty.work-hub", facet: workHubWeb }],
@@ -122,6 +185,13 @@ export async function closed(): Promise<void> {
 	const { errors } = open;
 	await open.close(context);
 	assert.deepEqual(errors, []);
+}
+
+/** The answers the page gave to requests, each the request and the answer. */
+export function requestAnswers(of: PageStandIns): (readonly [unknown, unknown])[] {
+	return of.log.calls
+		.filter(({ contract }) => contract === Request.name)
+		.map((call) => [(call.params as { request: string }).request, call.args] as const);
 }
 
 /** The calls the page made to the hub, each its method and argument. */

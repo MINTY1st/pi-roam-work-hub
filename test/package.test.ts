@@ -227,7 +227,7 @@ it("T072 other plugins import the contract at the same name, and the package is 
 	assert.equal(contract.WORK_HUB_SWITCHES.length, 6);
 	assert.deepEqual(manifest.files, ["src", ...PUBLISHED_BESIDE]);
 	const published = packed();
-	assert.equal(published.filter((path) => path.startsWith("src/")).length, 49);
+	assert.equal(published.filter((path) => path.startsWith("src/")).length, 57);
 	assert.deepEqual(published.toSorted(), everythingPublished());
 	assert.deepEqual(
 		published.filter((path) => /^(?:docs|test|scripts|\.github)\//.test(path)),
@@ -251,6 +251,15 @@ it("T138 the README names every setting and the providers' contract, and no view
 	for (const setting of settings) assert.ok(readme.includes(`\`${setting}\``), setting);
 	assert.ok(readme.includes(`${manifest.name}/contract/server`));
 	assert.doesNotMatch(readme, /\bOverview\b|\btimeline\b|nothing to configure|makes no requests/i);
+});
+
+it("T156 the README tells of the hub beside the chat, Pi Roam's inbox and the column that follows a run", () => {
+	assert.equal(manifest.version, "0.3.0");
+	const [, has = ""] = read("README.md").split("\n## What it has\n");
+	const [features = ""] = has.split("\n## ");
+	assert.match(features, /\n- \*\*Beside the chat\.\*\* [^\n]*Add a view/);
+	assert.match(features, /\n- \*\*In Pi Roam's inbox\.\*\* [^\n]*Open in Work Hub/);
+	assert.match(features, /\n- \*\*Tasks that follow their pipeline\.\*\* [^\n]*In progress[^\n]*Review/);
 });
 
 it("T073 checks the types of src/ and test/, and Pi Roam's plugin check finds nothing new", () => {
@@ -314,7 +323,7 @@ it("T074 no layer imports what is not its own to: the rules nothing else, and no
 	] as const;
 	for (const [path, text] of wrong) assert.equal(trespasses(path, text).length, 1, `${path}: ${text}`);
 	const sources = filesUnder("src").filter((path) => /\.tsx?$/.test(path));
-	assert.equal(sources.length, 48);
+	assert.equal(sources.length, 56);
 	assert.deepEqual(
 		sources.flatMap((path) => trespasses(path, read(path))),
 		[],

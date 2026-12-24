@@ -13,7 +13,7 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import { AddIcon, FolderOpenIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { defaultSelectedStage } from "../domain/board-logic.ts";
 import { isActiveManagedRun, runStatus, sortedRuns } from "../domain/devflow-logic.ts";
@@ -74,7 +74,6 @@ function RunLists({ runs, projectId }: RunListsProps) {
 	const { projects } = useHub();
 	const [adding, setAdding] = useState(false);
 	const isInProject = projectId !== undefined;
-	const { urgent, underWay, completed } = sortedRuns(runs);
 	return (
 		<Stack align="stretch" gap="large">
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
@@ -93,34 +92,29 @@ function RunLists({ runs, projectId }: RunListsProps) {
 			</Stack>
 			{adding ? <RunForm onClose={() => setAdding(false)} projectId={projectId} /> : null}
 			{runs.length === 0 ? <Text>{text("noRuns")}</Text> : null}
-			{urgent.length === 0 ? null : (
-				<Section title={text("needsAttention")}>
-					<RunCards isInProject={isInProject} runs={urgent} />
-				</Section>
-			)}
-			{underWay.length === 0 ? null : (
-				<Section title={text("otherRuns")}>
-					<RunCards isInProject={isInProject} runs={underWay} />
-				</Section>
-			)}
-			{completed.length === 0 ? null : (
-				<Disclosure label={text("stoppedRuns", completed.length)}>
-					<RunCards isInProject={isInProject} runs={completed} />
-				</Disclosure>
-			)}
+			<RunSections cardOf={(run) => <RunCard isInProject={isInProject} key={run.runId} run={run} />} runs={runs} />
 		</Stack>
 	);
 }
 
-type RunCardsProps = Pick<RunCardProps, "isInProject"> & { readonly runs: readonly DevflowRun[] };
+type RunSectionsProps = {
+	readonly runs: readonly DevflowRun[];
+	readonly cardOf: (run: DevflowRun) => ReactNode;
+};
 
-function RunCards({ runs, isInProject }: RunCardsProps) {
+/** The runs that need the owner, then those under way; those that are over are folded away. */
+export function RunSections({ runs, cardOf }: RunSectionsProps) {
+	const text = useTexts();
+	const { urgent, underWay, completed } = sortedRuns(runs);
+	const cards = (some: readonly DevflowRun[]) => <div className={styles.runs}>{some.map(cardOf)}</div>;
 	return (
-		<div className={styles.runs}>
-			{runs.map((run) => (
-				<RunCard isInProject={isInProject} key={run.runId} run={run} />
-			))}
-		</div>
+		<>
+			{urgent.length === 0 ? null : <Section title={text("needsAttention")}>{cards(urgent)}</Section>}
+			{underWay.length === 0 ? null : <Section title={text("otherRuns")}>{cards(underWay)}</Section>}
+			{completed.length === 0 ? null : (
+				<Disclosure label={text("stoppedRuns", completed.length)}>{cards(completed)}</Disclosure>
+			)}
+		</>
 	);
 }
 
@@ -159,11 +153,12 @@ function RunCard({ run, isInProject = false }: RunCardProps) {
 type StageDetailPaneProps = {
 	readonly run: DevflowRun;
 	readonly selected: StageKey;
-	readonly onSelect: (stage: StageKey) => void;
+	/** Goes to another stage, where the place shows them all. */
+	readonly onSelect?: (stage: StageKey) => void;
 };
 
 /** What the selected stage's record says, over the card's whole width. */
-function StageDetailPane({ run, selected, onSelect }: StageDetailPaneProps) {
+export function StageDetailPane({ run, selected, onSelect }: StageDetailPaneProps) {
 	const text = useTexts();
 	const { currentStage, gateStatus, stages } = run;
 	const shown = stages.find(({ stage }) => stage === selected);
@@ -185,7 +180,7 @@ function StageDetailPane({ run, selected, onSelect }: StageDetailPaneProps) {
 					</Chip.Root>
 				) : null}
 				{!isCurrent && gateStatus === "awaiting_approval" ? (
-					<Button density="compact" hierarchy="tertiary" onClick={() => onSelect(currentStage)}>
+					<Button density="compact" hierarchy="tertiary" onClick={() => onSelect?.(currentStage)}>
 						{text("backToWaitingStage")}
 					</Button>
 				) : null}

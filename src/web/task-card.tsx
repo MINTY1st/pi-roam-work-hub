@@ -134,6 +134,8 @@ type TaskFormProps = {
 	readonly task?: Task;
 	/** The project it is in, or the one offered first. */
 	readonly projectId?: ProjectId;
+	/** The session a new one starts with. */
+	readonly sessionId?: string;
 	readonly onClose: () => void;
 };
 
@@ -147,7 +149,7 @@ type TaskFields = {
 	readonly sessionId: string;
 };
 
-function fieldsOf(task: Task | undefined): TaskFields {
+function fieldsOf(task: Task | undefined, sessionId: string): TaskFields {
 	return {
 		title: task?.title ?? "",
 		description: task?.description ?? "",
@@ -155,7 +157,7 @@ function fieldsOf(task: Task | undefined): TaskFields {
 		startDate: task?.startDate ?? "",
 		dueDate: task?.dueDate ?? "",
 		tags: task?.tags.join(", ") ?? "",
-		sessionId: task?.sessionId ?? "",
+		sessionId: task === undefined ? sessionId : (task.sessionId ?? ""),
 	};
 }
 
@@ -175,11 +177,11 @@ function draftOf({ title, description, priority, startDate, dueDate, tags, sessi
 	};
 }
 
-export function TaskForm({ task, projectId, onClose }: TaskFormProps) {
+export function TaskForm({ task, projectId, sessionId = "", onClose }: TaskFormProps) {
 	const text = useTexts();
 	const { hub, projects } = useHub();
 	const action = useAction();
-	const [fields, setFields] = useState(() => fieldsOf(task));
+	const [fields, setFields] = useState(() => fieldsOf(task, sessionId));
 	const [chosen, setChosen] = useState(projectId ?? projects[0]?.projectId ?? null);
 	const draft = draftOf(fields);
 	const hasDates = isDateRange(draft.startDate, draft.dueDate);

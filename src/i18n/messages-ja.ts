@@ -6,6 +6,7 @@ import type {
 	CiRollupStatus,
 	ExecutionState,
 	GateStatus,
+	InboxCloseReason,
 	PipelinePreset,
 	ProjectStatus,
 	PrState,
@@ -23,6 +24,13 @@ const TABS: Readonly<Record<ProjectTab, string>> = {
 	adr: "判断ログ",
 	tasks: "タスク",
 	devflow: "パイプライン",
+};
+const CLOSINGS: Readonly<Record<InboxCloseReason, string>> = {
+	decided: "決定済み",
+	stopped: "停止済み",
+	completed: "完了済み",
+	superseded: "新しい承認待ちに更新済み",
+	gone: "対象の実行は削除済み",
 };
 const PROJECTS: Readonly<Record<ProjectStatus, string>> = {
 	active: "進行中",
@@ -107,6 +115,7 @@ const SILENCES: Readonly<Record<Exclude<PrSyncStatus, "synced">, string>> = {
 
 export const japanese: WorkHubMessages = {
 	title: "Work Hub",
+	openBeside: "Work Hub をチャットの横に開く",
 	entry: (approvals) => (approvals === 0 ? "Work Hub" : `Work Hub（承認待ち ${formatNumber(approvals)} 件）`),
 	count: (value) => formatNumber(value),
 	openHandoff: "Work Hub：ブリーフから起票",
@@ -148,6 +157,12 @@ export const japanese: WorkHubMessages = {
 			.filter((part) => part !== "")
 			.join("・"),
 	openApprovals: "承認待ちを開く",
+	openFullHub: "Work Hub を全画面で開く",
+	sideScopeField: "表示範囲",
+	sideScope: (scope) => (scope === "session" ? "このセッション" : "すべて"),
+	otherApprovals: (count) => `他の案件に承認待ち ${formatNumber(count)} 件`,
+	showAllApprovals: "すべての承認待ちを表示",
+	settledSpecs: (count) => `確定仕様（${formatNumber(count)}）`,
 	welcomeTitle: "Work Hub へようこそ",
 	welcomeBody: "サンプル案件で全画面の使い方を確かめるか、ブリーフから自分の案件を始められます。",
 	loadSample: "サンプル案件を読み込む",
@@ -270,6 +285,10 @@ export const japanese: WorkHubMessages = {
 	stopRunTitle: (name) => `${name} を停止`,
 	executionState: (state) => EXECUTIONS[state],
 	managedMustFixBlocked: (count) => `管理実行では必須指摘が ${formatNumber(count)} 件残っている間は承認できません。`,
+	inboxGateTitle: "パイプラインの承認",
+	openInHub: "Work Hub で開く",
+	gateHandled: "このゲートは Work Hub 側で既に処理されました。",
+	closedByHub: (reason) => `Work Hub 側で解消済み（${CLOSINGS[reason]}）`,
 	gateRevisionLabel: (revision) => `第 ${formatNumber(revision)} 版`,
 	prStateLabel: (state) => PULL_REQUESTS[state],
 	ciStatusLabel: (status) => CHECKS[status],

@@ -7,6 +7,7 @@ import type {
 	ExecutionState,
 	GateAction,
 	GateStatus,
+	InboxCloseReason,
 	PipelinePreset,
 	ProjectStatus,
 	PrState,
@@ -17,6 +18,7 @@ import type {
 	TaskPriority,
 } from "../own.ts";
 import { workHubPlugin } from "../plugin.ts";
+import type { SidePaneRoute } from "../web/side-pane-route.ts";
 import type { ProjectTab } from "../web/work-hub-route.ts";
 import { japanese } from "./messages-ja.ts";
 
@@ -34,6 +36,13 @@ const TABS: Readonly<Record<ProjectTab, string>> = {
 	adr: "Decision log",
 	tasks: "Tasks",
 	devflow: "Pipelines",
+};
+const CLOSINGS: Readonly<Record<InboxCloseReason, string>> = {
+	decided: "decided there",
+	stopped: "the run was stopped",
+	completed: "the run is complete",
+	superseded: "a newer gate replaced it",
+	gone: "the run is no longer there",
 };
 const PROJECTS: Readonly<Record<ProjectStatus, string>> = {
 	active: "Active",
@@ -124,6 +133,7 @@ const SILENCES: Readonly<Record<Exclude<PrSyncStatus, "synced">, string>> = {
 const english = {
 	// The entries and the shell
 	title: "Work Hub",
+	openBeside: "Open Work Hub beside the chat",
 	entry: (approvals: number) =>
 		approvals === 0 ? "Work Hub" : `Work Hub (${some(approvals, "approval", "approvals")} waiting)`,
 	count: (value: number) => formatNumber(value),
@@ -167,6 +177,13 @@ const english = {
 			.filter((part) => part !== "")
 			.join(" · "),
 	openApprovals: "Open approval inbox",
+	// Beside a session's chat
+	openFullHub: "Open full Work Hub",
+	sideScopeField: "Show items of",
+	sideScope: (scope: SidePaneRoute["scope"]): string => (scope === "session" ? "This session" : "All"),
+	otherApprovals: (count: number) => `${some(count, "approval", "approvals")} waiting in other projects`,
+	showAllApprovals: "Show all approvals",
+	settledSpecs: (count: number) => `Settled specs (${formatNumber(count)})`,
 	// An empty hub
 	welcomeTitle: "Welcome to Work Hub",
 	welcomeBody: "See every view filled in with a sample project, or start your own from a brief.",
@@ -295,6 +312,11 @@ const english = {
 	executionState: (state: ExecutionState) => EXECUTIONS[state],
 	managedMustFixBlocked: (count: number) =>
 		`${some(count, "must-fix finding blocks", "must-fix findings block")} approval on managed runs.`,
+	// In Pi Roam's own inbox
+	inboxGateTitle: "Pipeline approval",
+	openInHub: "Open in Work Hub",
+	gateHandled: "Work Hub has already handled this gate.",
+	closedByHub: (reason: InboxCloseReason) => `Closed by Work Hub: ${CLOSINGS[reason]}`,
 	gateRevisionLabel: (revision: number) => `Rev ${formatNumber(revision)}`,
 	prStateLabel: (state: PrState | "draft") => PULL_REQUESTS[state],
 	ciStatusLabel: (status: CiRollupStatus) => CHECKS[status],

@@ -15,11 +15,18 @@ import {
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { admitOwner } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
 import { agentsHoldWork } from "@earendil-works/pi-roam/v1/server/control";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { WORK_HUB_SWITCHES, WorkHubToolsKind } from "./contract.ts";
-import { type ReadAnswer, type ReadQuery, WorkHubAgentRemote, WorkHubRemote, type WorkHubSnapshot } from "./own.ts";
+import {
+	GateApprovalRequest,
+	type ReadAnswer,
+	type ReadQuery,
+	WorkHubAgentRemote,
+	WorkHubRemote,
+	type WorkHubSnapshot,
+} from "./own.ts";
 import { workHubPlugin } from "./plugin.ts";
 import { serveProviders } from "./server/execution-dispatcher.ts";
 import { serveStatusCommand } from "./server/status-command.ts";
@@ -110,7 +117,8 @@ function serveAgents(host: FacetHost<PiRoamPrincipal>): void {
 	);
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+	serveRequestTypes(facet, [GateApprovalRequest]);
 	serveProviders(host);
 	serveStore(host);
 	serveStatusCommand(host);
@@ -123,6 +131,7 @@ export default defineFacet((host) => {
 			const store = self.get(WorkHubStore, {});
 			return {
 				snapshot: self.derive([store.snapshot], ([snapshot]) => snapshot),
+				closingInboxRequests: self.derive([store.closingInboxRequests], ([closing]) => closing),
 				...sharedWrites(store, async () => {}),
 				createProject: (request, context) => store.createProject(request, context),
 				deleteProject: (request, context) => store.deleteProject(request, context),

@@ -57,6 +57,12 @@ import {
 	type Tables,
 } from "./tables.ts";
 
+/** Whether `person` is an owner now, whatever they were when they asked. */
+export async function isOwnerStill(person: PersonId, context: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const access = await context.get(OwnerAccess, { callerKey: callerKey({ kind: "person", person, name: "" }) });
+	return access.owner.value;
+}
+
 const EVERY_MS = 15_000;
 /** How long one operation or question may take; what came of a longer one is asked for later. */
 const CALL_MS = 60_000;
@@ -351,7 +357,7 @@ export class ExecutionDispatcher {
 		await this.#write(context, async (write) => {
 			for (const { runId } of mislabeled) {
 				const row = await write.transaction.get(write.tables.runs, { runId });
-				if (row?.executionState === from) putManaged(write, { ...runOf(row), executionState: to });
+				if (row?.executionState === from) await putManaged(write, { ...runOf(row), executionState: to });
 			}
 		});
 	}
@@ -380,9 +386,7 @@ export class ExecutionDispatcher {
 		const job = await this.#jobOf(operationId, context);
 		const person = job.operation.ownerPersonId as PersonId;
 		const limited = withAbortSignal(AbortSignal.timeout(this.#callMs), context);
-		const caller = callerKey({ kind: "person", person, name: "" });
-		const access = await awaitWithContext(context.get(OwnerAccess, { callerKey: caller }), limited);
-		if (!access.owner.value) return { kind: "owner_revoked" };
+		if (!(await awaitWithContext(isOwnerStill(person, context), limited))) return { kind: "owner_revoked" };
 		const provider = this.#provider();
 		if (provider === undefined) return { kind: this.isUnconfigured ? "unconfigured" : "conflict" };
 		const { taskId } = job.entry;
@@ -453,7 +457,7 @@ async function mark(write: Write, { operationId, kind, hubRunId: runId }: Operat
 	if (operation === undefined || row === undefined || !isUnsent(operation)) return false;
 	const attempts = operation.attempts + 1;
 	transaction.update(tables.operations, { operationId }, { state: "in_flight", attempts, updatedAtMs: atMs });
-	if (kind === "start") putManaged(write, { ...runOf(row), executionState: "dispatching" });
+	if (kind === "start") await putManaged(write, { ...runOf(row), executionState: "dispatching" });
 	return true;
 }
 
@@ -461,7 +465,7 @@ async function mark(write: Write, { operationId, kind, hubRunId: runId }: Operat
 async function store(write: Write, operation: OperationRow | undefined, settled: Settled): Promise<void> {
 	const { transaction, tables, atMs } = write;
 	const { state, run, lastError } = settled;
-	putManaged(write, run);
+	await putManaged(write, run);
 	if (operation !== undefined) {
 		const change = { state, updatedAtMs: atMs, ...(lastError === undefined ? {} : { lastError }) };
 		transaction.update(tables.operations, { operationId: operation.operationId }, change);

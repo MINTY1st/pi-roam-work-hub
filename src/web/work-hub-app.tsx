@@ -14,8 +14,18 @@ import { useEffect } from "react";
 import { BoardView } from "./board-view.tsx";
 import { DevflowView } from "./devflow-view.tsx";
 import { HandoffDrawer } from "./handoff-drawer.tsx";
-import { ApprovalCount, useOwnedHub } from "./hub-chrome.tsx";
-import { BackToChat, Choice, HandoffContext, HubContext, HubLink, hubPath, useHub, useTexts } from "./hub-kit.tsx";
+import { ApprovalCount } from "./hub-chrome.tsx";
+import {
+	BackToChat,
+	Choice,
+	HandoffContext,
+	HubContext,
+	HubLink,
+	hubPath,
+	useHub,
+	useOwnedHub,
+	useTexts,
+} from "./hub-kit.tsx";
 import { ProjectsView, ProjectView } from "./projects-view.tsx";
 import styles from "./work-hub.module.css";
 import type { WorkHubRoute } from "./work-hub-route.ts";

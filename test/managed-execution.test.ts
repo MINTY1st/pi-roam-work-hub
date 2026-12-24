@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sleep } from "@earendil-works/pi-roam/v1";
 import type { DevflowRunId } from "../src/contract.ts";
-import type { DevflowRun, GateDecisionDraft } from "../src/own.ts";
+import type { DevflowRun, GateDecisionDraft, Task } from "../src/own.ts";
 import { type Hub, OWNER, Provider, withFile, withHub } from "./execution-kit.ts";
 
 const invalid = { code: "invalid" };
@@ -251,4 +251,132 @@ it("T127 waits for no answer for ever, and leaves the owner able to stop the run
 			assert.deepEqual(provider.asked, ["start", "stop"]);
 		};
 		return withHub(path, [provider], work, { everyMs: 20, callMs: 50 });
+	}));
+
+const placed = ({ store }: Hub, column: Task["column"]) =>
+	store.snapshot.value.tasks
+		.filter((task) => task.column === column)
+		.sort((left, right) => left.order - right.order)
+		.map(({ title, order }) => [title, order]);
+const columnOf = ({ store }: Hub, run: DevflowRun) =>
+	store.snapshot.value.tasks.find(({ taskId }) => taskId === run.taskId)?.column;
+
+it("T143 leaves the task in the backlog while no provider is there, and moves it once one is", () =>
+	withFile(async (path) => {
+		await withHub(path, [], async (hub) => {
+			const run = await hub.start(await hub.task("Search"), "operation-1");
+			assert.deepEqual([run.executionState, columnOf(hub, run)], ["awaiting_provider", "backlog"]);
+		});
+		await withHub(path, [new Provider()], async (hub) => {
+			const [waiting = assert.fail("no run")] = hub.store.snapshot.value.devflows;
+			const run = await hub.shows(waiting.runId, ({ executionState }) => executionState === "running");
+			assert.equal(columnOf(hub, run), "in_progress");
+		});
+	}));
+
+it("T143 moves the task with its run: under way at the start, to review at the pull request", () =>
+	withFile((path) => {
+		const provider = new Provider();
+		return withHub(path, [provider], async (hub) => {
+			const run = await hub.start(await hub.task("Search"), "operation-1");
+			assert.equal(columnOf(hub, run), "in_progress", "in the transaction of the start");
+			await atGate(hub, provider, run);
+			assert.equal(columnOf(hub, run), "in_progress");
+			provider.reports.set(run.dispatchId ?? "", {
+				phase: "awaiting_approval",
+				artifactDigest: "v2",
+				currentStage: "pr",
+			});
+			await hub.shows(run.runId, ({ currentStage }) => currentStage === "pr");
+			assert.equal(columnOf(hub, run), "review");
+		});
+	}));
+
+it("T143 moves the task of a completed run to review, and leaves that of one that came to nothing", () =>
+	withFile((path) => {
+		const provider = new Provider();
+		return withHub(path, [provider], async (hub) => {
+			for (const [phase, column] of [
+				["completed", "review"],
+				["failed", "in_progress"],
+				["stopped", "in_progress"],
+			] as const) {
+				const run = await hub.start(await hub.task(phase), `operation-${phase}`);
+				await hub.shows(run.runId, ({ executionState }) => executionState === "running");
+				provider.reports.set(run.dispatchId ?? "", { phase });
+				await hub.shows(run.runId, ({ executionState }) => executionState === phase);
+				assert.equal(columnOf(hub, run), column, phase);
+			}
+		});
+	}));
+
+it("T143 moves no task for a manual run", () =>
+	withFile((path) =>
+		withHub(path, [], async (hub) => {
+			const taskId = await hub.task("By hand");
+			const { projectId } = hub.store.snapshot.value.tasks[0] ?? assert.fail("no task");
+			const { runId } = await hub.store.createDevflow({ projectId, taskId, title: "By hand" }, context);
+			await hub.store.updateDevflow({ runId, gateStatus: "awaiting_approval" }, context);
+			const { currentStage: stage } = hub.run(runId);
+			const draft = { runId, stage, action: "approve", note: "" } as const;
+			await hub.store.decideGate({ personId: OWNER, draft }, context);
+			assert.equal(columnOf(hub, hub.run(runId)), "backlog");
+		}),
+	));
+
+it("T143 still refuses an agent to move or delete the task that a managed run moved", () =>
+	withFile((path) =>
+		withHub(path, [new Provider()], async (hub) => {
+			const taskId = await hub.task("Search");
+			await hub.start(taskId, "operation-1");
+			const forbidden = { code: "forbidden" };
+			await assert.rejects(hub.store.updateTaskAsAgent({ taskId, column: "done" }, context), forbidden);
+			await assert.rejects(hub.store.deleteTaskAsAgent({ taskId }, context), forbidden);
+		}),
+	));
+
+it("T144 puts the task last in the column it moves to, the others there in their places", () =>
+	withFile((path) => {
+		const provider = new Provider();
+		return withHub(path, [provider], async (hub) => {
+			for (const title of ["First", "Second"])
+				await hub.store.updateTask({ taskId: await hub.task(title), column: "in_progress" }, context);
+			for (const title of ["Reviewed", "Read"])
+				await hub.store.updateTask({ taskId: await hub.task(title), column: "review" }, context);
+			const run = await hub.start(await hub.task("Search"), "operation-1");
+			assert.deepEqual(placed(hub, "in_progress"), [
+				["First", 0],
+				["Second", 1],
+				["Search", 2],
+			]);
+			await hub.shows(run.runId, ({ executionState }) => executionState === "running");
+			provider.reports.set(run.dispatchId ?? "", { phase: "completed" });
+			await hub.shows(run.runId, ({ executionState }) => executionState === "completed");
+			assert.deepEqual(placed(hub, "review"), [
+				["Reviewed", 0],
+				["Read", 1],
+				["Search", 2],
+			]);
+			assert.deepEqual(placed(hub, "in_progress"), [
+				["First", 0],
+				["Second", 1],
+			]);
+		});
+	}));
+
+it("T144 takes no task back that an owner moved on", () =>
+	withFile((path) => {
+		const provider = new Provider();
+		return withHub(path, [provider], async (hub) => {
+			for (const column of ["review", "done"] as const) {
+				const taskId = await hub.task(column);
+				const run = await hub.start(taskId, `operation-${column}`);
+				await hub.store.updateTask({ taskId, column }, context);
+				await atGate(hub, provider, run);
+				assert.equal(columnOf(hub, run), column);
+				provider.reports.set(run.dispatchId ?? "", { phase: "completed" });
+				await hub.shows(run.runId, ({ executionState }) => executionState === "completed");
+				assert.equal(columnOf(hub, run), column);
+			}
+		});
 	}));

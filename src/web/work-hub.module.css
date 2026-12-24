@@ -87,6 +87,8 @@
 
 /* A title may be long: its link wraps, where a button's label wouldn't. */
 .content .hubLink,
+.sidePane .hubLink,
+.gateRequest .hubLink,
 .drawer .hubLink {
 	block-size: auto;
 	max-inline-size: 100%;
@@ -688,4 +690,61 @@
 .railEntry {
 	justify-content: flex-start;
 	inline-size: 100%;
+}
+
+/* Beside a session's chat: one column, however wide the page around it is */
+
+.sidePane {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.sidePaneHead {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.sidePaneBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.sidePaneBar > .scrollRow {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+.sidePaneBody {
+	flex: 1;
+	min-block-size: 0;
+	overflow: hidden auto;
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow-wrap: anywhere;
+}
+
+.sidePane .projectRow {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* A gate in Pi Roam's own inbox */
+
+.gateRequest {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
 }

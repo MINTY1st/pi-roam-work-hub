@@ -4,15 +4,19 @@
 // methods' arguments do, and `domain.ts` checks what a schema can't say.
 
 import {
+	admin,
 	arr,
 	bool,
+	first,
 	int,
+	invalid,
 	lit,
 	method,
 	nul,
 	obj,
 	oneOf,
 	opt,
+	type RequestId,
 	Server,
 	SessionId,
 	type Static,
@@ -282,6 +286,26 @@ export const WorkHubSummary = obj({
 });
 export type WorkHubSummary = Static<typeof WorkHubSummary>;
 
+/** What a request in Pi Roam's own inbox says of the gate it asks about. */
+export const GateApprovalInput = obj({
+	runId: DevflowRunId,
+	projectId: ProjectId,
+	projectTitle: str({ max: LIMITS.title }),
+	runTitle: str({ max: LIMITS.title }),
+	stage: StageKey,
+	gateRevision: int({ min: 1 }),
+	managed: bool(),
+	mustFixCount: int({ min: 0 }),
+	stageSummary: str({ max: LIMITS.stageSummary }),
+	approvedGoal: union([str({ max: LIMITS.summary }), nul()]),
+	branch: str({ max: LIMITS.branch }),
+});
+export type GateApprovalInput = Static<typeof GateApprovalInput>;
+
+/** Why a gate's request has nothing left to ask. */
+export const InboxCloseReason = oneOf("decided", "stopped", "completed", "superseded", "gone");
+export type InboxCloseReason = Static<typeof InboxCloseReason>;
+
 /** Who executes managed runs: nobody (`unconfigured`), one provider, or too many to choose from (`conflict`). */
 export const ExecutionProviderStatus = obj({
 	state: oneOf("connected", "unconfigured", "conflict"),
@@ -455,6 +479,44 @@ export const GateDecisionDraft = obj({
 });
 export type GateDecisionDraft = Static<typeof GateDecisionDraft>;
 
+/** What answers a request: the owner's decision, or the hub's word that the gate is over without one. */
+export const GateApprovalAnswer = union([
+	obj({
+		kind: lit("decision"),
+		action: GateAction,
+		note: str({ max: LIMITS.text }),
+		operationId: opt(OperationIdInput),
+		overrideMustFix: opt(bool()),
+	}),
+	obj({ kind: lit("synced"), reason: InboxCloseReason }),
+]);
+export type GateApprovalAnswer = Static<typeof GateApprovalAnswer>;
+
+/** A gate that waits, in the owner's inbox of Pi Roam. Its texts are the fallback of the page's (`requestForm`). */
+export const GateApprovalRequest = workHubPlugin.request("gate-approval", {
+	version: 1,
+	input: GateApprovalInput,
+	answer: GateApprovalAnswer,
+	answeredBy: { atLeast: admin },
+	resolve: first(),
+	notice: false,
+	lasts: 30 * 86_400_000,
+	title: "Work Hub approval",
+	describe: ({ projectTitle, runTitle, stage }) => `${projectTitle} · ${runTitle} (${stage})`,
+	waiting: "Waiting for the owner to decide this pipeline gate",
+	validateAnswer: ({ managed, mustFixCount }, answer) => {
+		if (answer.kind === "synced") return;
+		if (answer.action === "request_changes" && answer.note.trim() === "")
+			throw invalid("args", "work-hub: requesting changes needs a reason");
+		if (answer.action === "approve" && managed && mustFixCount > 0)
+			throw invalid("args", "work-hub: must-fix findings block approval on managed runs");
+	},
+});
+
+/** A request that is still open though its gate is over: an owner's page answers it with the reason. */
+export const ClosingInboxRequest = obj({ requestId: str<RequestId>(), reason: InboxCloseReason });
+export type ClosingInboxRequest = Static<typeof ClosingInboxRequest>;
+
 export const HandoffDraft = obj({
 	title: Title,
 	/** The brief's own ID: a second project from the same brief is refused. */
@@ -515,11 +577,11 @@ export const OWNER_METHODS = {
 
 /** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
 export const WorkHubRemote = workHubPlugin.remote("hub", {
-	version: 4,
+	version: 5,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { snapshot: WorkHubSnapshot },
+	state: { snapshot: WorkHubSnapshot, closingInboxRequests: arr(ClosingInboxRequest) },
 	methods: { ...SHARED_METHODS, ...OWNER_METHODS },
 });
 

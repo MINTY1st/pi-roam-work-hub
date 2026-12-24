@@ -34,7 +34,7 @@ export async function allTasks({ transaction, tables }: Write): Promise<Task[]> 
 const inOrder = (left: Task, right: Task) => left.order - right.order || left.taskId.localeCompare(right.taskId);
 
 /** Writes `task` at `index` of its column (the end when undefined), and the others there whose place changed. */
-function placeTask({ transaction, tables }: Write, tasks: readonly Task[], task: Task, index?: number): void {
+export function placeTask({ transaction, tables }: Write, tasks: readonly Task[], task: Task, index?: number): void {
 	const others = tasks.filter(({ taskId, column }) => column === task.column && taskId !== task.taskId).sort(inOrder);
 	const column = others.toSpliced(index ?? others.length, 0, task);
 	for (const [order, placed] of column.entries())
