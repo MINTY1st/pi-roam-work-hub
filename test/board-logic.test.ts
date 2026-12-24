@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ProjectId } from "../src/contract.ts";
-import { projectTone } from "../src/domain/board-logic.ts";
+import { issueKeysOf, projectTone } from "../src/domain/board-logic.ts";
+import { aProject, aTask, task } from "./hub-data.ts";
 
 const project = (id: string) => id as ProjectId;
 
@@ -15,4 +16,30 @@ it("T095 a project's colour is one of six, always the same, and spread over the 
 		const tone = projectTone(project(id));
 		assert.ok(Number.isInteger(tone) && tone >= 1 && tone <= 6, id);
 	}
+});
+
+it("T096 a task's key is its number in its project, by its age, and stays when the task moves", () => {
+	const projects = [
+		aProject({ projectId: project("short"), briefId: "ABC-01" }),
+		aProject({ projectId: project("long"), briefId: "20261224-work-hub" }),
+		aProject({ projectId: project("none") }),
+	];
+	const tasks = [
+		aTask("late", { projectId: project("short"), createdAtMs: 3 }),
+		aTask("b", { projectId: project("short"), createdAtMs: 2 }),
+		aTask("a", { projectId: project("short"), createdAtMs: 2 }),
+		aTask("long", { projectId: project("long") }),
+		aTask("none", { projectId: project("none") }),
+	];
+	const keys = issueKeysOf(tasks, projects);
+	assert.deepEqual(Object.fromEntries(keys), {
+		a: "ABC-01 #1",
+		b: "ABC-01 #2",
+		late: "ABC-01 #3",
+		long: "20261224 #1",
+		none: "TASK-1",
+	});
+	const moved = tasks.toReversed().map((one, index) => ({ ...one, column: "done" as const, order: index }));
+	for (const [taskId, key] of keys) assert.equal(issueKeysOf(moved, projects).get(taskId), key);
+	assert.equal(issueKeysOf([aTask("lost", { projectId: project("gone") })], projects).get(task("lost")), "TASK-1");
 });
