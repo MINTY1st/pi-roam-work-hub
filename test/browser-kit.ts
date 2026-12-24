@@ -1,7 +1,7 @@
 // The hub in Chromium on a real server, for the browser tests: opening it, finding one's way, and what must hold there.
 import assert from "node:assert/strict";
 import { readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
@@ -54,6 +54,8 @@ type OpenOptions = {
 	readonly withProvider?: boolean;
 	readonly isQuick?: boolean;
 	readonly withChat?: boolean;
+	/** A temporary fixture directory handed to closed() for cleanup, never an installed plugin. */
+	readonly extraPlugin?: string;
 	readonly appearance?: AppearanceMode;
 };
 
@@ -67,6 +69,7 @@ export async function opened(viewport: Viewport, options: OpenOptions = {}): Pro
 	plugins = [hub];
 	if (isQuick) await quicken(hub);
 	if (withProvider) plugins.push(await providerPlugin(hub));
+	if (options.extraPlugin) plugins.push(options.extraPlugin);
 	const installed = withChat ? [...plugins, TEST_MODEL_PROVIDER] : plugins;
 	const started = await openPage({ plugins: installed, as: namedOwner, viewport }, context);
 	page = started;
@@ -228,7 +231,6 @@ export async function look(started: OpenedPage, name: string): Promise<void> {
 export async function assertQuiet({ browser, server }: OpenedPage): Promise<void> {
 	assert.deepEqual(await browser.leave(), []);
 	assert.deepEqual(browser.errors, []);
-
 	assert.deepEqual([server.errors, server.pageErrors], [[], []]);
 }
 
@@ -246,11 +248,11 @@ export async function styleOf(
 	pseudo?: string,
 ): Promise<Record<string, string>> {
 	return browser.evaluate(`(() => {
-  const element = document.querySelector(${JSON.stringify(selector)});
-  if (!element) throw new Error("No element for " + ${JSON.stringify(selector)});
-  const style = getComputedStyle(element, ${JSON.stringify(pseudo)});
-  return Object.fromEntries(${JSON.stringify(properties)}.map(name => [name, style.getPropertyValue(name) || style[name] || ""]));
- })()`);
+		const element = document.querySelector(${JSON.stringify(selector)});
+		if (!element) throw new Error("No element for " + ${JSON.stringify(selector)});
+		const style = getComputedStyle(element, ${JSON.stringify(pseudo)});
+		return Object.fromEntries(${JSON.stringify(properties)}.map(name => [name, style.getPropertyValue(name) || style[name] || ""]));
+	})()`);
 }
 
 /** Opens a finished turn. The same scripted worker stays available for follow-up questions. */
@@ -267,7 +269,7 @@ export async function chatOn(started: OpenedPage): Promise<{ session: SessionId 
 		"const total = 24;",
 		"```",
 		"",
-		"See the [index notes](#index).",
+		"See the [index notes](https://example.com/index).",
 	].join("\n");
 	const script = [callAnswer("codemode", { code: "return { entries: 24 };" }), answer, "The index is ready."];
 	const provider = await testModelProvider(server, { workspace, by: started.as, script }, context);
@@ -281,11 +283,65 @@ export async function chatOn(started: OpenedPage): Promise<{ session: SessionId 
 	return { session };
 }
 
-/** Only finite animations can settle; progress spinners, for example, never do. */
+/** Only finite time-based effects settle. Scroll timelines and spinners never finish. */
 export async function shot(started: OpenedPage, name: string): Promise<void> {
 	await started.browser.evaluate(`document.fonts.ready.then(() => true)`);
 	await started.browser.wait(
-		`document.getAnimations().every(animation => animation.playState !== "running" || animation.effect.getTiming().iterations === Infinity)`,
+		`document.getAnimations().every(animation => animation.timeline !== document.timeline || animation.playState !== "running" || animation.effect.getTiming().iterations === Infinity)`,
 	);
 	await look(started, name);
+}
+
+/** Chooses a view from the coding app's + menu. */
+export async function addView({ browser }: OpenedPage, part: string) {
+	await browser.click('[aria-label="Add a view"]');
+	await browser.click(`[data-coding-add-item="${part}"]`);
+	await browser.wait(`!document.querySelector('[role="menu"]')`);
+}
+
+/** Drops on a peer tab's first half or near a pane body's edge to make a split. */
+export async function dragTab(
+	{ browser }: OpenedPage,
+	tab: string,
+	target: string,
+	edge: "before" | "bottom" | "right",
+) {
+	const button = `${tab} [role="tab"]`;
+	await browser.settled(button);
+	const { x: left, y: top, width, height } = await browser.box(target);
+	const across = edge === "before" ? 8 : edge === "right" ? width - 24 : width / 2;
+	await browser.drag(button, left + across, top + (edge === "bottom" ? height - 24 : height / 2));
+}
+
+/** Selects a real local fixture in the file chooser opened by Attach, never an account file. */
+export async function attachFile({ browser }: OpenedPage, path = resolve("LICENSE")) {
+	await browser.call("Page.setInterceptFileChooserDialog", { enabled: true });
+	try {
+		await browser.evaluate(
+			`(() => {
+				const chooser = document.querySelector('input[type=file]');
+				chooser.removeAttribute("data-chosen");
+				chooser.addEventListener('click', () => chooser.dataset.chosen="", {once:true});
+			})()`,
+		);
+		await browser.click("[data-composer-attach]");
+		const document = await browser.call("DOM.getDocument");
+		assert.ok(document && typeof document === "object" && "root" in document);
+		const { root } = document;
+		assert.ok(root && typeof root === "object" && "nodeId" in root);
+		const input = await browser.call("DOM.querySelector", {
+			nodeId: root.nodeId,
+			selector: "input[type=file][data-chosen]",
+		});
+		assert.ok(
+			input && typeof input === "object" && "nodeId" in input && input.nodeId,
+			"Attach opened the file chooser",
+		);
+		await browser.call("DOM.setFileInputFiles", { nodeId: input.nodeId, files: [path] });
+		await browser.wait(
+			`document.querySelector('[data-message] [data-file-chip="name"]')?.textContent === ${JSON.stringify(basename(path))}`,
+		);
+	} finally {
+		await browser.call("Page.setInterceptFileChooserDialog", { enabled: false });
+	}
 }
