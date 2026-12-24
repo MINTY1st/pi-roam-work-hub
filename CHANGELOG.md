@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- Keyboard shortcuts on the Board to find, open, create and move tasks and change their priority. Press `?` for the list.
+- Drag a card to another column without starting a pipeline.
+- List view and Display settings for sorting tasks, choosing which details to show and hiding empty columns.
+- A section in the coding rail for the owner's active pipeline runs.
+- A choice of chat width: Standard, Wide or Full in **All of Pi Roam**.
+- A summary before each approval with the branch, PR, checks and links to the diff and checks when available.
+
+### Changed
+
+- The branch and pull request now sit together beside the approval controls. Selected views and appearance options use a shaded background instead of a blue inner border.
+- Preferences stay on this device. There is no server data migration.
+
+### Limitations
+
+- Dragging is for Board cards with a mouse only. There is no reordering within a column.
+- The rail shows at most five active runs. Open Approvals for the rest.
+- Diff and check links are for `github.com` only. Worktree paths are not shown.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added
