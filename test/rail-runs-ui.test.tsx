@@ -4,7 +4,7 @@ import { waitFor, within } from "@testing-library/dom";
 import type { DevflowRunId } from "../src/contract.ts";
 import type { DevflowRun, PrSyncSnapshot } from "../src/own.ts";
 import { hubPath } from "../src/web/hub-kit.tsx";
-import { aHub, aRun, closed, opened, Rail } from "./web-kit.tsx";
+import { aHub, aRun, closed, has, hub, opened, Rail } from "./web-kit.tsx";
 
 afterEach(closed);
 const GROUP = "[data-hub-rail-runs]";
@@ -81,4 +81,26 @@ it("T233 the rail shows only real branch, pull request, checks and session facts
 	assert.equal(unsynced.querySelectorAll("a").length, 2);
 	assert.doesNotMatch(unsynced.textContent ?? "", /PR|CI/);
 	assert.doesNotMatch(document.querySelector(GROUP)?.textContent ?? "", /—|不明|N\/A/);
+});
+
+it("T234 an empty group takes no space and five active runs leave a link for the rest", async () => {
+	const devflows = Array.from({ length: 7 }, (_, index) => runNamed(`run-${index}`));
+	await opened(aHub({ devflows }), { ...rail, language: "ja" });
+	await expectRows(5);
+	const more = document.querySelector(`${GROUP} a[href="${hubPath({ view: "devflow", runId: null })}"]`);
+	assert.equal(more?.textContent, "ほか 2 件");
+	hub.set(
+		aHub({
+			devflows: [
+				runNamed("Stopped", { managed: true, executionState: "stopped" }),
+				runNamed("Done", { gateStatus: "completed" }),
+			],
+		}),
+	);
+	await waitFor(() => assert.equal(has(GROUP), false));
+	hub.set(aHub({ devflows: [active] }));
+	await expectRows(1);
+	hub.set(aHub());
+	await waitFor(() => assert.equal(has(GROUP), false));
+	assert.equal(document.querySelector('[data-rail="body"]')?.textContent, "");
 });

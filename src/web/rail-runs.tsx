@@ -11,11 +11,12 @@ import { CopyFact, RunFactsLine, safePrUrl } from "./run-facts.tsx";
 
 /** A separate group, leaving the host's session rows and their menus intact. */
 export function RailRuns() {
+	const linkHref = useLinkHref();
 	const text = useTexts();
 	const label = useId();
 	const { hold } = useOwnedHub();
 	if (hold.kind !== "ready") return null;
-	const { rows } = railRunsOf(hold.held.data.snapshot);
+	const { rows, more } = railRunsOf(hold.held.data.snapshot);
 	if (rows.length === 0) return null;
 	return (
 		<SideNavigation.Root aria-labelledby={label} data-hub-rail-runs="">
@@ -25,6 +26,13 @@ export function RailRuns() {
 					{rows.map((row) => (
 						<RunRow key={row.run.runId} {...row} />
 					))}
+					{more === 0 ? null : (
+						<SideNavigation.Item>
+							<a className={styles.more} href={linkHref(hubPath({ view: "devflow", runId: null }))}>
+								{text("railMore", more)}
+							</a>
+						</SideNavigation.Item>
+					)}
 				</SideNavigation.List>
 			</SideNavigation.Group>
 		</SideNavigation.Root>

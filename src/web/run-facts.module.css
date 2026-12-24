@@ -64,3 +64,9 @@
 .details [data-tone="negative"] {
 	color: var(--semantic-color-text-negative);
 }
+.more {
+	display: block;
+	padding: 4px 6px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.75rem;
+}
