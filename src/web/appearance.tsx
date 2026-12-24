@@ -6,6 +6,7 @@ import { useLayoutEffect } from "react";
 import { messages } from "../i18n/messages.ts";
 import { workHubPlugin } from "../plugin.ts";
 import skin from "./appearance.module.css";
+import { SwitchChatWidth } from "./board-commands.ts";
 import { CHAT_WIDTHS, useChatWidth } from "./board-prefs.ts";
 import { useTexts } from "./hub-kit.tsx";
 import styles from "./work-hub.module.css";
@@ -42,7 +43,9 @@ export function AppearanceHold() {
 
 function AppliedAppearance() {
 	const [mode, choose] = useAppearance();
-	const [width] = useChatWidth();
+	const [width, chooseWidth] = useChatWidth();
+	const nextWidth = CHAT_WIDTHS[CHAT_WIDTHS.indexOf(width) + 1] ?? "standard";
+	useCommand(SwitchChatWidth, mode === "all" ? () => chooseWidth(nextWidth) : undefined);
 	useCommand(SwitchAppearance, () => choose(nextMode(mode)));
 	useLayoutEffect(() => {
 		if (mode !== "all") return;

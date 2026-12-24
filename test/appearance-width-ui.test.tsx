@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import skin from "../src/web/appearance.module.css";
 import { AppearanceSwitch } from "../src/web/appearance.tsx";
@@ -98,4 +99,54 @@ test("T245 hub and off suspend the chosen width; another person never reads it",
 		await guest.close(context);
 	}
 	assert.deepEqual(guest.errors, []);
+});
+
+function command(name: "appearance" | "chat-width") {
+	return commandsAt(document.activeElement).find(({ command }) => command === `minty.work-hub.${name}`);
+}
+
+test("T246 the chat width command cycles from any owner page only while the whole skin is active", async () => {
+	const page = await opened(aHub(), { address: "/", node: <AppearanceSwitch /> });
+	await page.screen.findByRole("group", { name: "Appearance" });
+	for (const width of ["wide", "full", "standard"]) {
+		const enabled = command("chat-width");
+		assert.ok(enabled);
+		enabled.handler.run(undefined);
+		await waitFor(() => assertWidth(width));
+	}
+	for (const mode of ["hub", "off"]) {
+		await select("appearance", mode);
+		assert.equal(command("chat-width"), undefined);
+	}
+	await closed();
+	await opened(aHub(), { owner: false, address: "/", node: <AppearanceSwitch /> });
+	assert.equal(command("chat-width"), undefined);
+});
+
+test("T247 existing v1 appearance choices still drive the skin independently of chat width", async () => {
+	const first = await opened(aHub());
+	await first.screen.findByRole("group", { name: "Appearance" });
+	await select("appearance", "hub");
+	const key = Object.keys(window.localStorage).find((name) => name.includes("minty.work-hub.appearance"));
+	assert.ok(key);
+	const saved = window.localStorage.getItem(key);
+	assert.ok(saved);
+	await closed();
+	for (const [value, next] of [
+		["all", "hub"],
+		["hub", "off"],
+		["off", "all"],
+	]) {
+		const storage = { [key]: JSON.stringify({ ...JSON.parse(saved), version: 1, value }) };
+		const page = await opened(aHub(), { storage });
+		await page.screen.findByRole("group", { name: "Appearance" });
+		assert.equal(document.querySelector("[data-hub-appearance]")?.getAttribute("data-hub-appearance"), value);
+		assert.equal(document.documentElement.classList.contains(skin.full), value === "all");
+		const toggle = command("appearance");
+		assert.ok(toggle);
+		toggle.handler.run(undefined);
+		await waitFor(() => assert.ok(document.querySelector(`[data-hub-appearance="${next}"]`)));
+		assert.deepEqual(widthClasses(), []);
+		await closed();
+	}
 });
