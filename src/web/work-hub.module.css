@@ -830,11 +830,30 @@
 		color: var(--wh-secondary);
 	}
 
-	[data-hub-skin] .navigation [aria-current="page"].hubLink {
-		--semantic-color-background-fill-secondary: var(--wh-selected);
+	/* What is chosen is a quiet fill, without the inner line of Elanor's secondary button. */
+	[data-hub-skin] .navigation [aria-current="page"].hubLink,
+	[data-hub-skin] .appearanceOptions button[aria-pressed="true"] {
+		--button-fill: var(--wh-selected);
+		--button-fill-hover: var(--wh-selected);
+		--button-fill-active: var(--wh-pressed);
+		box-shadow: none;
 		background: var(--wh-selected);
 		color: var(--wh-text);
 		font-weight: 500;
+	}
+
+	[data-hub-skin] .navigation .hubLink:focus-visible,
+	[data-hub-skin] .appearanceOptions button:focus-visible {
+		outline: 2px solid var(--wh-focus);
+		outline-offset: 1px;
+	}
+
+	/* Forced colours drop fills and shadows, so a line says what is chosen. */
+	@media (forced-colors: active) {
+		[data-hub-skin] .navigation [aria-current="page"].hubLink,
+		[data-hub-skin] .appearanceOptions button[aria-pressed="true"] {
+			border: 1px solid currentColor;
+		}
 	}
 
 	@media (width < 48rem) {

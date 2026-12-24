@@ -1,4 +1,4 @@
-// What the owner chose for this device: how the board shows its tasks. Each choice is kept on its own.
+// What the owner chose for this device: how the board shows its tasks, and how wide a chat is. Each choice is kept on its own.
 
 import { bool, obj, oneOf } from "@earendil-works/pi-roam/v1";
 import { plugin } from "@earendil-works/pi-roam/v1/web";
@@ -29,4 +29,12 @@ export const BoardDisplaySlot = pageSlot<BoardDisplay>("board-display", {
 			hidesEmptyColumns: bool(),
 		}),
 	},
+});
+
+export const CHAT_WIDTHS = ["standard", "wide", "full"] as const;
+export type ChatWidth = (typeof CHAT_WIDTHS)[number];
+
+export const ChatWidthSlot = pageSlot<ChatWidth>("chat-width", {
+	initial: "standard",
+	stored: { version: 1, schema: oneOf(...CHAT_WIDTHS) },
 });
