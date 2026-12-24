@@ -23,3 +23,31 @@ it("T193 next and previous follow the page's order, stop at its ends, and start 
 	for (const step of ["next", "previous", "up", "down", "left", "right"] as const)
 		assert.equal(neighbourOf([], null, step), undefined, step);
 });
+
+it("T194 up and down stay in the column of a lane, left and right pass over empty columns at the same height", () => {
+	const shown = [
+		at("a1", "backlog", "one"),
+		at("a2", "backlog", "one"),
+		at("a3", "backlog", "one"),
+		at("a4", "review", "one"),
+		at("a5", "review", "one"),
+		at("b1", "backlog", "two"),
+		at("b2", "in_progress", "two"),
+	];
+	const cases = [
+		["a1", "down", "a2"],
+		["a2", "up", "a1"],
+		["a3", "down", undefined],
+		["b1", "up", undefined],
+		["a2", "right", "a5"],
+		["a3", "right", "a5"],
+		["a5", "left", "a2"],
+		["a4", "right", undefined],
+		["a1", "left", undefined],
+		["b1", "right", "b2"],
+	] as const;
+	for (const [from, step, reached] of cases)
+		assert.equal(neighbourOf(shown, task(from), step), reached, `${from} ${step}`);
+	for (const step of ["up", "down", "left", "right"] as const)
+		assert.equal(neighbourOf(shown, null, step), undefined, step);
+});
