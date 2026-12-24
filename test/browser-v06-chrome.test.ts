@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage } from "@earendil-works/pi-roam/v1/testing";
-import { appearance, assertFits, assertQuiet, chatOn, closed, opened, styleOf } from "./browser-kit.ts";
+import { BRANCH, TASK, withGate } from "./browser-chrome-kit.ts";
+import { appearance, assertFits, assertQuiet, chatOn, closed, opened, press, styleOf } from "./browser-kit.ts";
 
 afterEach(closed);
 
@@ -159,4 +160,47 @@ it(
 		await checkColumn(started, 832 - 64);
 		await assertQuiet(started);
 	},
+);
+
+const GROUP = "[data-hub-rail-runs]";
+const ROW = "[data-hub-rail-run]";
+
+it("T259 the rail tracks a real gate from branch to PR and checks through completion", { skip: BROWSER_SKIP }, () =>
+	withGate(async ({ started, runId, publish, assertApproved }) => {
+		const { browser } = started;
+		await browser.wait(`document.querySelector('${ROW}')?.textContent.includes('Awaiting approval')`);
+		assert.match(await browser.text(GROUP), /Work Hub/);
+		assert.ok((await browser.text(ROW)).includes(TASK));
+		assert.ok((await browser.text(ROW)).includes(BRANCH));
+		assert.doesNotMatch(await browser.text(ROW), /PR Open|CI 1\/1/);
+		assert.deepEqual(
+			await browser.evaluate(
+				`[...document.querySelectorAll('[data-coding-section]')].map(section => section.dataset.codingSection).filter(name => /pinned-section|rail-runs|places/.test(name))`,
+			),
+			["pi.coding.pinned-section", "minty.work-hub.rail-runs", "pi.coding.places"],
+		);
+		await browser.evaluate(`document.querySelector('${GROUP}').dataset.live = 'yes'`);
+		await publish();
+		await browser.wait(`document.querySelector('${ROW}')?.textContent.includes('CI 1/1')`);
+		assert.match(await browser.text(ROW), /PR Open/);
+		assert.equal(await browser.evaluate(`document.querySelector('${GROUP}').dataset.live`), "yes");
+		await browser.evaluate(
+			`document.querySelector('[data-coding-sidebar]').style.setProperty('--rail-width', '240px')`,
+		);
+		await browser.settled("[data-coding-sidebar]");
+		assert.equal((await browser.box("[data-coding-sidebar]")).width, 240);
+		assert.equal(
+			await browser.evaluate(
+				`[...document.querySelectorAll('${GROUP}, ${ROW}, [data-coding-rail]')].every(element => element.scrollWidth <= element.clientWidth + 1)`,
+			),
+			true,
+		);
+		await browser.click(`${ROW} a[title]`);
+		await browser.wait(`document.querySelector('[data-hub-run="${runId}"]')`);
+		assert.ok((await browser.evaluate<string>("location.pathname")).includes(runId));
+		await press(started, "Approve & continue");
+		await assertApproved();
+		await press(started, "Back to chat");
+		await browser.wait(`document.querySelector('[data-coding-rail]') && !document.querySelector('${GROUP}')`);
+	}),
 );
