@@ -154,3 +154,39 @@ it("T228 sorting changes each group locally, leaving the hub and the side pane o
 	assert.deepEqual(order(), manual);
 	assert.equal(has("[data-hub-task-open]"), false);
 });
+
+async function toggle(menu: HTMLElement, name: string) {
+	const control = within(menu).queryByRole("switch", { name });
+	assert.ok(control, name);
+	const expected = control.getAttribute("aria-checked") !== "true";
+	fireEvent.click(control);
+	await waitFor(() => assert.equal(control.getAttribute("aria-checked"), String(expected)));
+}
+
+it("T229 Display switches control row and card metadata, empty groups, a change indicator and reset", async () => {
+	const page = await opened(sample);
+	await page.screen.findByText(detailed.title);
+	assert.equal(has("[data-hub-display-changed]"), false);
+	const menu = await openDisplay(page);
+	for (const name of ["Show priority", "Show due date", "Show tags", "Hide empty columns"]) await toggle(menu, name);
+	await closeDisplay();
+	assert.ok(
+		page.screen.getByRole("button", { name: "Display (changed)" }).querySelector("[data-hub-display-changed]"),
+	);
+	assert.doesNotMatch(textOf(first), /High|2001-01-01/);
+	assert.equal(textOf(`${first} [data-hub-tags]`), "speed, search, index +1");
+	assert.equal(all("[data-hub-column]").length, 2);
+	await chooseView("List");
+	assert.doesNotMatch(textOf(first), /High|2001-01-01/);
+	assert.equal(textOf(`${first} [data-hub-tags]`), "speed, search +2");
+	assert.equal(all("[data-hub-list-group]").length, 2);
+	const settings = await openDisplay(page);
+	fireEvent.click(within(settings).getByRole("button", { name: "Reset to defaults" }));
+	await waitFor(() => assert.equal(has("[data-hub-display-changed]"), false));
+	await closeDisplay();
+	assert.ok(page.screen.getByRole("button", { name: "Display" }));
+	assert.equal(has("[data-hub-tags]"), false);
+	assert.match(textOf(first), /High.*2001-01-01/);
+	assert.equal(all("[data-hub-list-group]").length, 4);
+	assert.deepEqual(hubCalls(page), []);
+});

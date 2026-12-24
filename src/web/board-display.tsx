@@ -1,9 +1,10 @@
-import { Button, SegmentedControl } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl, Switch } from "@earendil-works/elanor-react";
 import { Popover, usePopup } from "@earendil-works/pi-roam/v1/web";
-import { useContext } from "react";
+import { useContext, useId } from "react";
 import {
 	type BoardDisplay,
 	type BoardLayout,
+	DEFAULT_DISPLAY,
 	shownColumns,
 	TASK_SORTS,
 	type TaskSort,
@@ -53,18 +54,60 @@ function SortSwitch({ display, onChange }: DisplayProps) {
 	);
 }
 
+const switches = [
+	["showsPriority", "showPriority"],
+	["showsDue", "showDue"],
+	["showsTags", "showTags"],
+	["hidesEmptyColumns", "hideEmptyColumns"],
+] as const;
+
+function DisplaySwitches({ display, onChange }: DisplayProps) {
+	const text = useTexts();
+	const id = useId();
+	return switches.map(([field, label]) => (
+		<label key={field} htmlFor={id + field}>
+			{text(label)}
+			<Switch.Root
+				checked={display[field]}
+				id={id + field}
+				onCheckedChange={(checked) => onChange({ ...display, [field]: checked })}
+			>
+				<Switch.Thumb />
+			</Switch.Root>
+		</label>
+	));
+}
+
 export function DisplayMenu(props: DisplayProps) {
 	const text = useTexts();
 	const popup = usePopup();
+	const { display, onChange } = props;
+	const changed =
+		display.sort !== DEFAULT_DISPLAY.sort || switches.some(([field]) => display[field] !== DEFAULT_DISPLAY[field]);
 	return (
 		<Popover.Root popup={popup}>
-			<Popover.Trigger render={<Button aria-haspopup="dialog" density="compact" hierarchy="tertiary" />}>
+			<Popover.Trigger
+				render={
+					<Button
+						aria-label={text(changed ? "displayChanged" : "display")}
+						data-hub-display=""
+						aria-haspopup="dialog"
+						density="compact"
+						hierarchy="tertiary"
+					/>
+				}
+			>
 				{text("display")}
+				{changed ? <span aria-hidden="true" className={extras.dot} data-hub-display-changed="" /> : null}
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="end" sideOffset={4}>
 					<Popover.Popup aria-label={text("display")} className={extras.display}>
 						<SortSwitch {...props} />
+						<DisplaySwitches {...props} />
+						<Button density="compact" hierarchy="tertiary" onClick={() => onChange(DEFAULT_DISPLAY)}>
+							{text("resetDisplay")}
+						</Button>
 					</Popover.Popup>
 				</Popover.Positioner>
 			</Popover.Portal>
