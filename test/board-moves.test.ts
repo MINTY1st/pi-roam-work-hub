@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adjacentColumn, dropColumnOf, neighbourOf, type Position, steppedPriority } from "../src/domain/board-moves.ts";
+import {
+	adjacentColumn,
+	dropColumnOf,
+	neighbourOf,
+	type Position,
+	steppedPriority,
+} from "../src/domain/board-moves.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES } from "../src/own.ts";
 import { aTask, task } from "./hub-data.ts";
 
