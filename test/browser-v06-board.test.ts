@@ -107,11 +107,12 @@ it(
 		await browser.enter();
 		await browser.settled(drawer);
 		assert.ok((await browser.text(drawer)).includes(first.title));
+		const before = hub.snapshot.value.tasks;
 		for (const key of ["j", "]", "c"] as const) await typeKey(started, key);
 		await painted(started);
 		assert.equal(await browser.evaluate(`!!document.activeElement.closest('${drawer}')`), true);
 		assert.equal(await browser.evaluate(`!!document.querySelector('form[aria-label="New task"]')`), false);
-		assert.equal(hub.snapshot.value.tasks.find((task) => task.taskId === first.taskId)?.column, "backlog");
+		assert.deepEqual(hub.snapshot.value.tasks, before);
 		await closeDrawer(started);
 		await focusOn(started, first.taskId);
 		await typeKey(started, "]");
@@ -169,6 +170,7 @@ it(
 			hub,
 			first: { taskId },
 		} = await sample(true);
+		assert.equal(hub.snapshot.value.providerStatus.state, "connected");
 		assert.equal(hub.snapshot.value.providerStatus.providerCount, 1);
 		const before = hub.snapshot.value.devflows.map((run) => run.runId);
 		await typeKey(started, "j");
@@ -219,11 +221,8 @@ it("T255 a mouse drag previews the destination and appends a card exactly once",
 		assert.deepEqual([over.outlineWidth, over.outlineStyle], ["2px", "solid"]);
 		const chip = '[data-hub-drag-chip][aria-hidden="true"]';
 		const words = await browser.text(chip);
-		assert.ok(
-			words.includes(first.title) &&
-				words.includes(await browser.text(`${card(first.taskId)} [data-hub-issue-key]`)),
-			words,
-		);
+		const issue = await browser.text(`${card(first.taskId)} [data-hub-issue-key]`);
+		assert.ok(issue && words.includes(first.title) && words.includes(issue), words);
 		assert.equal(
 			await browser.evaluate(
 				`document.querySelector('${chip}').checkVisibility({ opacityProperty: true, visibilityProperty: true })`,
