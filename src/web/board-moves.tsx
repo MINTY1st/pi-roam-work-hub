@@ -11,9 +11,9 @@ import {
 	useState,
 } from "react";
 import type { TaskId } from "../contract.ts";
-import { adjacentColumn, neighbourOf, type Position, type Step } from "../domain/board-moves.ts";
-import type { Task, TaskColumn } from "../own.ts";
-import { MoveTaskLeft, MoveTaskRight, NextTask, PreviousTask } from "./board-commands.ts";
+import { adjacentColumn, neighbourOf, type Position, type Step, steppedPriority } from "../domain/board-moves.ts";
+import type { Task, TaskColumn, TaskPriority } from "../own.ts";
+import { LowerPriority, MoveTaskLeft, MoveTaskRight, NextTask, PreviousTask, RaisePriority } from "./board-commands.ts";
 import { useHub, useTexts } from "./hub-kit.tsx";
 import styles from "./work-hub.module.css";
 
@@ -62,7 +62,7 @@ function arrowOf(event: KeyboardEvent): Step | undefined {
 }
 
 type BoardRoot = RefObject<HTMLElement | null>;
-type Change = { readonly column: TaskColumn };
+type Change = { readonly column: TaskColumn } | { readonly priority: TaskPriority };
 type Follow = { readonly taskId: TaskId; readonly change: Change; readonly index: number };
 
 function useFollow(root: BoardRoot, tasks: readonly Task[]) {
@@ -72,7 +72,8 @@ function useFollow(root: BoardRoot, tasks: readonly Task[]) {
 		if (expected === null) return;
 		const { taskId, change, index } = expected;
 		const updated = tasks.find((task) => task.taskId === taskId);
-		if (updated && updated.column !== change.column) return;
+		if (updated && ("column" in change ? updated.column !== change.column : updated.priority !== change.priority))
+			return;
 		follow.current = null;
 		const shown = targetsOf(root.current, tasks);
 		const target = shown.find((row) => row.taskId === taskId) ?? shown[index] ?? shown[index - 1];
@@ -101,7 +102,10 @@ function useBoardChanges(root: BoardRoot) {
 		if (result.kind === "busy") return;
 		setPending(null);
 		if (result.kind === "failed") follow.current = null;
-		else setStatus(text("movedTo", title, change.column));
+		else
+			setStatus(
+				"column" in change ? text("movedTo", title, change.column) : text("prioritySet", title, change.priority),
+			);
 	};
 	return { send, pendingId, status, error: action.error };
 }
@@ -115,6 +119,10 @@ function useMoveKeys(changes: ReturnType<typeof useBoardChanges>) {
 		const column = adjacentColumn(task.column, by);
 		if (column !== undefined) return () => changes.send(task, { column });
 	};
+	const priority = (by: -1 | 1) =>
+		task ? () => changes.send(task, { priority: steppedPriority(task.priority, by) }) : undefined;
+	useCommand(RaisePriority, priority(1));
+	useCommand(LowerPriority, priority(-1));
 	useCommand(MoveTaskLeft, move(-1));
 	useCommand(MoveTaskRight, move(1));
 	return {

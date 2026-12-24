@@ -266,6 +266,7 @@ const english = {
 	columnField: "Column",
 	columnCount: (column: TaskColumn, count: number) => `${COLUMNS[column]} (${formatNumber(count)})`,
 	columnOf: (name: string) => `Column of ${name}`,
+	prioritySet: (title: string, priority: TaskPriority) => `Set ${title} priority to ${PRIORITIES[priority]}`,
 	movedTo: (title: string, column: TaskColumn) => `Moved ${title} to ${COLUMNS[column]}`,
 	moveTo: (name: string, column: TaskColumn) => `Move ${name} to ${COLUMNS[column]}`,
 	priority: (priority: TaskPriority) => PRIORITIES[priority],

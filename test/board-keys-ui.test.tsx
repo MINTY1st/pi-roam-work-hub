@@ -166,3 +166,20 @@ test("T206 brackets send only the new column, announce success, follow the snaps
 	right();
 	assert.equal(hubCalls(page).length, 2);
 });
+
+test("T210 p and Shift+p change just the focused priority and announce the new value", async () => {
+	const page = await openBoard();
+	press("p", "KeyP");
+	assert.deepEqual(hubCalls(page), []);
+	press("j", "KeyJ");
+	await onTask("one");
+	for (const [index, priority] of (["high", "urgent", "low", "urgent"] as const).entries()) {
+		const shiftKey = index === 3;
+		press(shiftKey ? "P" : "p", "KeyP", { shiftKey });
+		await settled(() => assert.deepEqual(hubCalls(page)[index], ["updateTask", { taskId: "one", priority }]));
+		await settled(() => assert.match(statusText(), new RegExp(`Task one.*${priority}`, "i")));
+		hub.set(aHub({ projects: [aProject()], tasks: [aTask("one", { priority })] }));
+		await settled(() => assert.ok(document.activeElement?.closest(`[data-priority="${priority}"]`)));
+	}
+	assert.equal(hubCalls(page).length, 4);
+});
