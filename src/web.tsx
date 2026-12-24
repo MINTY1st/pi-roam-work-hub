@@ -30,6 +30,7 @@ import { workHubPlugin } from "./plugin.ts";
 import { AppearanceHold, SkinAnswerFoot } from "./web/appearance.tsx";
 import { hubCommands, RailEntry, WorkHubPageHold } from "./web/hub-chrome.tsx";
 import { GateApprovalDescription, GateApprovalForm } from "./web/inbox-request-form.tsx";
+import { RailRuns } from "./web/rail-runs.tsx";
 import { hubBeside } from "./web/side-pane-entry.tsx";
 import { WorkHubAppView } from "./web/work-hub-app.tsx";
 import { workHubRoute } from "./web/work-hub-route.ts";
@@ -68,6 +69,8 @@ export default defineFacet((host, self) => {
 	});
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: workHubPlugin.id("rail-entry"), order: 20, component: RailEntry },
+		// Between Pinned (10) and the places (50). A title would show without any run.
+		{ slot: "body", part: workHubPlugin.id("rail-runs"), order: 30, component: RailRuns },
 	]);
 	switchesPage(self, WorkHubToolsKind, {
 		makeRow: CheckRow,

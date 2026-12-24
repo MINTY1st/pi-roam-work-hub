@@ -62,8 +62,8 @@ function Frame() {
 }
 
 /** The hub's section of the coding rail; the rail's own model is not needed to draw it. */
-export function Rail() {
-	const section = (useRegistry(CodingRailSections) ?? []).find(({ part }) => part === "minty.work-hub.rail-entry");
+export function Rail({ part: name = "rail-entry" }: { readonly part?: string }) {
+	const section = (useRegistry(CodingRailSections) ?? []).find(({ part }) => part === `minty.work-hub.${name}`);
 	if (section === undefined) return <p>No section</p>;
 	const Section = section.component as ComponentType;
 	return (

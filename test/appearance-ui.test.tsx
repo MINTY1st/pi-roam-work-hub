@@ -320,3 +320,100 @@ test("T162 StrictMode cleanup removes the root class and command on owner loss a
 	await closed();
 	assert.equal(element.classList.contains(skin.full), false);
 });
+
+const widths = () => ["chatWide", "chatFull"].filter((name) => skin[name] && root().classList.contains(skin[name]));
+const chosen = () => document.querySelector<HTMLElement>("[data-hub-chat-width]")?.dataset.hubChatWidth;
+const pressedWidths = () =>
+	[...document.querySelectorAll("[data-hub-chat-width-option]")].map((option) => [
+		option.textContent,
+		option.getAttribute("aria-pressed"),
+	]);
+const widthKey = () => Object.keys(window.localStorage).find((name) => name.includes("minty.work-hub.chat-width"));
+const widthCommand = () =>
+	commandsAt(document.activeElement).find(({ command }) => command === "minty.work-hub.chat-width");
+
+async function widen(width: string) {
+	const button = document.querySelector(`[data-hub-chat-width-option="${width}"]`);
+	assert.ok(button, width);
+	fireEvent.click(button);
+	await waitFor(() => assert.equal(chosen(), width));
+}
+
+test("T244 the owner chooses the chat's width under Appearance, one root class at most, and it is kept", async () => {
+	const page = await opened(aHub());
+	const group = within(await page.screen.findByRole("group", { name: "Chat width" }));
+	assert.equal(group.getAllByRole("button").length, 3);
+	const pressed = (width: string) => ["Standard", "Wide", "Full"].map((name) => [name, String(name === width)]);
+	assert.deepEqual([chosen(), widths(), pressedWidths()], ["standard", [], pressed("Standard")]);
+	await widen("wide");
+	assert.deepEqual([widths(), pressedWidths()], [["chatWide"], pressed("Wide")]);
+	await widen("full");
+	assert.deepEqual([widths(), pressedWidths()], [["chatFull"], pressed("Full")]);
+	await widen("standard");
+	assert.deepEqual(widths(), []);
+	await widen("wide");
+	const key = widthKey();
+	assert.ok(key);
+	const saved = window.localStorage.getItem(key);
+	assert.ok(saved);
+	const { version, value } = JSON.parse(saved);
+	assert.deepEqual([version, value], [1, "wide"]);
+	await closed();
+	assert.deepEqual(widths(), []);
+	await opened(aHub(), { storage: { [key]: saved } });
+	await waitFor(() => assert.deepEqual([chosen(), widths()], ["wide", ["chatWide"]]));
+});
+
+test("T245 without the whole of Pi Roam skinned the width is neither offered nor applied, but it is kept", async () => {
+	await opened(aHub());
+	await waitFor(() => assert.ok(app()));
+	await widen("full");
+	const key = widthKey();
+	assert.ok(key);
+	const saved = window.localStorage.getItem(key);
+	assert.ok(saved);
+	for (const mode of ["hub", "off"]) {
+		await choose(mode);
+		assert.deepEqual([chosen(), widths(), window.localStorage.getItem(key)], [undefined, [], saved]);
+		await choose("all");
+		assert.deepEqual([chosen(), widths()], ["full", ["chatFull"]]);
+	}
+	await closed();
+	const guest = await opened(aHub(), { owner: false, storage: { [key]: saved } });
+	await guest.screen.findByText(/not available/i);
+	assert.deepEqual([chosen(), widths(), widthCommand()], [undefined, [], undefined]);
+});
+
+test("T246 the command steps through the widths while the whole of Pi Roam is skinned, and else does nothing", async () => {
+	await opened(aHub());
+	await waitFor(() => assert.ok(app()));
+	for (const width of ["wide", "full", "standard"]) {
+		const step = widthCommand();
+		assert.ok(step);
+		step.handler.run(undefined);
+		await waitFor(() => assert.equal(chosen(), width));
+	}
+	for (const mode of ["hub", "off"]) {
+		await choose(mode);
+		assert.equal(widthCommand(), undefined);
+		assert.deepEqual(widths(), []);
+	}
+});
+
+test("T247 an appearance kept by 0.5.0 is read as it was", async () => {
+	await opened(aHub());
+	await waitFor(() => assert.ok(app()));
+	await choose("hub");
+	const key = Object.keys(window.localStorage).find((name) => name.includes("minty.work-hub.appearance"));
+	assert.ok(key);
+	const record = JSON.parse(window.localStorage.getItem(key) ?? "");
+	await closed();
+	for (const mode of APPEARANCE_MODES) {
+		await opened(aHub(), { storage: { [key]: JSON.stringify({ ...record, value: mode }) } });
+		await waitFor(() =>
+			assert.equal(document.querySelector<HTMLElement>("[data-hub-appearance]")?.dataset.hubAppearance, mode),
+		);
+		assert.deepEqual([app()?.dataset.hubSkin, full(), widths()], [hubSkin(mode), mode === "all", []]);
+		await closed();
+	}
+});

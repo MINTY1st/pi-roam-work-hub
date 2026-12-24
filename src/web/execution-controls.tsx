@@ -2,29 +2,15 @@
 // Stop, and what `gh` said of its pull request.
 
 import { Button, Chip, Form, Heading, Notice, Stack } from "@earendil-works/elanor-react";
-import {
-	BoltIcon,
-	ConfirmPopover,
-	ErrorLine,
-	RefreshIcon,
-	StopCircleIcon,
-	useAction,
-	WarningIcon,
-} from "@earendil-works/pi-roam/v1/web";
+import { BoltIcon, ConfirmPopover, ErrorLine, StopCircleIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import type { RepoKey } from "../contract.ts";
 import { latestRunForTask } from "../domain/board-logic.ts";
 import { isActiveManagedRun } from "../domain/devflow-logic.ts";
-import {
-	DEFAULT_PIPELINE_PRESET,
-	type DevflowRun,
-	type GateStatus,
-	LIMITS,
-	type PrSyncSnapshot,
-	type Task,
-} from "../own.ts";
+import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS, type Task } from "../own.ts";
 import { Gate } from "./gate-form.tsx";
 import { FormFoot, HubLink, newOperationId, PresetChoice, TextField, useHub, useTexts } from "./hub-kit.tsx";
+import { PrFacts, RunFacts } from "./run-facts.tsx";
 import styles from "./work-hub.module.css";
 
 const GATE_TONES = {
@@ -49,14 +35,6 @@ const EXECUTION_TONES = {
 	failed: "negative",
 } as const;
 
-const CI_TONES = {
-	passing: "positive",
-	failing: "negative",
-	pending: "warning",
-	none: "neutral",
-	unknown: "neutral",
-} as const;
-
 const REPO_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/;
 
 /** The colour of a run that needs the owner, or undefined. */
@@ -68,22 +46,29 @@ export function urgentTone({ managed, executionState, gateStatus }: DevflowRun) 
 	return isUrgent ? tone : undefined;
 }
 
-export function GateChip({ status }: { readonly status: GateStatus }) {
+type Density = { readonly density?: "compact" };
+
+export function GateChip({ status, ...density }: { readonly status: GateStatus } & Density) {
 	const text = useTexts();
 	return (
-		<Chip.Root semantic={GATE_TONES[status]} variant="soft">
+		<Chip.Root {...density} semantic={GATE_TONES[status]} variant="soft">
 			<Chip.Label>{text("gateStatus", status)}</Chip.Label>
 		</Chip.Root>
 	);
 }
 
 /** How far a run is: what its provider said last, or for a manual one its gate. */
-export function RunStateChip({ run }: { readonly run: DevflowRun }) {
+export function RunStateChip({ run, ...density }: { readonly run: DevflowRun } & Density) {
 	const text = useTexts();
 	const { managed, executionState, gateStatus } = run;
-	if (!managed) return <GateChip status={gateStatus} />;
+	if (!managed) return <GateChip {...density} status={gateStatus} />;
 	return (
-		<Chip.Root data-hub-execution-state={executionState} semantic={EXECUTION_TONES[executionState]} variant="soft">
+		<Chip.Root
+			{...density}
+			data-hub-execution-state={executionState}
+			semantic={EXECUTION_TONES[executionState]}
+			variant="soft"
+		>
 			<Chip.Label>{text("executionState", executionState)}</Chip.Label>
 		</Chip.Root>
 	);
@@ -144,7 +129,7 @@ export function RunControls({ run }: { readonly run: DevflowRun }) {
 			)}
 			{managed ? <ProviderNotice run={run} /> : null}
 			{lastError === null ? null : <ErrorLine text={lastError} />}
-			<PrSyncRow run={run} />
+			<RunFacts run={run} />
 			{isAtGate ? <Gate key={`${currentStage}-${gateRevision}`} run={run} /> : null}
 			{isActiveManagedRun(run) && executionState !== "stopping" ? <StopRun run={run} /> : null}
 		</>
@@ -278,65 +263,5 @@ function StartFieldList({ fields: { goal, preset, repository, branch }, onChange
 				value={branch}
 			/>
 		</>
-	);
-}
-
-/** What `gh` said of the run's pull request, and the button that asks it again. */
-function PrSyncRow({ run: { runId, prUrl, prSync } }: { readonly run: DevflowRun }) {
-	const text = useTexts();
-	const { hub } = useHub();
-	const action = useAction();
-	if (prUrl === null) return null;
-	return (
-		<Stack align="stretch" gap="xSmall">
-			<div className={styles.prSyncRow}>
-				{prSync === null ? null : (
-					<>
-						<PrFacts prSync={prSync} />
-						<span className={styles.muted}>{text("checkedAt", prSync.checkedAtMs)}</span>
-					</>
-				)}
-				<Button
-					density="compact"
-					hierarchy="tertiary"
-					iconStart={<RefreshIcon />}
-					onClick={() => void action.run((context) => hub.syncPrStatus({ runId }, context))}
-					pending={action.pending}
-				>
-					{text("syncPr")}
-				</Button>
-			</div>
-			{action.error === undefined ? null : <ErrorLine text={action.error} />}
-		</Stack>
-	);
-}
-
-type Fact = { readonly label: string; readonly tone: "neutral" | "positive" | "warning" | "negative" };
-
-function PrFacts({ prSync }: { readonly prSync: PrSyncSnapshot }) {
-	const text = useTexts();
-	const { status, prState, isDraft, ciStatus, mergeConflict } = prSync;
-	const facts: Fact[] = [];
-	if (status === "synced") {
-		const state = prState === "open" && isDraft ? "draft" : prState;
-		if (state !== undefined)
-			facts.push({ label: text("prStateLabel", state), tone: state === "merged" ? "positive" : "neutral" });
-		facts.push({ label: text("ciStatusLabel", ciStatus), tone: CI_TONES[ciStatus] });
-	} else facts.push({ label: text("prSyncFallback", status), tone: "warning" });
-	const hasConflict = status === "synced" && mergeConflict === "conflicting";
-	return (
-		<span className={styles.prSyncRow} data-hub-pr={status}>
-			{facts.map(({ label, tone }) => (
-				<Chip.Root data-hub-pr-fact="" density="compact" key={label} semantic={tone} variant="soft">
-					<Chip.Label>{label}</Chip.Label>
-				</Chip.Root>
-			))}
-			{hasConflict ? (
-				<Chip.Root data-hub-pr-fact="" density="compact" semantic="negative" variant="soft">
-					<WarningIcon />
-					<Chip.Label>{text("mergeConflictLabel")}</Chip.Label>
-				</Chip.Root>
-			) : null}
-		</span>
 	);
 }

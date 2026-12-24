@@ -1,23 +1,11 @@
 // The pipeline runs: those that need the owner first, each with its stages, its checks and the owner's gate.
 
-import {
-	Button,
-	ButtonLink,
-	Card,
-	Chip,
-	CopyButton,
-	Form,
-	Heading,
-	Meter,
-	Stack,
-	Text,
-} from "@earendil-works/elanor-react";
-import { AddIcon, FolderOpenIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
+import { Button, Card, Chip, CopyButton, Form, Heading, Meter, Stack, Text } from "@earendil-works/elanor-react";
+import { AddIcon, FolderOpenIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { defaultSelectedStage } from "../domain/board-logic.ts";
 import { isActiveManagedRun, runStatus, sortedRuns } from "../domain/devflow-logic.ts";
-import { isHttpsUrl } from "../domain/domain.ts";
 import { DEFAULT_PIPELINE_PRESET, type DevflowRun, LIMITS, type StageKey } from "../own.ts";
 import { RunControls, RunStateChip, urgentTone } from "./execution-controls.tsx";
 import {
@@ -31,7 +19,6 @@ import {
 	RemoveButton,
 	Section,
 	SessionField,
-	SessionLink,
 	TextField,
 	useHub,
 	useTexts,
@@ -142,7 +129,6 @@ function RunCard({ run, isInProject = false }: RunCardProps) {
 				<Stepper current={currentStage} onSelect={onSelect} selected={selected} stages={stages} title={title} />
 				<StageDetailPane onSelect={onSelect} run={run} selected={selected} />
 				<RunChecks run={run} />
-				<RunLinks run={run} />
 				<RunControls run={run} />
 				<Decisions run={run} />
 			</Stack>
@@ -268,40 +254,6 @@ function RunChecks({ run }: { readonly run: DevflowRun }) {
 			<Chip.Root data-hub-must-fix={mustFixCount} semantic={mustFixCount > 0 ? "warning" : "neutral"} variant="soft">
 				<Chip.Label>{text("mustFix", mustFixCount)}</Chip.Label>
 			</Chip.Root>
-		</Stack>
-	);
-}
-
-function RunLinks({ run }: { readonly run: DevflowRun }) {
-	const text = useTexts();
-	const { branch, prUrl, sessionId } = run;
-	return (
-		<Stack align="center" direction="row" gap="small" wrap="wrap">
-			{branch === "" ? null : (
-				<>
-					<code className={styles.branch}>{branch}</code>
-					<CopyButton
-						aria-label={text("copyBranch")}
-						copiedLabel={text("copied")}
-						density="compact"
-						errorLabel={text("copyFailed")}
-						value={branch}
-					/>
-				</>
-			)}
-			{prUrl !== null && isHttpsUrl(prUrl) ? (
-				<ButtonLink
-					density="compact"
-					hierarchy="tertiary"
-					href={prUrl}
-					iconStart={<OpenInNewIcon />}
-					rel="noopener noreferrer"
-					target="_blank"
-				>
-					{text("openPr")}
-				</ButtonLink>
-			) : null}
-			<SessionLink sessionId={sessionId} />
 		</Stack>
 	);
 }

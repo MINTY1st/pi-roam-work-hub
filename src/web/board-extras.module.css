@@ -91,11 +91,11 @@
 
 @media (forced-colors: active) {
 	.dropColumn[data-hub-drop="over"] {
-		outline-color: Highlight;
+		outline-width: 3px;
 	}
 
 	.movable[data-hub-dragging] {
-		outline: 1px dashed CanvasText;
+		outline: 1px dashed;
 	}
 }
 
