@@ -253,6 +253,15 @@ it("T138 the README names every setting and the providers' contract, and no view
 	assert.doesNotMatch(readme, /\bOverview\b|\btimeline\b|nothing to configure|makes no requests/i);
 });
 
+it("T156 the README tells of the hub beside the chat, Pi Roam's inbox and the column that follows a run", () => {
+	assert.equal(manifest.version, "0.3.0");
+	const [, has = ""] = read("README.md").split("\n## What it has\n");
+	const [features = ""] = has.split("\n## ");
+	assert.match(features, /\n- \*\*Beside the chat\.\*\* [^\n]*Add a view/);
+	assert.match(features, /\n- \*\*In Pi Roam's inbox\.\*\* [^\n]*Open in Work Hub/);
+	assert.match(features, /\n- \*\*Tasks that follow their pipeline\.\*\* [^\n]*In progress[^\n]*Review/);
+});
+
 it("T073 checks the types of src/ and test/, and Pi Roam's plugin check finds nothing new", () => {
 	assert.deepEqual(JSON.parse(read("tsconfig.json")), {
 		extends: "@earendil-works/pi-roam/tsconfig.plugin.json",

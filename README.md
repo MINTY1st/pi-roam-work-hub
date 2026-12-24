@@ -25,6 +25,9 @@ Three screens: Board, Projects and Approvals.
 - **Approvals.** The inbox of every project's pipeline runs, those that need you first. A run goes through the stages of its preset (see below). Each run shows its tests, its must-fix findings and its pull request. When a run waits for approval, the owner approves it or requests changes with a note.
 - **Brief intake.** Paste notes, meeting minutes or a chat brainstorm in Markdown. List items under a Specs, Decisions or Tasks heading, and check boxes anywhere, become a project's specs, decision records and tasks. The preview follows as you type, and you can correct it before you create the project. It can record a pipeline run too.
 - **Pipelines from a task.** Start one in the drawer of a Backlog task, then approve it, request changes or stop it there or in the inbox. See [Pipelines that a provider executes](#pipelines-that-a-provider-executes).
+- **Tasks that follow their pipeline.** A managed run moves its task to In progress when a provider takes it up, and to Review when it reaches the PR stage or completes. It never moves a task back, and never to Done: that stays with you.
+- **In Pi Roam's inbox.** The gate of a managed run also waits in Pi Roam's own Inbox, for the owner who started the run. Decide it there, or press **Open in Work Hub** for the whole run. A gate decided in one place is over in the other.
+- **Beside the chat.** In a session, press **+** (Add a view) and pick **Work Hub**. The board, the projects and the approvals open next to the conversation, with the session's own tasks first.
 - **Pull requests as they are.** A run with a GitHub pull request shows its state, its checks and whether it conflicts.
 
 The entry in the title bar, and the one in the coding rail, show how many approvals wait. The texts are in English and Japanese. On a phone the board shows one column at a time.
@@ -155,6 +158,7 @@ What is found has the project's title and status, the number of tasks in each co
 - The hub runs no tests and no stage by itself. Agents or a provider report progress, and the owner decides.
 - A project's diagram is stored, and agents can read and write it, but no screen shows it.
 - A provider is asked how a run is every 15 seconds.
+- Only a person can answer a request in Pi Roam's Inbox. When a gate is decided in Work Hub or its run ends, the request there closes as soon as the owner has a Pi Roam page open.
 - Deleting a project deletes its tasks and pipeline runs. There is no undo.
 - Tested on Linux. macOS and Windows are not verified.
 
