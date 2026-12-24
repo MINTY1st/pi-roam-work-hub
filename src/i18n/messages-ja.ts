@@ -141,6 +141,7 @@ export const japanese: WorkHubMessages = {
 	newSpec: "新しい仕様",
 	specDetail: "詳細",
 	noSpecs: "確定した仕様はまだありません。",
+	noSpecDetail: "詳細はありません。",
 	adrs: "判断ログ",
 	newAdr: "新しい判断",
 	adrFilter: "表示する判断",

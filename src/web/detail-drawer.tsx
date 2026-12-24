@@ -1,18 +1,21 @@
 // Something's details over the page: a sheet at its right, or on a phone from its bottom, with what can be done to it.
 
-import { Chip, Drawer, IconButton, Stack } from "@earendil-works/elanor-react";
+import { Card, Chip, Drawer, Form, IconButton, Stack } from "@earendil-works/elanor-react";
 import { CloseIcon, EditIcon, ErrorLine, useAction, useNarrowViewport, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useState } from "react";
+import type { ProjectId } from "../contract.ts";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
-import { TASK_COLUMNS, type Task } from "../own.ts";
+import { LIMITS, type Project, type Spec, TASK_COLUMNS, type Task } from "../own.ts";
 import {
 	Choice,
+	FormFoot,
 	HubLink,
 	optionsOf,
 	ProjectBadge,
 	RemoveButton,
 	type RemoveButtonProps,
 	SessionLink,
+	TextField,
 	useHub,
 	useTexts,
 } from "./hub-kit.tsx";
@@ -114,9 +117,10 @@ type TaskDetailProps = {
 };
 
 function TaskDetail({ task, issueKey, onDeleted }: TaskDetailProps) {
+	const text = useTexts();
 	const { hub } = useHub();
 	const [isEditing, setIsEditing] = useState(false);
-	const { taskId, projectId, title } = task;
+	const { taskId, projectId, title, description } = task;
 	const onDelete: RemoveButtonProps["onConfirm"] = async (context) => {
 		await hub.deleteTask({ taskId }, context);
 		onDeleted();
@@ -132,7 +136,7 @@ function TaskDetail({ task, issueKey, onDeleted }: TaskDetailProps) {
 				<TaskForm onClose={() => setIsEditing(false)} projectId={projectId} task={task} />
 			) : (
 				<>
-					<Description task={task} />
+					<Written label={text("description")} missing={text("noDescription")} words={description} />
 					<TaskProperties task={task} />
 				</>
 			)}
@@ -158,13 +162,13 @@ function DetailActions({ name, onEdit, onDelete }: DetailActionsProps) {
 	);
 }
 
-function Description({ task: { description } }: { readonly task: Task }) {
-	const text = useTexts();
+type WrittenProps = { readonly label: string; readonly words: string; readonly missing: string };
+
+/** A long text as it was written, or that there is none. */
+function Written({ label, words, missing }: WrittenProps) {
 	return (
-		<section aria-label={text("description")} className={styles.drawerText}>
-			<p className={description === "" ? styles.muted : styles.written}>
-				{description === "" ? text("noDescription") : description}
-			</p>
+		<section aria-label={label}>
+			<p className={words === "" ? styles.muted : styles.written}>{words === "" ? missing : words}</p>
 		</section>
 	);
 }
@@ -247,4 +251,87 @@ function Schedule({ task }: { readonly task: Task }) {
 	const days = dueDate === null ? `${startDate} –` : text("range", startDate ?? dueDate, dueDate);
 	const isOverdue = isTaskOverdue(task, localDay(new Date()));
 	return <span className={isOverdue ? styles.late : undefined}>{days}</span>;
+}
+
+type SpecDetailDrawerProps = { readonly detail: Detail<string>; readonly project: Project };
+
+export function SpecDetailDrawer({ detail, project }: SpecDetailDrawerProps) {
+	const { projectId, specs } = project;
+	const spec = specs.find(({ specId }) => specId === detail.shownId);
+	return (
+		<DetailDrawer detail={detail} kind="spec">
+			{spec === undefined ? null : (
+				<SpecDetail
+					key={spec.specId}
+					onDeleted={() => detail.onOpenChange(false)}
+					projectId={projectId}
+					spec={spec}
+				/>
+			)}
+		</DetailDrawer>
+	);
+}
+
+type SpecDetailProps = {
+	readonly projectId: ProjectId;
+	readonly spec: Spec;
+	readonly onDeleted: () => void;
+};
+
+function SpecDetail({ projectId, spec, onDeleted }: SpecDetailProps) {
+	const text = useTexts();
+	const { hub } = useHub();
+	const [isEditing, setIsEditing] = useState(false);
+	const { specId, title, detail } = spec;
+	const onDelete: RemoveButtonProps["onConfirm"] = async (context) => {
+		await hub.removeSpec({ projectId, specId }, context);
+		onDeleted();
+	};
+	return (
+		<>
+			<DetailHead
+				actions={<DetailActions name={title} onDelete={onDelete} onEdit={() => setIsEditing(true)} />}
+				title={title}
+			/>
+			{isEditing ? (
+				<SpecForm onClose={() => setIsEditing(false)} projectId={projectId} spec={spec} />
+			) : (
+				<Written label={text("specDetail")} missing={text("noSpecDetail")} words={detail} />
+			)}
+		</>
+	);
+}
+
+type SpecFormProps = {
+	readonly projectId: ProjectId;
+	/** The spec to change; without it, a new one. */
+	readonly spec?: Spec;
+	readonly onClose: () => void;
+};
+
+export function SpecForm({ projectId, spec, onClose }: SpecFormProps) {
+	const text = useTexts();
+	const { hub } = useHub();
+	const action = useAction();
+	const [title, setTitle] = useState(spec?.title ?? "");
+	const [detail, setDetail] = useState(spec?.detail ?? "");
+	const submit = async () => {
+		const draft = { specId: spec?.specId, title: title.trim(), detail };
+		const put = await action.run((context) => hub.putSpec({ projectId, spec: draft }, context));
+		if (put.kind === "done") onClose();
+	};
+	return (
+		<Card className={styles.surfaceCard}>
+			<Form
+				aria-label={spec === undefined ? text("newSpec") : text("edit", spec.title)}
+				onFormSubmit={() => void submit()}
+			>
+				<Stack align="stretch" gap="medium">
+					<TextField label={text("titleField")} max={LIMITS.title} onChange={setTitle} required value={title} />
+					<TextField label={text("specDetail")} max={LIMITS.text} onChange={setDetail} rows={8} value={detail} />
+					<FormFoot act={text("save")} action={action} disabled={title.trim() === ""} onCancel={onClose} />
+				</Stack>
+			</Form>
+		</Card>
+	);
 }

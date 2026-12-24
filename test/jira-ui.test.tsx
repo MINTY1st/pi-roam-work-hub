@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import { aHub, aProject, aTask, closed, has, hub, hubCalls, opened, task } from "./web-kit.tsx";
+import { aHub, aProject, aTask, closed, has, hub, hubCalls, opened, PROJECT, task } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -100,4 +100,33 @@ it("T100 a task's drawer changes its status, saves its form, deletes it after a 
 	drawer = await openDrawer(page, "Task two", TASK_DRAWER);
 	hub.set(aHub({ projects: [aProject()], tasks: [detailed] }));
 	await isClosed(TASK_DRAWER);
+});
+
+const SPEC_DRAWER = '[data-hub-drawer="spec"]';
+const SPEC = { specId: "spec-1", title: "Answers in 200 ms", detail: "At the 95th percentile\n".repeat(20) };
+
+it("T101 a settled spec's card opens its whole text in a drawer, which edits, deletes and closes", async () => {
+	const other = { specId: "spec-2", title: "Works offline", detail: "" };
+	const page = await opened(aHub({ projects: [aProject({ specs: [SPEC, other] })] }), {
+		route: { view: "project", projectId: PROJECT, tab: "knowledge" },
+	});
+	let drawer = await openDrawer(page, SPEC.title, SPEC_DRAWER);
+	assert.ok(textOf(SPEC_DRAWER).includes(SPEC.detail));
+	fireEvent.click(drawer.getByRole("button", { name: `Edit ${SPEC.title}` }));
+	const form = within(await drawer.findByRole("form", { name: `Edit ${SPEC.title}` }));
+	fireEvent.input(form.getByRole("textbox", { name: "Detail" }), { target: { value: "Always" } });
+	fireEvent.click(form.getByRole("button", { name: "Save" }));
+	await waitFor(() => assert.equal(has(`${SPEC_DRAWER} form`), false), SOON);
+	const spec = { ...SPEC, detail: "Always" };
+	assert.deepEqual(hubCalls(page), [["putSpec", { projectId: PROJECT, spec }]]);
+
+	fireEvent.click(drawer.getByRole("button", { name: `Delete ${SPEC.title}` }));
+	fireEvent.click(await page.screen.findByRole("button", { name: "Delete" }));
+	await isClosed(SPEC_DRAWER);
+	assert.deepEqual(hubCalls(page)[1], ["removeSpec", { projectId: PROJECT, specId: "spec-1" }]);
+
+	drawer = await openDrawer(page, other.title, SPEC_DRAWER);
+	assert.match(textOf(SPEC_DRAWER), /No detail written/);
+	fireEvent.click(drawer.getByRole("button", { name: "Close" }));
+	await isClosed(SPEC_DRAWER);
 });

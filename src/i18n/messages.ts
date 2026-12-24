@@ -164,6 +164,7 @@ const english = {
 	newSpec: "New spec",
 	specDetail: "Detail",
 	noSpecs: "No specs settled yet.",
+	noSpecDetail: "No detail written.",
 	adrs: "Decision log",
 	newAdr: "New decision",
 	adrFilter: "Show decisions",
