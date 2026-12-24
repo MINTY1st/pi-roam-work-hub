@@ -3,18 +3,24 @@ import assert from "node:assert/strict";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until } from "@earendil-works/pi-roam/v1";
+import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	callAnswer,
+	ids,
 	type OpenedPage,
 	openPage,
 	owner,
 	SHOTS,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
 	thingsStore,
 	type Viewport,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { WorkHubRemote } from "../src/own.ts";
+import type { AppearanceMode } from "../src/web/appearance.tsx";
 import { pluginCopy, providerPlugin, quicken } from "./plugin-copy.ts";
 
 /** Keeps the page's sockets, so a test can cut them. */
@@ -44,20 +50,33 @@ const namedOwner: typeof owner = async (server, given) => {
 	return owner(server, given);
 };
 
+type OpenOptions = {
+	readonly withProvider?: boolean;
+	readonly isQuick?: boolean;
+	readonly withChat?: boolean;
+	readonly appearance?: AppearanceMode;
+};
+
 /**
  * Opens the chat, with the hub installed and, when asked, a provider that executes its managed runs, which `isQuick`
  * has it asked at once instead of at the hub's own pace.
  */
-export async function opened(viewport: Viewport, { withProvider = false, isQuick = false } = {}): Promise<OpenedPage> {
+export async function opened(viewport: Viewport, options: OpenOptions = {}): Promise<OpenedPage> {
+	const { withProvider, isQuick, withChat } = options;
 	const hub = await pluginCopy();
 	plugins = [hub];
 	if (isQuick) await quicken(hub);
 	if (withProvider) plugins.push(await providerPlugin(hub));
-	const started = await openPage({ plugins, as: namedOwner, viewport }, context);
+	const installed = withChat ? [...plugins, TEST_MODEL_PROVIDER] : plugins;
+	const started = await openPage({ plugins: installed, as: namedOwner, viewport }, context);
 	page = started;
 	await started.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_SOCKETS });
 	await started.open("/");
 	await started.browser.wait(`document.querySelector('${ENTRY}')`);
+	if (options.appearance) {
+		await started.browser.click(ENTRY);
+		await appearance(started, options.appearance);
+	}
 	return started;
 }
 
@@ -68,7 +87,7 @@ export async function providerCalls(): Promise<string[]> {
 }
 
 /** A session of the owner's, made as the page's own "New session" does. */
-export async function sessionOn({ server, as }: OpenedPage, name: string): Promise<SessionId> {
+export async function sessionOn({ server, as }: OpenedPage, name: string, provider?: ProviderId): Promise<SessionId> {
 	return server.host.root(async (within) => {
 		const things = await within.get(Things, {});
 		const { workspace } = await makeWorkspace(
@@ -77,7 +96,10 @@ export async function sessionOn({ server, as }: OpenedPage, name: string): Promi
 			{
 				workspace: await things.pi({}, within),
 				name,
-				input: { model: null, location: null },
+				input: {
+					model: provider ? { provider, model: ids.model("faux-1"), thinking: "off" } : null,
+					location: null,
+				},
 				by: { kind: "person", person: as.person },
 			},
 			within,
@@ -206,5 +228,64 @@ export async function look(started: OpenedPage, name: string): Promise<void> {
 export async function assertQuiet({ browser, server }: OpenedPage): Promise<void> {
 	assert.deepEqual(await browser.leave(), []);
 	assert.deepEqual(browser.errors, []);
+
 	assert.deepEqual([server.errors, server.pageErrors], [[], []]);
+}
+
+/** Selects the mode from the open hub, including on a phone's scrolling navigation. */
+export async function appearance({ browser }: OpenedPage, mode: AppearanceMode): Promise<void> {
+	await browser.click(`[data-hub-appearance-option="${mode}"]`);
+	await browser.wait(`document.querySelector('[data-hub-appearance="${mode}"]')`);
+}
+
+/** A snapshot of computed properties, including custom properties and pseudo-elements. */
+export async function styleOf(
+	{ browser }: OpenedPage,
+	selector: string,
+	properties: readonly string[],
+	pseudo?: string,
+): Promise<Record<string, string>> {
+	return browser.evaluate(`(() => {
+  const element = document.querySelector(${JSON.stringify(selector)});
+  if (!element) throw new Error("No element for " + ${JSON.stringify(selector)});
+  const style = getComputedStyle(element, ${JSON.stringify(pseudo)});
+  return Object.fromEntries(${JSON.stringify(properties)}.map(name => [name, style.getPropertyValue(name) || style[name] || ""]));
+ })()`);
+}
+
+/** Opens a finished turn. The same scripted worker stays available for follow-up questions. */
+export async function chatOn(started: OpenedPage): Promise<{ session: SessionId }> {
+	const { browser, server } = started;
+	const workspace = await server.host.root(async (within) => (await within.get(Things, {})).pi({}, within), context);
+	const answer = [
+		"## Search index",
+		"",
+		"- Read the catalog",
+		"- Build the index",
+		"",
+		"```ts",
+		"const total = 24;",
+		"```",
+		"",
+		"See the [index notes](#index).",
+	].join("\n");
+	const script = [callAnswer("codemode", { code: "return { entries: 24 };" }), answer, "The index is ready."];
+	const provider = await testModelProvider(server, { workspace, by: started.as, script }, context);
+	const session = await sessionOn(started, "Search index", provider);
+	await openSession(started, session);
+	await browser.type("[data-message]", "How many entries are ready to index?");
+	await browser.click("[data-composer-send]");
+	await browser.wait(
+		`document.querySelector('[data-transcript-answer-foot]') && document.querySelector('[data-transcript-answer] pre')`,
+	);
+	return { session };
+}
+
+/** Only finite animations can settle; progress spinners, for example, never do. */
+export async function shot(started: OpenedPage, name: string): Promise<void> {
+	await started.browser.evaluate(`document.fonts.ready.then(() => true)`);
+	await started.browser.wait(
+		`document.getAnimations().every(animation => animation.playState !== "running" || animation.effect.getTiming().iterations === Infinity)`,
+	);
+	await look(started, name);
 }
