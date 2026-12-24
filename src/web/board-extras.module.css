@@ -181,3 +181,9 @@
 		outline: 1px dashed CanvasText;
 	}
 }
+
+/* The card-wide title must not capture a press on a PR chip. */
+[data-hub-board] [data-hub-task]:not([data-hub-row]) [data-hub-pr-fact] {
+	position: relative;
+	z-index: var(--semantic-number-layer-raised);
+}

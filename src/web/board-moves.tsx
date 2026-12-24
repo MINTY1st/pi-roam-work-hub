@@ -1,5 +1,5 @@
 import { Text } from "@earendil-works/elanor-react";
-import { ErrorLine, useAction, useCommand } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, useAction, useCommand, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import {
 	createContext,
 	type FocusEvent,
@@ -95,7 +95,16 @@ function useTrailingClick() {
 	return { suppress, onClickCapture };
 }
 
+function draggable(event: PointerEvent) {
+	if (event.pointerType !== "mouse" || event.button !== 0 || modified(event)) return false;
+	return (
+		event.target instanceof Element &&
+		!event.target.closest('a, button:not([data-hub-task-open]), input, [role="button"], [data-hub-pr-fact]')
+	);
+}
+
 function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges>) {
+	const narrow = useNarrowViewport();
 	const candidate = useRef<Candidate | null>(null);
 	const { suppress, onClickCapture } = useTrailingClick();
 	const [dragging, setDragging] = useState<Drag | null>(null);
@@ -104,6 +113,7 @@ function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges
 		if (candidate.current?.pointerId === event.pointerId) cancel();
 	};
 	const start = (task: Task, event: PointerEvent) => {
+		if (narrow || !draggable(event)) return;
 		const { currentTarget, pointerId, clientX: startX, clientY: startY } = event;
 		const issue = currentTarget.querySelector("[data-hub-issue-key]")?.textContent ?? "";
 		candidate.current = { task, lane: laneOf(currentTarget), issue, pointerId, startX, startY };

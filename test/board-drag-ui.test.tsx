@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import type { ProjectId } from "../src/contract.ts";
-import { aHub, aProject, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
+import { aHub, aProject, aRun, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -106,4 +107,60 @@ test("T220 Escape, pointer cancellation, capture loss and blur abandon only the 
 	}
 	await page.user.click(element(title));
 	await settled(() => assert.ok(openedDrawer()));
+});
+
+function withRun() {
+	const task = aTask("one", { column: "in_progress", sessionId: "session-42" });
+	const run = aRun({
+		taskId: task.taskId,
+		managed: true,
+		executionState: "running",
+		prSync: {
+			status: "synced",
+			checkedAtMs: 1,
+			prState: "open",
+			isDraft: false,
+			ciStatus: "passing",
+			checksPassed: 2,
+			checksFailed: 0,
+			checksPending: 0,
+			checksTotal: 2,
+			mergeConflict: "unknown",
+		},
+	});
+	return aHub({ projects: [aProject()], tasks: [task], devflows: [run] });
+}
+
+async function inertDown(selector: string, extra: Partial<PointerEventInit> = {}) {
+	fireEvent.pointerDown(element(selector), { ...mouse, ...extra });
+	over(column("review"));
+	await new Promise<void>((done) => window.requestAnimationFrame(() => done()));
+	assert.equal(has(gesture), false, `${selector} ${JSON.stringify(extra)}`);
+	drop();
+}
+
+test("T221 links, controls, PR chips, modifiers and non-mouse or narrow gestures never drag", async () => {
+	const page = await board(withRun());
+	for (const child of ['button[aria-label$="Backlog"]', 'button[aria-label$="Review"]', "a", "[data-hub-pr-fact]"]) {
+		await inertDown(`${card} ${child}`);
+	}
+	for (const extra of [
+		{ button: 2 },
+		{ metaKey: true },
+		{ ctrlKey: true },
+		{ shiftKey: true },
+		{ altKey: true },
+		{ pointerType: "touch" },
+		{ pointerType: "pen" },
+	])
+		await inertDown(title, extra);
+	fireEvent.pointerDown(element(title), mouse);
+	over(column("review"), 15);
+	drop();
+	fireEvent.click(element(title));
+	await settled(() => assert.ok(openedDrawer()));
+	assert.deepEqual(hubCalls(page), []);
+	await closed();
+	await board(withRun(), { viewport: PHONE });
+	await inertDown(title);
 });
