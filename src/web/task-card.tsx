@@ -83,20 +83,24 @@ export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
 }
 
 function TaskFoot({ task }: { readonly task: Task }) {
-	const text = useTexts();
-	const { priority, dueDate, sessionId } = task;
-	const isOverdue = isTaskOverdue(task, localDay(new Date()));
+	const { priority, sessionId } = task;
 	return (
 		<div className={styles.line}>
 			<PriorityChip priority={priority} />
-			{dueDate === null ? null : (
-				<span className={isOverdue ? styles.late : styles.muted}>
-					{text(isOverdue ? "overdue" : "due", dueDate)}
-				</span>
-			)}
+			<TaskDue task={task} />
 			<SessionLink sessionId={sessionId} />
 			<TaskMoves task={task} />
 		</div>
+	);
+}
+
+export function TaskDue({ task }: { readonly task: Task }) {
+	const text = useTexts();
+	const { dueDate } = task;
+	if (dueDate === null) return null;
+	const isOverdue = isTaskOverdue(task, localDay(new Date()));
+	return (
+		<span className={isOverdue ? styles.late : styles.muted}>{text(isOverdue ? "overdue" : "due", dueDate)}</span>
 	);
 }
 
@@ -114,7 +118,7 @@ export function PriorityChip({ priority }: { readonly priority: TaskPriority }) 
 }
 
 /** Moves the task one column either way. */
-function TaskMoves({ task }: { readonly task: Task }) {
+export function TaskMoves({ task }: { readonly task: Task }) {
 	const text = useTexts();
 	const { hub } = useHub();
 	const action = useAction();

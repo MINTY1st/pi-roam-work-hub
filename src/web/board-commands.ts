@@ -11,6 +11,7 @@ import {
 	command,
 	KeyboardIcon,
 	SearchIcon,
+	ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../i18n/messages.ts";
 import { workHubPlugin } from "../plugin.ts";
@@ -80,6 +81,13 @@ export const ShowShortcuts: Command = {
 	keys: ["shift+/"],
 };
 
+/** For the command menu: no key of its own. */
+export const ToggleBoardView: Command = {
+	id: workHubPlugin.id("board-toggle-view"),
+	title: messages.message("commandToggleView"),
+	icon: ViewColumn2Icon,
+};
+
 export function boardCommands(self: FacetSelf): void {
 	command(self, NextTask);
 	command(self, PreviousTask);
@@ -90,4 +98,5 @@ export function boardCommands(self: FacetSelf): void {
 	command(self, RaisePriority);
 	command(self, LowerPriority);
 	command(self, ShowShortcuts);
+	command(self, ToggleBoardView);
 }

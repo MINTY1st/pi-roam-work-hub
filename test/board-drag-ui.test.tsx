@@ -5,8 +5,18 @@ import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { fireEvent } from "@testing-library/dom";
 import type { ProjectId } from "../src/contract.ts";
-import type { PrSyncSnapshot } from "../src/own.ts";
-import { becomes, cardOf, columnOf, DRAWER, drawn, openedBoard, press, served, statusLine } from "./board-page-kit.ts";
+import {
+	becomes,
+	cardOf,
+	columnOf,
+	DRAWER,
+	drawn,
+	openedBoard,
+	press,
+	SYNCED,
+	served,
+	statusLine,
+} from "./board-page-kit.ts";
 import { aProject, aRun, aTask, task } from "./hub-data.ts";
 import { closed, has, hubCalls } from "./web-kit.tsx";
 
@@ -134,19 +144,7 @@ for (const [how, end] of [
 }
 
 test("T221 a press that hardly moves is a click, and only the mouse's plain press on the card itself drags", async () => {
-	const prSync: PrSyncSnapshot = {
-		status: "synced",
-		prState: "open",
-		isDraft: false,
-		ciStatus: "passing",
-		mergeConflict: "clean",
-		checksPassed: 3,
-		checksFailed: 0,
-		checksPending: 0,
-		checksTotal: 3,
-		checkedAtMs: 0,
-	};
-	const run = aRun({ taskId: task("a1"), prUrl: "https://github.com/acme/app/pull/7", prSync });
+	const run = aRun({ taskId: task("a1"), prUrl: "https://github.com/acme/app/pull/7", prSync: SYNCED });
 	const [first, ...rest] = TASKS;
 	assert.ok(first);
 	const tasks = [{ ...first, column: "in_progress" as const, sessionId: "session-1" }, ...rest];

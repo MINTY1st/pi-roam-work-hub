@@ -71,10 +71,13 @@ const ARROWS: Readonly<Record<string, Step>> = {
 	ArrowRight: "right",
 };
 
-/** Where an arrow goes from a card's title; undefined for any other press, which stays the browser's. */
+/** Where an arrow goes from a card's title; undefined for any other press, which stays the browser's. A list has none beside. */
 function arrowStep({ key, target, ctrlKey, metaKey, altKey, shiftKey }: KeyboardEvent): Step | undefined {
 	if (ctrlKey || metaKey || altKey || shiftKey) return undefined;
-	return target instanceof Element && target.matches(TITLE) ? ARROWS[key] : undefined;
+	if (!(target instanceof Element && target.matches(TITLE))) return undefined;
+	const step = ARROWS[key];
+	const isSideways = step === "left" || step === "right";
+	return isSideways && target.closest("[data-hub-row]") !== null ? undefined : step;
 }
 
 /** What the board itself changes of a task: its column or its priority, and nothing else (so no run starts by it). */

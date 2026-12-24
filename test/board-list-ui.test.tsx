@@ -1,0 +1,163 @@
+// The board as a list, and how it shows its tasks: both the owner's choice, kept on the device.
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
+import { fireEvent } from "@testing-library/dom";
+import type { ProjectId } from "../src/contract.ts";
+import {
+	becomes,
+	blurred,
+	cardOf,
+	columnOf,
+	DRAWER,
+	drawerTitle,
+	drawn,
+	focusCard,
+	focused,
+	openedBoard,
+	press,
+	pressed,
+	SYNCED,
+	served,
+} from "./board-page-kit.ts";
+import { aProject, aRun, aTask, PROJECT, task } from "./hub-data.ts";
+import { aHub, closed, has, hubCalls, opened } from "./web-kit.tsx";
+
+afterEach(closed);
+
+const TASKS = [
+	aTask("a1", { tags: ["api"], dueDate: "2026-01-05" }),
+	aTask("a2", { order: 1 }),
+	aTask("c1", { column: "review" }),
+];
+const all = (selector: string, inside: ParentNode = document) => [...inside.querySelectorAll<HTMLElement>(selector)];
+const pick = async (page: PageStandIns, name: string) => {
+	await page.user.click(page.screen.getByRole("button", { name }));
+	await drawn();
+};
+
+test("T225 the board opens as it always was; List has a row for each task under its column, and Board its cards", async () => {
+	const page = await openedBoard(TASKS);
+	const before = document.querySelector("[data-hub-board]")?.innerHTML;
+	assert.equal(all("[data-hub-column]").length, 4);
+	assert.match(cardOf("a1").textContent ?? "", /Medium.*Overdue/);
+	assert.doesNotMatch(cardOf("a1").textContent ?? "", /api/);
+	assert.ok(!has("[data-hub-row]"));
+
+	await pick(page, "List");
+	const groups = all("[data-hub-list-group][data-hub-column]").map((group) => [
+		group.querySelector("h2")?.textContent,
+		all("ul > [data-hub-row]", group).map((row) => row.dataset.hubTask),
+	]);
+	assert.deepEqual(groups, [
+		["Backlog (2)", ["a1", "a2"]],
+		["In progress (0)", []],
+		["Review (1)", ["c1"]],
+		["Done (0)", []],
+	]);
+	assert.equal(all("[data-hub-task]").length, 3);
+
+	await pick(page, "Board");
+	assert.equal(document.querySelector("[data-hub-board]")?.innerHTML, before);
+});
+
+const openedList = async (...opening: Parameters<typeof openedBoard>) => {
+	const page = await openedBoard(...opening);
+	await pick(page, "List");
+	return page;
+};
+const SECOND = "project-2" as ProjectId;
+const projects = [aProject(), aProject({ projectId: SECOND, title: "Second" })];
+
+test("T226 a row holds its key, title, priority, due day and moves; its project and run only where they tell something", async () => {
+	const page = await openedList(TASKS, {}, projects);
+	const text = (taskId: string) => cardOf(taskId).textContent ?? "";
+	const row = cardOf("a1");
+	assert.equal(row.querySelector("[data-hub-issue-key]")?.textContent, "TASK-1");
+	const title = row.querySelector("button[data-hub-task-open]");
+	assert.deepEqual(
+		[title?.textContent, title?.ariaHasPopup ?? title?.getAttribute("aria-haspopup")],
+		["Task a1", "dialog"],
+	);
+	assert.match(text("a1"), /Medium.*Overdue/);
+	assert.match(row.querySelector("[class*=late]")?.textContent ?? "", /Overdue/);
+	assert.doesNotMatch(text("a2"), /Due|Overdue/);
+	const moves = all("button[aria-label^=Move]", cardOf("c1")).map((button) => button.ariaLabel);
+	assert.deepEqual(moves, ["Move Task c1 to In progress", "Move Task c1 to Done"]);
+	assert.doesNotMatch(text("a1"), /Search revamp/);
+	assert.ok(!has("[data-hub-row] :is([data-hub-execution-state], [data-hub-pr])"));
+
+	await pick(page, "Flat");
+	assert.match(text("a1"), /Search revamp/);
+	const run = aRun({ taskId: task("a1"), managed: true, executionState: "running", prSync: SYNCED });
+	served(TASKS, {}, { projects, devflows: [run] });
+	await becomes(() => has('[data-hub-task="a1"] [data-hub-execution-state="running"]'), true);
+	assert.equal(all("[data-hub-pr-fact]", cardOf("a1")).length, 2);
+	assert.ok(!has('[data-hub-task="a2"] :is([data-hub-execution-state], [data-hub-pr])'));
+	await closed();
+
+	const project = await openedBoard(TASKS, { route: { view: "project", projectId: PROJECT, tab: "tasks" } }, projects);
+	await pick(project, "List");
+	assert.doesNotMatch(text("a1"), /Search revamp/);
+});
+
+test("T227 in the list j, k, Enter, the brackets and p work as on the board; left and right do nothing, nor a drag", async () => {
+	const page = await openedList(TASKS);
+	blurred();
+	assert.deepEqual(["j", "j", "j", "k", "k"].map(pressed), ["a1", "a2", "c1", "a2", "a1"]);
+	assert.deepEqual(["ArrowDown", "ArrowUp"].map(pressed), ["a2", "a1"]);
+	for (const arrow of ["ArrowLeft", "ArrowRight"]) assert.equal(pressed(arrow), "a1");
+	const title = cardOf("a1").querySelector<HTMLElement>("[data-hub-task-open]");
+	assert.ok(title);
+	for (const open of ["{Enter}", " "]) {
+		title.focus();
+		await page.user.keyboard(open);
+		await becomes(drawerTitle, "Task a1");
+		await page.user.keyboard("{Escape}");
+		await becomes(() => has(DRAWER), false);
+	}
+	await page.user.click(title);
+	await becomes(drawerTitle, "Task a1");
+	await page.user.keyboard("{Escape}");
+	await becomes(() => has(DRAWER), false);
+
+	await focusCard("a1");
+	press("]");
+	await drawn();
+	served(TASKS, { a1: { column: "in_progress" } });
+	await becomes(() => columnOf("a1"), "in_progress");
+	assert.equal(focused(), "a1");
+	press("[");
+	await drawn();
+	press("p");
+	await drawn();
+	assert.deepEqual(
+		hubCalls(page).map(([, input]) => input),
+		[
+			{ taskId: "a1", column: "in_progress" },
+			{ taskId: "a1", column: "backlog" },
+			{ taskId: "a1", priority: "high" },
+		],
+	);
+	const mouse = { pointerId: 1, pointerType: "mouse", button: 0, buttons: 1 };
+	fireEvent.pointerDown(cardOf("a1"), { ...mouse, clientX: 5, clientY: 5 });
+	fireEvent.pointerMove(cardOf("a1"), { ...mouse, clientX: 50, clientY: 50 });
+	await drawn();
+	assert.ok(!has("[data-hub-dragging], [data-hub-drag-chip]"));
+});
+
+test("T231 the command switches between Board and List and keeps it; away from the board it has no handler", async () => {
+	const toggle = () =>
+		commandsAt(document.activeElement).find(({ command }) => command === "minty.work-hub.board-toggle-view");
+	await openedBoard(TASKS);
+	for (const isList of [true, false, true]) {
+		toggle()?.handler.run(undefined);
+		await becomes(() => has("[data-hub-row]"), isList);
+	}
+	assert.match(JSON.stringify(window.localStorage), /list/);
+	await closed();
+	await opened(aHub({ projects }), { route: { view: "projects" } });
+	await drawn();
+	assert.equal(toggle(), undefined);
+});

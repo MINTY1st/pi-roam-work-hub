@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import type { Project, Task } from "../src/own.ts";
+import type { Project, PrSyncSnapshot, Task } from "../src/own.ts";
 import { aHub, aProject, hub, opened } from "./web-kit.tsx";
 
 /** Waits for what `check` asserts; the page's own register sets a wait no end. */
@@ -85,3 +85,17 @@ export function served(
 ): void {
 	hub.set(aHub({ projects: [aProject()], ...more, tasks: tasks.map((one) => ({ ...one, ...changes[one.taskId] })) }));
 }
+
+/** What gh says of a pull request that is open, with its checks passed. */
+export const SYNCED: PrSyncSnapshot = {
+	status: "synced",
+	prState: "open",
+	isDraft: false,
+	ciStatus: "passing",
+	mergeConflict: "clean",
+	checksPassed: 3,
+	checksFailed: 0,
+	checksPending: 0,
+	checksTotal: 3,
+	checkedAtMs: 0,
+};

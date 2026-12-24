@@ -7,14 +7,18 @@ import {
 	ExpandMoreIcon,
 	useCommand,
 	useNarrowViewport,
+	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ComponentType, type RefObject, useEffect, useRef, useState } from "react";
 import type { ProjectId, TaskId } from "../contract.ts";
+import type { BoardLayout } from "../domain/board-display.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
-import { FocusSearch, NewTask } from "./board-commands.ts";
+import { FocusSearch, NewTask, ToggleBoardView } from "./board-commands.ts";
+import { ViewSwitch } from "./board-display.tsx";
 import extras from "./board-extras.module.css";
 import { BoardMovesContext, BoardOutcome, DragChip, useBoardMoves, useDropMark } from "./board-moves.tsx";
+import { BoardViewSlot } from "./board-prefs.ts";
 import { ShortcutsButton } from "./board-shortcuts.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import {
@@ -29,6 +33,7 @@ import {
 	useTexts,
 } from "./hub-kit.tsx";
 import { TaskCard, TaskForm } from "./task-card.tsx";
+import { type LayoutProps, ListGroups, TaskRow } from "./task-list.tsx";
 import styles from "./work-hub.module.css";
 
 type Grouping = "flat" | "project";
@@ -96,13 +101,16 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 	const isWhole = projectId === undefined;
 	const [filters, setFilters] = useState(NO_FILTERS);
 	const [grouping, setGrouping] = useState<Grouping>(isWhole ? "project" : "flat");
+	const [view, setView] = usePageSlot(BoardViewSlot);
 	const [adding, setAdding] = useState(false);
 	const shown = matching(tasks, isWhole ? filters : { ...filters, projectId });
+	useCommand(ToggleBoardView, () => setView(view === "board" ? "list" : "board"));
 	const { search, form } = useToolbarKeys(adding, () => setAdding(true));
 	return (
 		<Stack align="stretch" gap="large">
 			<div className={styles.toolbar}>
 				<FilterFields filters={filters} fixed={!isWhole} onChange={setFilters} search={search} />
+				<ViewSwitch onChange={setView} view={view} />
 				{isWhole ? <GroupSwitch grouping={grouping} onChange={setGrouping} /> : null}
 				{isWhole ? <HandoffButton /> : null}
 				<Button density="compact" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
@@ -115,7 +123,7 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 					<TaskForm onClose={() => setAdding(false)} projectId={projectId} />
 				</div>
 			) : null}
-			<Board grouping={grouping} showsProject={isWhole} tasks={shown} />
+			<Board grouping={grouping} showsProject={isWhole} tasks={shown} view={view} />
 		</Stack>
 	);
 }
@@ -146,18 +154,20 @@ type BoardProps = {
 	readonly tasks: readonly Task[];
 	readonly showsProject: boolean;
 	readonly grouping: Grouping;
+	readonly view: BoardLayout;
 };
 
 /** The tasks' cards, and the details of the one that was pressed. */
-function Board({ tasks, showsProject, grouping }: BoardProps) {
+function Board({ tasks, showsProject, grouping, view }: BoardProps) {
 	const narrow = useNarrowViewport();
 	const [chosen, setChosen] = useState<TaskColumn>("in_progress");
 	const { tasks: everyTask, projects } = useHub();
 	const detail = useDetail<TaskId>();
 	const issueKeys = issueKeysOf(everyTask, projects);
 	const { root, moves, chip, ...outcome } = useBoardMoves();
+	const TaskItem = view === "list" ? TaskRow : TaskCard;
 	const cardOf = (task: Task) => (
-		<TaskCard
+		<TaskItem
 			issueKey={issueKeys.get(task.taskId)}
 			key={task.taskId}
 			onOpen={() => detail.show(task.taskId)}
@@ -169,8 +179,9 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 			task={task}
 		/>
 	);
-	const columns = narrow ? [chosen] : TASK_COLUMNS;
-	const Tasks = grouping === "project" ? Swimlanes : Columns;
+	const columnsOf = () => (narrow ? [chosen] : TASK_COLUMNS);
+	const Layout = view === "list" ? ListGroups : Columns;
+	const layout = { cardOf, columnsOf, inColumn, tasks };
 	return (
 		<>
 			<BoardMovesContext value={moves}>
@@ -178,7 +189,7 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 					<Stack align="stretch" gap="medium">
 						<BoardOutcome {...outcome} />
 						{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
-						<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
+						{grouping === "project" ? <Swimlanes {...layout} Layout={Layout} /> : <Layout {...layout} />}
 					</Stack>
 					<DragChip chip={chip} issueKeys={issueKeys} />
 				</div>
@@ -262,31 +273,23 @@ function FilterFields({ filters, fixed, onChange, search }: FilterFieldsProps) {
 	);
 }
 
-type CardOf = (task: Task) => ReactNode;
-type ColumnsProps = {
-	readonly tasks: readonly Task[];
-	/** The columns there is room for. */
-	readonly columns: readonly TaskColumn[];
-	readonly cardOf: CardOf;
-	/** The project whose lane they are in, if any. */
-	readonly lane?: ProjectId;
-};
-
 export const inColumn = (tasks: readonly Task[], column: TaskColumn) =>
 	tasks.filter((task) => task.column === column).toSorted((left, right) => left.order - right.order);
 
-function Columns({ tasks, columns, cardOf, lane }: ColumnsProps) {
+function Columns({ tasks, columnsOf, inColumn, cardOf, lane }: LayoutProps) {
 	return (
 		<div className={styles.board}>
-			{columns.map((column) => (
+			{columnsOf(tasks).map((column) => (
 				<Column cardOf={cardOf} column={column} key={column} lane={lane} tasks={inColumn(tasks, column)} />
 			))}
 		</div>
 	);
 }
 
-/** The columns once for each project that has any of the tasks. */
-function Swimlanes({ tasks, ...board }: ColumnsProps) {
+/** The layout once for each project that has any of the tasks. */
+type LanesProps = LayoutProps & { readonly Layout: ComponentType<LayoutProps> };
+
+function Swimlanes({ tasks, ...board }: LanesProps) {
 	const text = useTexts();
 	const { projects } = useHub();
 	const lanes = groupTasksByProject(tasks, projects);
@@ -294,7 +297,7 @@ function Swimlanes({ tasks, ...board }: ColumnsProps) {
 	return lanes.map((lane) => <Swimlane {...board} key={lane.project.projectId} {...lane} />);
 }
 
-function Swimlane({ project, tasks, ...board }: ColumnsProps & ProjectSwimlane) {
+function Swimlane({ project, tasks, Layout, ...board }: LanesProps & ProjectSwimlane) {
 	const text = useTexts();
 	const [isCollapsed, setIsCollapsed] = useState(false);
 	const { projectId, title, briefId } = project;
@@ -317,7 +320,7 @@ function Swimlane({ project, tasks, ...board }: ColumnsProps & ProjectSwimlane) 
 				<BriefIdChip briefId={briefId} />
 				<span className={styles.muted}>{text("taskCount", tasks.length)}</span>
 			</div>
-			{isCollapsed ? null : <Columns {...board} lane={projectId} tasks={tasks} />}
+			{isCollapsed ? null : <Layout {...board} lane={projectId} tasks={tasks} />}
 		</section>
 	);
 }
@@ -350,7 +353,7 @@ export function ColumnSwitch({ tasks, chosen, onChoose }: ColumnSwitchProps) {
 	);
 }
 
-type ColumnProps = Pick<ColumnsProps, "tasks" | "cardOf" | "lane"> & { readonly column: TaskColumn };
+type ColumnProps = Pick<LayoutProps, "tasks" | "cardOf" | "lane"> & { readonly column: TaskColumn };
 
 export function Column({ column, tasks, cardOf, lane }: ColumnProps) {
 	const text = useTexts();
