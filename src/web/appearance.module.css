@@ -259,4 +259,55 @@
 		--semantic-color-background-fill-secondary-positive-active: var(--wh-diff-add-word);
 		--semantic-color-background-fill-secondary-negative-active: var(--wh-diff-remove-word);
 	}
+	:root.full [data-composer-send]:not(:disabled):not([data-disabled]) {
+		--semantic-color-icon-information: var(--wh-on-action);
+		background: var(--wh-action);
+		color: var(--wh-on-action);
+	}
+	:root.full [data-composer-send]:not(:disabled):not([data-disabled]):hover {
+		background: var(--wh-action-hover);
+	}
+	:root.full [data-composer-send]:not(:disabled):not([data-disabled]):active {
+		background: var(--wh-action-active);
+	}
+	.answerFoot,
+	.answerActions {
+		display: flex;
+		align-items: center;
+		min-block-size: 1.5rem;
+	}
+	.answerFoot {
+		color: var(--wh-muted);
+		font: var(--semantic-typography-ui-tertiary);
+		gap: 0.5rem;
+	}
+	@media (hover: hover) {
+		.answerActions {
+			opacity: 0;
+		}
+		:root.full [data-transcript-answer]:is(:hover, :focus-within) .answerActions {
+			opacity: 1;
+		}
+	}
+	@media (hover: none) {
+		.answerActions {
+			gap: 0.5rem;
+		}
+		.answerFoot {
+			padding-block: 0.5rem;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.answerFoot[data-arrived] {
+			animation: arrive 110ms ease-out;
+		}
+		@keyframes arrive {
+			from {
+				opacity: 0;
+			}
+			to {
+				opacity: 1;
+			}
+		}
+	}
 }

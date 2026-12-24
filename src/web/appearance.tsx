@@ -1,6 +1,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { oneOf } from "@earendil-works/pi-roam/v1";
 import { type Command, plugin, useCommand, useMe, usePageSlot, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
+import type { AnswerFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
 import { messages } from "../i18n/messages.ts";
 import { workHubPlugin } from "../plugin.ts";
@@ -84,3 +85,20 @@ export const SwitchAppearance: Command = {
 	title: messages.message("switchAppearance"),
 	icon: ViewColumn2Icon,
 };
+
+/** Keep Pi's nodes: their handlers preserve the composer's selection and keyboard focus. */
+export function SkinAnswerFoot(props: AnswerFootProps) {
+	const [mode] = useAppearance();
+	const { BuiltIn } = props;
+	if (mode !== "all" || globalThis.CSS?.supports?.("color", "light-dark(black, white)") === false)
+		return <BuiltIn {...props} />;
+	return (
+		<div className={skin.answerFoot} data-arrived={props.arrived ? "" : undefined} data-transcript-answer-foot="">
+			{props.timeNode}
+			<div className={skin.answerActions}>
+				{props.copy}
+				{props.quoteButton}
+			</div>
+		</div>
+	);
+}

@@ -393,3 +393,14 @@ it("T169 release 0.5.0 adds just the appearance module and stylesheet to the pub
 	]);
 	assert.deepEqual([sources.length, sources.filter((path) => /\.tsx?$/.test(path)).length], [59, 57]);
 });
+
+it("T174 only AnswerFoot is replaced, without a testing back door", () => {
+	const entry = read("src/web.tsx");
+	assert.match(
+		entry,
+		/self\.contribute\(Components,\s*\[componentOf\(AnswerFoot, SkinAnswerFoot, \{ replaces: true \}\)\]\)/,
+	);
+	const published = filesUnder("src").map(read).join("\n");
+	assert.equal(published.match(/\bcomponentOf\s*\(/g)?.length, 1);
+	assert.doesNotMatch(published, /\btest-|\bprobe\b/i);
+});

@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
+import type { AnswerFootProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { gateInputOf } from "../src/domain/inbox-logic.ts";
 import skin from "../src/web/appearance.module.css";
-import { APPEARANCE_MODES, AppearanceSwitch, hubSkin, nextMode } from "../src/web/appearance.tsx";
+import { APPEARANCE_MODES, AppearanceSwitch, hubSkin, nextMode, SkinAnswerFoot } from "../src/web/appearance.tsx";
 import { DetailDrawer } from "../src/web/detail-drawer.tsx";
 import { GateApprovalForm, type GateApprovalFormProps } from "../src/web/inbox-request-form.tsx";
-import { aHub, aProject, aRun, aTask, closed, opened, SidePaneAlone } from "./web-kit.tsx";
+import workHubWeb from "../src/web.tsx";
+import { aHub, aProject, aRun, askedForHub, aTask, closed, opened, SidePaneAlone } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -184,3 +188,135 @@ for (const [language, name, note, labels] of [
 		}
 	});
 }
+
+const foot: AnswerFootProps = {
+	answer: { key: "answer", markdown: "Do not render this" },
+	time: { dateTime: "2026-12-25", label: "Today" },
+	quote: () => {},
+	arrived: true,
+	copy: <span>Copy</span>,
+	quoteButton: <span>Quote</span>,
+	timeNode: <time>Today</time>,
+	BuiltIn: () => <span>Pi footer</span>,
+};
+
+test("T163 only the unchanged built-in foot is mounted in hub, off and another person's chat", async () => {
+	for (const owner of [true, false]) {
+		const page = await opened(aHub(), { owner, address: "/", node: <AppearanceSwitch /> });
+		if (owner) await page.screen.findByRole("group", { name: "Appearance" });
+		const received: AnswerFootProps[] = [];
+		function BuiltIn(props: AnswerFootProps) {
+			received.push(props);
+			return <span>Pi footer</span>;
+		}
+		for (const mode of owner ? ["hub", "off"] : ["off"]) {
+			if (owner) await choose(mode);
+			page.render(
+				<>
+					<AppearanceSwitch />
+					<div data-foot-test="">
+						<SkinAnswerFoot {...foot} BuiltIn={BuiltIn} />
+					</div>
+				</>,
+			);
+			await waitFor(() => assert.ok(document.querySelector("[data-foot-test]")));
+			assert.equal(document.querySelector("[data-foot-test]")?.innerHTML, "<span>Pi footer</span>");
+			assert.ok(received.length > 0);
+			for (const props of received) {
+				for (const key of ["answer", "time", "arrived", "copy", "quoteButton", "timeNode", "quote"] as const)
+					assert.equal(props[key], foot[key], key);
+				assert.equal(props.BuiltIn, BuiltIn);
+			}
+		}
+		await closed();
+	}
+});
+
+test("T164 the full foot puts time first and never reinterprets the answer", async () => {
+	const page = await opened(aHub(), { address: "/", node: <SkinAnswerFoot {...foot} /> });
+	await waitFor(() => assert.ok(full()));
+	const footer = () => document.querySelector("[data-transcript-answer-foot]");
+	assert.equal(footer()?.textContent, "TodayCopyQuote");
+	assert.ok(footer()?.hasAttribute("data-arrived"));
+	assert.equal(footer()?.firstElementChild?.tagName, "TIME");
+	assert.equal(document.body.textContent?.includes(foot.answer.markdown), false);
+	page.render(<SkinAnswerFoot {...foot} arrived={false} quoteButton={null} timeNode={null} />);
+	await waitFor(() => assert.equal(footer()?.textContent, "Copy"));
+	assert.equal(footer()?.hasAttribute("data-arrived"), false);
+});
+
+function assertStandard(page: Awaited<ReturnType<typeof opened>>) {
+	assert.equal(full(), false);
+	assert.equal(document.querySelectorAll("[data-hub-skin],[data-hub-appearance]").length, 0);
+	assert.equal(appearanceCommand(), undefined);
+	assert.equal(askedForHub(page), false);
+}
+
+test("T159 neither an unresolved person nor a non-owner gets a skin, command, controls or hub hold", async () => {
+	const page = await pageStandIns(
+		{
+			as: { person: ids.person("guest"), name: "Guest", owner: false },
+			builtIns: ["things", "transcript", "coding", "preferences"],
+			facets: [{ name: "minty.work-hub", facet: workHubWeb }],
+		},
+		context,
+	);
+	try {
+		page.frames.gate("");
+		page.render(
+			<>
+				<p>Ready</p>
+				<AppearanceSwitch />
+				<SidePaneAlone />
+				<GateApprovalForm {...gateProps()} />
+			</>,
+		);
+		await page.screen.findByText("Ready");
+		await waitFor(() => assert.ok(page.frames.held().length > 0));
+		assertStandard(page);
+		page.frames.release();
+		await page.screen.findByText(/not available/i);
+		assertStandard(page);
+	} finally {
+		await page.close(context);
+	}
+	assert.deepEqual(page.errors, []);
+});
+
+test("T161 an owner's page slot survives reopening and rejects unreadable, invalid or old records", async () => {
+	const page = await opened(aHub());
+	await page.screen.findByRole("group", { name: "Appearance" });
+	await choose("hub");
+	const key = Object.keys(window.localStorage).find((name) => name.includes("minty.work-hub.appearance"));
+	assert.ok(key);
+	const saved = window.localStorage.getItem(key);
+	assert.ok(saved);
+	const record = JSON.parse(saved);
+	assert.equal(record.version, 1);
+	assert.equal(record.value, "hub");
+	await closed();
+	const damaged = ["{", JSON.stringify({ ...record, value: "other" }), JSON.stringify({ ...record, version: 2 })];
+	for (const value of [saved, ...damaged]) {
+		const reopened = await opened(aHub(), { storage: { [key]: value } });
+		await reopened.screen.findByRole("group", { name: "Appearance" });
+		assert.equal(app()?.dataset.hubSkin, value === saved ? "hub" : "all");
+		assert.equal(full(), value !== saved);
+		await closed();
+	}
+});
+
+test("T162 StrictMode cleanup removes the root class and command on owner loss and unmount", async () => {
+	const person = { person: ids.person("anna"), name: "Anna", machineOwner: false, firstRole: null, roleCount: 0 };
+	const page = await opened(aHub(), { people: [{ ...person, owner: true }] });
+	await waitFor(() => assert.ok(full()));
+	const element = root();
+	assert.ok(page.rendered("AppearanceHold").length >= 2);
+	page.behavior.setPiPeople([{ ...person, owner: false }]);
+	await waitFor(() => assert.equal(full(), false));
+	assert.equal(appearanceCommand(), undefined);
+	assert.equal(document.querySelectorAll("[data-hub-skin],[data-hub-appearance]").length, 0);
+	page.behavior.setPiPeople([{ ...person, owner: true }]);
+	await waitFor(() => assert.ok(full()));
+	await closed();
+	assert.equal(element.classList.contains(skin.full), false);
+});
