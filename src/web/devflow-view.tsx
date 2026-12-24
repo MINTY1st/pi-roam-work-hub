@@ -152,12 +152,13 @@ function RunCard({ run, isInProject = false }: RunCardProps) {
 	const [picked, setPicked] = useState<{ stage: StageKey; during: StageKey } | null>(null);
 	// What was picked counts until the run moves on: then its new stage shows.
 	const selected = picked?.during === currentStage ? picked.stage : defaultSelectedStage(run);
+	const isUrgent = gateStatus === "awaiting_approval" || gateStatus === "changes_requested";
 	const onSelect = (stage: StageKey) => setPicked({ stage, during: currentStage });
 	return (
 		<Card
-			className={`${styles.surfaceCard} ${styles.runCard}`}
-			data-gate={gateStatus}
+			className={`${styles.surfaceCard} ${styles.accentCard}`}
 			data-hub-run={runId}
+			data-tone={isUrgent ? GATE_TONES[gateStatus] : undefined}
 			render={<article aria-label={title} />}
 		>
 			<Stack align="stretch" gap="medium">

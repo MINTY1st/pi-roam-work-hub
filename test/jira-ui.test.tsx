@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import type { ProjectId } from "../src/contract.ts";
-import { aHub, aProject, aRun, aTask, closed, has, hub, hubCalls, opened, PROJECT, task } from "./web-kit.tsx";
+import { ADR_STATUSES } from "../src/own.ts";
+import { hubPath } from "../src/web/hub-kit.tsx";
+import { PROJECT_TABS, type WorkHubRoute } from "../src/web/work-hub-route.ts";
+import { aHub, aProject, aRun, aTask, closed, has, hub, hubCalls, opened, PROJECT, RUN, task } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -317,3 +320,51 @@ for (const [language, words] of [
 		await waitFor(() => assert.deepEqual(listed(), [PROJECT]), SOON);
 	});
 }
+
+const VIEWS: readonly WorkHubRoute[] = [
+	{ view: "overview" },
+	{ view: "projects" },
+	...PROJECT_TABS.map((tab) => ({ view: "project", projectId: PROJECT, tab }) as const),
+	{ view: "board" },
+	{ view: "timeline" },
+	{ view: "devflow", runId: null },
+	{ view: "devflow", runId: RUN },
+	{ view: "handoff" },
+];
+
+it("T106 the overview's and the decisions' cards have a surface and their status, and every view leads back to chat", async () => {
+	const adrs = ADR_STATUSES.map((status) => ({
+		...{ adrId: status, title: status, status, context: "Why", decision: "What", rationale: "", alternatives: "" },
+		...{ createdAtMs: 0, updatedAtMs: 0 },
+	}));
+	const overdue = aTask("late", { dueDate: "2020-01-01" });
+	const snapshot = aHub({
+		projects: [aProject({ adrs })],
+		tasks: [overdue],
+		devflows: [aRun({ gateStatus: "changes_requested" })],
+	});
+	const surfaces = (selector: string) => document.querySelectorAll(`${selector}.surfaceCard`).length;
+	await opened(snapshot, { route: { view: "overview" } });
+	await waitFor(() => assert.equal(surfaces("[data-hub-metric]"), 4), SOON);
+	assert.equal(surfaces('li[data-attention="changes_requested"]'), 1);
+	assert.equal(surfaces('li[data-attention="overdue"]'), 1);
+	assert.equal(surfaces("li[data-hub-project]"), 1);
+	assert.equal(document.querySelectorAll("li[data-hub-count]").length, 4);
+	await closed();
+
+	const page = await opened(snapshot, { route: { view: "project", projectId: PROJECT, tab: "adr" } });
+	fireEvent.click(await page.screen.findByRole("button", { name: /^Superseded and deprecated/ }));
+	for (const status of ADR_STATUSES)
+		await waitFor(() => assert.equal(surfaces(`li[data-adr-status="${status}"]`), 1, status), SOON);
+	await closed();
+
+	for (const [language, name] of [
+		["en", "Back to chat"],
+		["ja", "チャットに戻る"],
+	] as const)
+		for (const route of VIEWS) {
+			const { screen } = await opened(snapshot, { route, language });
+			assert.ok(await screen.findByRole("link", { name }), `${name} in ${hubPath(route)}`);
+			await closed();
+		}
+});

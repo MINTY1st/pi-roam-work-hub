@@ -46,9 +46,10 @@ export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
 	const { taskId, title, priority } = task;
 	return (
 		<Card
-			className={`${styles.surfaceCard} ${styles.interactiveCard} ${styles.taskCard}`}
+			className={`${styles.surfaceCard} ${styles.interactiveCard} ${styles.accentCard} ${styles.taskCard}`}
 			data-hub-task={taskId}
 			data-priority={priority}
+			data-tone={priority === "medium" ? "information" : PRIORITY_TONES[priority]}
 			render={<li />}
 		>
 			<div className={styles.taskMeta}>

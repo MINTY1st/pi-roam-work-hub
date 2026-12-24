@@ -129,7 +129,7 @@ function NodeForm({ diagram, action, change }: PartProps) {
 	};
 	const isFull = diagram.nodes.length >= LIMITS.nodes;
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Form aria-label={text("addNode")} onFormSubmit={() => void submit()}>
 				<Stack align="stretch" gap="small">
 					<TextField label={text("nodeLabel")} max={80} onChange={setLabel} required value={label} />
@@ -163,7 +163,7 @@ function EdgeForm({ diagram, action, change }: PartProps) {
 	};
 	const isReady = has(from) && has(to) && edges.length < LIMITS.edges;
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Form aria-label={text("addEdge")} onFormSubmit={() => void submit()}>
 				<Stack align="stretch" gap="small">
 					<Choice label={text("edgeFrom")} onPick={setFrom} options={options} placeholder="–" value={from} />

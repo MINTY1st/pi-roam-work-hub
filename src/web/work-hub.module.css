@@ -212,6 +212,11 @@
 	margin: 0;
 }
 
+.facts > :not(:first-child) {
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
 /* Cards: Elanor's has an edge as a link only */
 
 .surfaceCard {
@@ -220,6 +225,34 @@
 	border-radius: var(--semantic-dimension-radius-medium);
 	background: var(--semantic-color-background-surface);
 	box-shadow: var(--semantic-shadow-sticky);
+}
+
+/* A bar at its start says how it stands. */
+.accentCard {
+	border-inline-start-width: var(--semantic-dimension-border-width-large);
+}
+
+.accentCard[data-tone="information"] {
+	border-inline-start-color: var(--semantic-color-border-information);
+}
+
+.accentCard[data-tone="positive"] {
+	border-inline-start-color: var(--semantic-color-border-positive);
+}
+
+.accentCard[data-tone="warning"] {
+	border-inline-start-color: var(--semantic-color-border-warning);
+}
+
+.accentCard[data-tone="negative"] {
+	border-inline-start-color: var(--semantic-color-border-negative);
+}
+
+.countPill {
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-surface);
 }
 
 .interactiveCard {
@@ -425,19 +458,6 @@
 .taskCard {
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-small);
-	border-inline-start-width: var(--semantic-dimension-border-width-large);
-}
-
-.taskCard[data-priority="medium"] {
-	border-inline-start-color: var(--semantic-color-border-information);
-}
-
-.taskCard[data-priority="high"] {
-	border-inline-start-color: var(--semantic-color-border-warning);
-}
-
-.taskCard[data-priority="urgent"] {
-	border-inline-start-color: var(--semantic-color-border-negative);
 }
 
 .swimlane {
@@ -647,18 +667,6 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.runCard {
-	border-inline-start-width: var(--semantic-dimension-border-width-large);
-}
-
-.runCard[data-gate="awaiting_approval"] {
-	border-inline-start-color: var(--semantic-color-border-warning);
-}
-
-.runCard[data-gate="changes_requested"] {
-	border-inline-start-color: var(--semantic-color-border-negative);
 }
 
 .stepper {

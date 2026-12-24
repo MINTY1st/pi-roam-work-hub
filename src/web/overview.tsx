@@ -11,29 +11,24 @@ import styles from "./work-hub.module.css";
 
 export function Overview() {
 	const text = useTexts();
-	const { projects, tasks, summary } = useHub();
+	const { projects, tasks } = useHub();
 	const active = projects.filter(({ status }) => status === "active");
 	return (
 		<Stack align="stretch" gap="xLarge">
 			{projects.length === 0 ? (
-				<Card>
+				<Card className={styles.surfaceCard}>
 					<EmptyHub />
 				</Card>
 			) : null}
 			<NeedsAttention />
-			<div className={styles.metrics}>
-				<Card label={text("activeProjects")} value={text("count", summary.activeProjectsCount)} />
-				<Card label={text("tasksUnderWay")} value={text("count", summary.inProgressTasksCount)} />
-				<Card label={text("approvalsWaiting")} value={text("count", summary.pendingApprovalsCount)} />
-				<Card label={text("runsWithFindings")} value={text("count", summary.mustFixRunsCount)} />
-			</div>
+			<Metrics />
 			<Section
 				actions={<HubLink route={{ view: "board" }}>{text("boardAndTimeline")}</HubLink>}
 				title={text("board")}
 			>
 				<ul className={styles.plainRow}>
 					{TASK_COLUMNS.map((column) => (
-						<li key={column}>
+						<li className={styles.countPill} data-hub-count={column} key={column}>
 							{text("columnCount", column, tasks.filter((task) => task.column === column).length)}
 						</li>
 					))}
@@ -50,6 +45,32 @@ export function Overview() {
 	);
 }
 
+/** The hub in numbers; one above zero shows in its color. */
+function Metrics() {
+	const text = useTexts();
+	const { summary } = useHub();
+	const metrics = [
+		["activeProjects", summary.activeProjectsCount, "positive"],
+		["tasksUnderWay", summary.inProgressTasksCount, "information"],
+		["approvalsWaiting", summary.pendingApprovalsCount, "warning"],
+		["runsWithFindings", summary.mustFixRunsCount, "negative"],
+	] as const;
+	return (
+		<div className={styles.metrics}>
+			{metrics.map(([label, count, tone]) => (
+				<Card
+					className={`${styles.surfaceCard} ${styles.accentCard}`}
+					data-hub-metric={label}
+					data-tone={count > 0 ? tone : undefined}
+					key={label}
+					label={text(label)}
+					value={text("count", count)}
+				/>
+			))}
+		</div>
+	);
+}
+
 /** The runs at the owner's gate or sent back, and the tasks past their day. */
 function NeedsAttention() {
 	const text = useTexts();
@@ -62,14 +83,24 @@ function NeedsAttention() {
 			{runs.length + overdue.length === 0 ? <Text>{text("nothingWaits")}</Text> : null}
 			<ul className={styles.plainList}>
 				{runs.map((run) => (
-					<li className={styles.line} key={run.runId}>
+					<li
+						className={`${styles.surfaceCard} ${styles.accentCard} ${styles.line}`}
+						data-attention={run.gateStatus}
+						data-tone={run.gateStatus === "awaiting_approval" ? "warning" : "negative"}
+						key={run.runId}
+					>
 						<GateChip status={run.gateStatus} />
 						<HubLink route={{ view: "devflow", runId: run.runId }}>{run.title}</HubLink>
 						<span className={styles.muted}>{text("stage", run.currentStage)}</span>
 					</li>
 				))}
 				{overdue.map((task) => (
-					<li className={styles.line} key={task.taskId}>
+					<li
+						className={`${styles.surfaceCard} ${styles.accentCard} ${styles.line}`}
+						data-attention="overdue"
+						data-tone="negative"
+						key={task.taskId}
+					>
 						<span className={styles.late}>{text("overdue", task.dueDate ?? "")}</span>
 						<HubLink route={{ view: "project", projectId: task.projectId, tab: "tasks" }}>{task.title}</HubLink>
 					</li>

@@ -100,7 +100,12 @@ function AdrCard({ adr, project }: { readonly adr: Adr; readonly project: Projec
 			</li>
 		);
 	return (
-		<Card className={isOlder(adr) ? styles.subdued : undefined} render={<li />}>
+		<Card
+			className={`${styles.surfaceCard} ${styles.accentCard} ${isOlder(adr) ? styles.subdued : ""}`}
+			data-adr-status={status}
+			data-tone={ADR_TONES[status]}
+			render={<li />}
+		>
 			<Stack align="start" direction="row" gap="auto">
 				<Stack align="center" direction="row" gap="small" wrap="wrap">
 					<Heading level={3} size={5}>
@@ -160,7 +165,7 @@ function AdrForm({ project, adr, onClose }: AdrFormProps) {
 		if (put.kind === "done") onClose();
 	};
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Form
 				aria-label={adr === undefined ? text("newAdr") : text("edit", adr.title)}
 				onFormSubmit={() => void submit()}
