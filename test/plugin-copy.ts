@@ -18,7 +18,8 @@ export async function pluginCopy(): Promise<string> {
 
 /**
  * A plugin whose provider takes every start, comes to the gate after the design, and is done once that is approved.
- * What it is asked is a line each in its file `calls`; `more` is what it reports of the design besides.
+ * What it is asked is a line each in its file `calls`; `more` is what it reports of the design
+ * besides, which its file `report` keeps.
  * It takes the contract from the hub's copy at `hub`, as an installed one would from the package.
  */
 export async function providerPlugin(hub: string, more: object = {}): Promise<string> {
@@ -29,13 +30,14 @@ export async function providerPlugin(hub: string, more: object = {}): Promise<st
 	await writeFile(join(folder, "package.json"), JSON.stringify({ name: "robot", version: "1.0.0", type: "module" }));
 	const source = PROVIDER.replace("CONTRACT", join(hub, "src/contract.server.ts"))
 		.replace("CALLS", join(folder, "calls"))
-		.replace("MORE", JSON.stringify(more));
+		.replace("REPORT", join(folder, "report"));
+	await writeFile(join(folder, "report"), JSON.stringify(more));
 	await writeFile(join(folder, "src/server.ts"), source);
 	return folder;
 }
 
 const PROVIDER = `
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { WorkHubExecutionProviders } from "CONTRACT";
 
@@ -54,7 +56,7 @@ const robot = {
 	stop: put("stop", "stopped"),
 	pollStatus: async ({ dispatchId }) => {
 		const phase = phases.get(dispatchId);
-		const design = { currentStage: "plan", stageSummary: "An index per language", artifactDigest: "first", ...MORE };
+		const design = { currentStage: "plan", stageSummary: "An index per language", artifactDigest: "first", ...JSON.parse(readFileSync("REPORT", "utf8")) };
 		return phase === undefined ? null : { externalRunId: dispatchId, phase, ...(phase === "completed" ? {} : design) };
 	},
 };

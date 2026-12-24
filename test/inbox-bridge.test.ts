@@ -23,7 +23,14 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import type { DevflowRunId, OperationId } from "../src/contract.ts";
-import { type DevflowRun, type GateApprovalAnswer, GateApprovalRequest, WorkHubRemote } from "../src/own.ts";
+import {
+	type DevflowRun,
+	type GateApprovalAnswer,
+	GateApprovalRequest,
+	type InboxCloseReason,
+	WorkHubRemote,
+} from "../src/own.ts";
+import { OWNER, Provider, withFile, withHub } from "./execution-kit.ts";
 import { pluginCopy, providerPlugin } from "./plugin-copy.ts";
 
 const PATIENCE_MS = 8_000;
@@ -170,7 +177,8 @@ async function managedGate({ more = {}, who = async () => owner } = {}) {
 	const { runId } = await hub.startManagedRun({ taskId, goal: "Up to the PR", operationId }, context);
 	const calls = async () => (await readFile(join(plugins[1] ?? "", "calls"), "utf8")).trim().split("\n");
 	const run = () => hub.snapshot.value.devflows.find((one) => one.runId === runId) ?? assert.fail("no run");
-	return { hub, runId, run, calls, request: await asked(starter) };
+	const report = (next: object) => writeFile(join(plugins[1] ?? "", "report"), JSON.stringify(next));
+	return { hub, runId, run, report, calls, request: await asked(starter) };
 }
 const quiet = () => sleep(400, context);
 
@@ -232,7 +240,7 @@ it("T146 takes no decision of someone who is an owner no more", async () => {
 			context,
 		);
 	let ann = owner;
-	const { runId, calls, request } = await managedGate({
+	const { runId, report, calls, request } = await managedGate({
 		who: async () => {
 			ann = await person(server, { name: "Ann" }, context);
 			await setOwner(ann, true);
@@ -246,5 +254,88 @@ it("T146 takes no decision of someone who is an owner no more", async () => {
 	const mine = await openHub();
 	const run = mine.snapshot.value.devflows.find((one) => one.runId === runId);
 	assert.deepEqual([await calls(), run?.decisions], [["start"], []]);
+	await report({ artifactDigest: "second" });
+	const [next] = await raised(1);
+	assert.equal((next?.input as { runId?: string }).runId, runId, "the next gate is asked of who is an owner");
 	assert.deepEqual(server.errors, []);
 });
+
+/** The one request that waits to be closed for `reason`, closed as an owner's page does, which decides nothing. */
+async function closedFor(hub: Hub, reason: InboxCloseReason): Promise<void> {
+	const [row] = await raised(1);
+	const closing = () => hub.closingInboxRequests.value;
+	await eventually(`closing: ${reason}`, closing, (rows) => rows.length > 0);
+	assert.deepEqual(closing(), [{ requestId: row?.request, reason }]);
+	const decisions = () => hub.snapshot.value.devflows.map((run) => run.decisions);
+	const before = decisions();
+	await (await asked()).answer({ kind: "synced", reason });
+	await eventually("settled", closing, (rows) => rows.length === 0);
+	await raised(0);
+	assert.deepEqual(decisions(), before);
+}
+
+it("T147 closes the request of a gate that the hub is done with, and decides nothing by it", async () => {
+	const hub = await openHub();
+	const gate = async () => {
+		const runId = await waitingRun(hub);
+		await raised(1);
+		const decide = (action: "approve" | "request_changes") =>
+			hub.decideGate({ runId, stage: "plan", action, note: "Seen" }, context);
+		return { runId, decide };
+	};
+	await (await gate()).decide("request_changes");
+	await closedFor(hub, "decided");
+	const { runId: last, decide } = await gate();
+	await decide("approve");
+	await closedFor(hub, "decided");
+	await hub.updateDevflow({ runId: last, currentStage: "pr", gateStatus: "running" }, context);
+	await hub.updateDevflow({ runId: last, gateStatus: "awaiting_approval" }, context);
+	await raised(1);
+	await hub.decideGate({ runId: last, stage: "pr", action: "approve", note: "" }, context);
+	await closedFor(hub, "completed");
+	await hub.deleteDevflow({ runId: (await gate()).runId }, context);
+	await closedFor(hub, "gone");
+	assert.deepEqual(server.errors, []);
+});
+
+it("T147 closes the request of a managed run's gate that a newer one replaced, and of a run that was stopped", async () => {
+	const { hub, runId, report, calls } = await managedGate();
+	const [old] = await raised(1);
+	await report({ artifactDigest: "second" });
+	const both = await raised(2);
+	assert.deepEqual(
+		await eventually(
+			"superseded",
+			() => hub.closingInboxRequests.value,
+			(rows) => rows.length > 0,
+		),
+		[{ requestId: old?.request, reason: "superseded" }],
+	);
+	const page = await server.client(owner, context);
+	const { answer } = await page.get(Request, { request: old?.request ?? assert.fail("no request") }, context);
+	await answer?.({ answer: { kind: "synced", reason: "superseded" } }, context);
+	assert.deepEqual(
+		(await raised(1)).map(({ request }) => request),
+		both.map(({ request }) => request).filter((request) => request !== old?.request),
+	);
+	await hub.stopManagedRun({ runId, operationId: "operation-3" as OperationId, reason: "Enough" }, context);
+	await closedFor(hub, "stopped");
+	assert.deepEqual(await calls(), ["start", "stop"]);
+	assert.deepEqual(server.errors, []);
+});
+
+it("T147 decides and stops as ever where Pi Roam's things are not there", () =>
+	withFile((path) => {
+		const provider = new Provider();
+		return withHub(path, [provider], async ({ store, task, start, shows }) => {
+			const run = await start(await task("Search"), "operation-1");
+			await shows(run.runId, ({ executionState }) => executionState === "running");
+			provider.reports.set(run.dispatchId ?? "", { phase: "awaiting_approval", artifactDigest: "v1" });
+			await shows(run.runId, ({ gateStatus }) => gateStatus === "awaiting_approval");
+			await quiet();
+			assert.deepEqual(store.closingInboxRequests.value, []);
+			const draft = { runId: run.runId, operationId: "operation-2" as OperationId };
+			await store.stopManagedRun({ personId: OWNER, draft }, context);
+			await shows(run.runId, ({ executionState }) => executionState === "stopped");
+		});
+	}));

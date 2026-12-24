@@ -4,6 +4,7 @@
 import {
 	type Ctx,
 	checkValue,
+	eq,
 	isChordError,
 	ne,
 	type PersonId,
@@ -30,7 +31,7 @@ import {
 import { workHubPlugin } from "../plugin.ts";
 import { isOwnerStill } from "./execution-dispatcher.ts";
 import { decideRunGate } from "./managed-writes.ts";
-import type { Write } from "./project-writes.ts";
+import { all, type Write } from "./project-writes.ts";
 import { type InboxRequestRow, InboxRequestsTable, type RunRow, runOf, type Tables } from "./tables.ts";
 
 /** How long the inbox is left alone while the things layer is not there. */
@@ -75,6 +76,19 @@ function decidedBy(requestId: RequestId, outcome: RowOutcome): Decided | undefin
 
 const isAnswer = (value: unknown): value is GateApprovalAnswer => checkValue(GateApprovalAnswer, value) === undefined;
 
+/** What the request's row says once its gate is over, or undefined while the run `row` still waits at it. */
+function endOf(gateKey: string, row: RunRow | undefined) {
+	const run = row === undefined ? undefined : runOf(row);
+	if (run !== undefined && gateKeyOf(run) === gateKey) return undefined;
+	return { state: "closing", closeReason: closeReasonForRun(run) } as const;
+}
+
+/** Who started the run, as long as they are an owner. */
+async function starterOf({ ownerPersonId }: DevflowRun, context: Ctx<PiRoamPrincipal>): Promise<PersonId | undefined> {
+	const starter = ownerPersonId as PersonId | null;
+	return starter !== null && (await isOwnerStill(starter, context)) ? starter : undefined;
+}
+
 /** The bridge of the store object `self`: made by its factory, once. */
 export class InboxBridge {
 	readonly #self: StoreSelf<PiRoamPrincipal>;
@@ -106,14 +120,15 @@ export class InboxBridge {
 				.filter(({ state }) => state === "closing")
 				.map(({ requestId, closeReason }) => ({ requestId, reason: closeReason ?? "decided" })),
 		);
-		self.on(runs, (_change, context) => this.#raiseAll(context));
+		self.on(runs, (_change, context) => this.#keepUp(context));
 		self.onLive((context) => this.#followAll(context));
 	}
 
-	/** Raises every gate that waits and was not raised yet, once the things layer is there. */
-	async #raiseAll(context: Ctx<PiRoamPrincipal>): Promise<void> {
+	/** Closes the requests of the gates that are over, and raises every gate that waits and was not raised yet. */
+	async #keepUp(context: Ctx<PiRoamPrincipal>): Promise<void> {
 		for (;;) {
 			try {
+				await this.#closeOver(context);
 				for (const run of this.#runs.value.map(runOf)) await this.#raise(run, context);
 				return;
 			} catch (error) {
@@ -121,6 +136,18 @@ export class InboxBridge {
 				await sleep(AWAY_MS, context);
 			}
 		}
+	}
+
+	/** Leaves the open requests whose gate is over for an owner's page to close: the server can't withdraw them. */
+	async #closeOver(context: Ctx<PiRoamPrincipal>): Promise<void> {
+		await this.#self.tx(async (transaction) => {
+			const open = query(InboxRequestsTable).where(({ state }) => eq(state, "open"));
+			for (const { gateKey, runId } of await all(transaction.rows(this.#tables.inboxRequests, open))) {
+				const ended = endOf(gateKey, await transaction.get(this.#tables.runs, { runId }));
+				if (ended === undefined) continue;
+				transaction.update(this.#tables.inboxRequests, { gateKey }, { ...ended, updatedAtMs: Date.now() });
+			}
+		}, context);
 	}
 
 	/** Raising again under the same key answers the same request, so a crash before the row is kept makes no second. */
@@ -138,7 +165,7 @@ export class InboxBridge {
 				workspace: await things.pi({}, context),
 				by: ASKER,
 				key: gateKey,
-				to: [(run.ownerPersonId as PersonId | null) ?? (await things.owner({}, context))],
+				to: [(await starterOf(run, context)) ?? (await things.owner({}, context))],
 				input,
 				why: `The pipeline waits for approval at the ${input.stage} gate.`,
 			},
@@ -146,9 +173,7 @@ export class InboxBridge {
 		);
 		const { runId, stage, gateRevision, managed } = input;
 		await this.#self.tx(async (transaction) => {
-			const now = await transaction.get(this.#tables.runs, { runId });
-			const current = now === undefined ? undefined : runOf(now);
-			const isOver = current === undefined || gateKeyOf(current) !== gateKey;
+			const ended = endOf(gateKey, await transaction.get(this.#tables.runs, { runId }));
 			const atMs = Date.now();
 			transaction.put(this.#tables.inboxRequests, {
 				gateKey,
@@ -157,7 +182,7 @@ export class InboxBridge {
 				stage,
 				gateRevision,
 				managed,
-				...(isOver ? { state: "closing", closeReason: closeReasonForRun(current) } : { state: "open" }),
+				...(ended ?? { state: "open" }),
 				createdAtMs: atMs,
 				updatedAtMs: atMs,
 			});
