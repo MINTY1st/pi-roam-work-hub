@@ -1,9 +1,26 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { waitFor, within } from "@testing-library/dom";
+import { invalid } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { gateInputOf } from "../src/domain/inbox-logic.ts";
 import { prLinksOf } from "../src/domain/pr-sync.ts";
 import type { DevflowRun, PrSyncSnapshot } from "../src/own.ts";
-import { aHub, aProject, aRun, aTask, closed, has, hub, opened, RUN, task } from "./web-kit.tsx";
+import { GateApprovalForm, type GateApprovalFormProps } from "../src/web/inbox-request-form.tsx";
+import {
+	aHub,
+	aProject,
+	aRun,
+	aTask,
+	closed,
+	has,
+	hub,
+	hubCalls,
+	opened,
+	RUN,
+	SidePaneAlone,
+	task,
+} from "./web-kit.tsx";
 
 afterEach(closed);
 const FACTS = "[data-hub-run-facts]";
@@ -39,7 +56,9 @@ const approval = (run: DevflowRun) => opened(snapshot(run), { route: { view: "de
 const one = (selector: string) => document.querySelector<HTMLElement>(selector);
 const fact = (part: string) => one(`${FACTS} [data-hub-fact="${part}"]`);
 async function beforeGate() {
-	await waitFor(() => assert.ok(one("form")?.textContent?.includes("Approve & continue")));
+	await waitFor(() =>
+		assert.ok(Array.from(document.forms).some((form) => form.textContent.includes("Approve & continue"))),
+	);
 	const strip = one(FACTS);
 	assert.ok(strip);
 	assert.equal(strip.nextElementSibling?.tagName, "FORM");
@@ -124,4 +143,55 @@ it("T240 only GitHub PRs get canonical diff and check links; all outside links a
 	assert.ok(links);
 	hub.set(snapshot(atGate({ prUrl: address })));
 	await waitFor(() => assert.deepEqual(addresses(), [links.pull, links.files, links.checks]));
+});
+
+function inbox(run: DevflowRun, status: GateApprovalFormProps["status"]) {
+	const props: GateApprovalFormProps = {
+		request: "request-1" as GateApprovalFormProps["request"],
+		workspace: ids.workspace("home"),
+		place: "Home",
+		openSheet: () => {},
+		input: gateInputOf(run, project),
+		why: "",
+		asker: "Plugin",
+		mine: undefined,
+		progress: { answered: 0, declined: 0, of: 1 },
+		compact: false,
+		status,
+		canAnswer: status === "open",
+		pending: false,
+		failed: false,
+		refreshing: false,
+		draft: undefined,
+		setDraft: () => {},
+		answer: async () => {},
+		decline: async () => {},
+	};
+	return <GateApprovalForm {...props} />;
+}
+
+for (const place of ["drawer", "side pane", "Pi Roam inbox"]) {
+	it(`T241 the ${place} presents the same facts just before the gate and reports a single failed sync`, async () => {
+		const run = atGate();
+		const node =
+			place === "Pi Roam inbox" ? inbox(run, "open") : <SidePaneAlone start={{ tab: "gates", scope: "all" }} />;
+		const page = await opened(snapshot(run), {
+			...(place === "drawer" ? {} : { address: "/", node }),
+			answers: () => {
+				throw invalid("args", "Sync refused");
+			},
+		});
+		if (place === "drawer") fireEvent.click(await page.screen.findByRole("button", { name: "Task one" }));
+		const strip = await beforeGate();
+		assert.equal(strip.querySelectorAll("[data-hub-fact]").length, 3);
+		fireEvent.click(within(strip).getByRole("button", { name: "Sync PR / CI" }));
+		await waitFor(() => assert.deepEqual(hubCalls(page), [["syncPrStatus", { runId: RUN }]]));
+		await waitFor(() => assert.match(strip.textContent ?? "", /Sync refused/));
+	});
+}
+it("T241 a past Pi Roam request has no live run facts", async () => {
+	const run = atGate();
+	await opened(snapshot(run), { address: "/", node: inbox(run, "resolved") });
+	await waitFor(() => assert.ok(has('[data-hub-gate-request="resolved"]')));
+	assert.equal(has(FACTS), false);
 });
