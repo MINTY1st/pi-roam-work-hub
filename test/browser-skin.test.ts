@@ -337,7 +337,19 @@ it(
  })()`);
 		await browser.wait(`testSockets.length > ${before} && testSockets.at(-1).readyState === WebSocket.OPEN`);
 		await waitVisible(started, CARD);
+		await browser.evaluate(`document.addEventListener("pointerdown",event=>{
+   const drawer = event.target.closest('[data-hub-drawer]');
+   if (drawer) window.movingOnPress = drawer.getAnimations().some(effect=>effect.transitionProperty === 'transform');
+  }, {capture:true})`);
 		await press(started, "Index notes as they change");
+		await press(started, "Edit Index notes as they change");
+		assert.equal(
+			await browser.evaluate(`window.movingOnPress`),
+			false,
+			"the drawer has finished sliding before the press",
+		);
+		await waitVisible(started, `${DRAWER} form`);
+		await press(started, "Cancel");
 		await browser.settled(DRAWER);
 		assert.equal(await browser.evaluate(`document.querySelector('${DRAWER}').dataset.hubSkin`), "all");
 		await browser.escape();

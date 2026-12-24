@@ -135,6 +135,10 @@ export async function press({ browser }: OpenedPage, name: string): Promise<void
 	await browser.wait(`(() => {
 		document.querySelector("[data-test-press]")?.removeAttribute("data-test-press");
 		const found = ${find};
+		// Pi's click samples a point before dispatch; it can miss a control mid-slide.
+		const drawer = found?.closest("[data-hub-drawer]");
+		if (drawer?.hasAttribute("data-starting-style") ||
+			drawer?.getAnimations().some(effect => effect.transitionProperty === "transform")) return false;
 		found?.setAttribute("data-test-press", "");
 		return found !== undefined && !found.disabled;
 	})()`);
