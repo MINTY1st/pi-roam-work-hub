@@ -31,6 +31,8 @@ function filesUnder(folder: string): string[] {
 		.map((entry) => relative(ROOT, join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
 }
 
+const EXPORTS = { "./contract": "./src/contract.ts", "./contract/server": "./src/contract.server.ts" };
+
 /** What is published beside the sources; npm adds `package.json` by itself. */
 const PUBLISHED_BESIDE = ["plugin.json", "README.md", "CHANGELOG.md", "LICENSE"];
 const everythingPublished = () => [...filesUnder("src"), ...PUBLISHED_BESIDE, "package.json"].toSorted();
@@ -45,7 +47,7 @@ function packed(): string[] {
 	return JSON.parse(answer)[0].files.map(({ path }: { path: string }) => path);
 }
 
-it("T048 has one version everywhere, exports its contract alone, and needs nothing at run time", () => {
+it("T048 has one version everywhere, exports its contracts alone, and needs nothing at run time", () => {
 	const lock = JSON.parse(read("package-lock.json"));
 	const { version } = manifest;
 	assert.deepEqual(
@@ -53,7 +55,7 @@ it("T048 has one version everywhere, exports its contract alone, and needs nothi
 		[version, version, version],
 	);
 	assert.equal(read("CHANGELOG.md").includes(`\n## [${version}]`), true, "the changelog has this version");
-	assert.deepEqual(manifest.exports, { "./contract": "./src/contract.ts" });
+	assert.deepEqual(manifest.exports, EXPORTS);
 	assert.equal(manifest.dependencies, undefined);
 });
 
@@ -191,11 +193,11 @@ it("T091 the README and the changelog tell of the status command, who may run it
 	for (const said of ["`briefId`", "`work-hub-status`", "2,000", "0.1.1"]) assert.ok(notes.includes(said), said);
 });
 
-const ENTRIES = ["contract.ts", "own.ts", "plugin.ts", "server.ts", "web.tsx", "worker.ts"];
+const ENTRIES = ["contract.server.ts", "contract.ts", "own.ts", "plugin.ts", "server.ts", "web.tsx", "worker.ts"];
 const LAYERS = ["domain", "i18n", "server", "web", "worker"];
 const SOURCE = /\.(?:tsx?|css)$/;
 
-it("T071 keeps every source under src/: its six entries, a folder per layer, and none at the root", () => {
+it("T071 keeps every source under src/: its seven entries, a folder per layer, and none at the root", () => {
 	const root = readdirSync(ROOT).filter((name) => !name.startsWith(".") && name !== "node_modules");
 	assert.deepEqual(
 		root.filter((name) => SOURCE.test(name)),
@@ -217,7 +219,7 @@ it("T071 keeps every source under src/: its six entries, a folder per layer, and
 });
 
 it("T072 other plugins import the contract at the same name, and the package is src/ and five files", async () => {
-	assert.deepEqual(manifest.exports, { "./contract": "./src/contract.ts" });
+	assert.deepEqual(manifest.exports, EXPORTS);
 	assert.equal(import.meta.resolve(`${manifest.name}/contract`), new URL("../src/contract.ts", import.meta.url).href);
 	const contract = await import("../src/contract.ts");
 	assert.equal(contract.WorkHubApp, "minty.work-hub.app");
@@ -225,12 +227,20 @@ it("T072 other plugins import the contract at the same name, and the package is 
 	assert.equal(contract.WORK_HUB_SWITCHES.length, 6);
 	assert.deepEqual(manifest.files, ["src", ...PUBLISHED_BESIDE]);
 	const published = packed();
-	assert.equal(published.filter((path) => path.startsWith("src/")).length, 42);
+	assert.equal(published.filter((path) => path.startsWith("src/")).length, 52);
 	assert.deepEqual(published.toSorted(), everythingPublished());
 	assert.deepEqual(
 		published.filter((path) => /^(?:docs|test|scripts|\.github)\//.test(path)),
 		[],
 	);
+});
+
+it("T138 server plugins import the registry of execution providers, of types and one name", async () => {
+	const url = new URL("../src/contract.server.ts", import.meta.url).href;
+	assert.equal(import.meta.resolve(`${manifest.name}/contract/server`), url);
+	const contract = await import("../src/contract.server.ts");
+	assert.deepEqual(Object.keys(contract), ["WorkHubExecutionProviders"]);
+	assert.equal(contract.WorkHubExecutionProviders.name, "minty.work-hub.execution-providers");
 });
 
 it("T073 checks the types of src/ and test/, and Pi Roam's plugin check finds nothing new", () => {
@@ -294,7 +304,7 @@ it("T074 no layer imports what is not its own to: the rules nothing else, and no
 	] as const;
 	for (const [path, text] of wrong) assert.equal(trespasses(path, text).length, 1, `${path}: ${text}`);
 	const sources = filesUnder("src").filter((path) => /\.tsx?$/.test(path));
-	assert.equal(sources.length, 41);
+	assert.equal(sources.length, 51);
 	assert.deepEqual(
 		sources.flatMap((path) => trespasses(path, read(path))),
 		[],

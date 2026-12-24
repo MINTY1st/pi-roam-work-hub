@@ -19,7 +19,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { DevflowRunId, ProjectId, TaskId } from "./contract.ts";
+import { DevflowRunId, DispatchId, type OperationId, ProjectId, type RepoKey, TaskId } from "./contract.ts";
 import { workHubPlugin } from "./plugin.ts";
 
 /** How much the hub keeps: a page holds all of it as one value. */
@@ -89,6 +89,49 @@ export type GateStatus = Static<typeof GateStatus>;
 export const GateAction = oneOf("approve", "request_changes");
 export type GateAction = Static<typeof GateAction>;
 
+/** How far the execution of a run is. `manual` is a run that no provider executes. */
+export const EXECUTION_STATES = [
+	"manual",
+	"queued",
+	"awaiting_provider",
+	"dispatching",
+	"running",
+	"awaiting_approval",
+	"changes_requested",
+	"stopping",
+	"stopped",
+	"completed",
+	"failed",
+] as const;
+export const ExecutionState = oneOf(...EXECUTION_STATES);
+export type ExecutionState = Static<typeof ExecutionState>;
+
+export const PrState = oneOf("open", "closed", "merged");
+export type PrState = Static<typeof PrState>;
+export const CiRollupStatus = oneOf("passing", "failing", "pending", "none", "unknown");
+export type CiRollupStatus = Static<typeof CiRollupStatus>;
+export const MergeConflictState = oneOf("clean", "conflicting", "unknown");
+export type MergeConflictState = Static<typeof MergeConflictState>;
+export const PrSyncStatus = oneOf("synced", "unavailable", "unauthenticated", "error");
+export type PrSyncStatus = Static<typeof PrSyncStatus>;
+
+/** What the host's `gh` last said of a run's pull request, or why it said nothing. */
+export const PrSyncSnapshot = obj({
+	status: PrSyncStatus,
+	prState: opt(PrState),
+	isDraft: opt(bool()),
+	ciStatus: CiRollupStatus,
+	checksPassed: int(),
+	checksFailed: int(),
+	checksPending: int(),
+	checksTotal: int(),
+	mergeConflict: MergeConflictState,
+	headSha: opt(str()),
+	checkedAtMs: int(),
+	message: opt(str()),
+});
+export type PrSyncSnapshot = Static<typeof PrSyncSnapshot>;
+
 /** The preset of a new run that names none. A run stored before there were presets is a `two_stage` one. */
 export const DEFAULT_PIPELINE_PRESET: PipelinePreset = "standard";
 
@@ -142,8 +185,18 @@ const DECISION_FIELDS = {
 };
 /** A decision as version 1 of the runs' table stored it. */
 export const GateDecisionV1 = obj({ action: GateAction, stage: StageKeyV1, ...DECISION_FIELDS });
-/** One decision at a gate. */
-export const GateDecision = obj({ action: GateAction, stage: StageKey, ...DECISION_FIELDS });
+/** A decision as version 2 of the runs' table stored it. */
+export const GateDecisionV2 = obj({ action: GateAction, stage: StageKey, ...DECISION_FIELDS });
+/** One decision at a gate. The last four are a managed run's: what was decided on, by which click and by whom. */
+export const GateDecision = obj({
+	action: GateAction,
+	stage: StageKey,
+	...DECISION_FIELDS,
+	gateRevision: opt(int()),
+	operationId: opt(str()),
+	decisionId: opt(str()),
+	actorPersonId: opt(str()),
+});
 export type GateDecision = Static<typeof GateDecision>;
 
 const Nullable = union([str(), nul()]);
@@ -199,6 +252,25 @@ export const DevflowRun = obj({
 	decisions: arr(GateDecision),
 	createdAtMs: int(),
 	updatedAtMs: int(),
+	/** Whether an execution provider works on it, which an owner asked for. The rest is of such a run alone. */
+	managed: bool(),
+	/** How many managed runs its task had, with this one. */
+	attempt: int(),
+	/** Goes up with each gate and each decision, so a decision on an older one is refused. */
+	gateRevision: int(),
+	executionState: ExecutionState,
+	dispatchId: Nullable,
+	/** The provider's own name of it. */
+	externalRunId: Nullable,
+	approvedGoal: Nullable,
+	repoKey: Nullable,
+	baseBranch: Nullable,
+	ownerPersonId: Nullable,
+	/** What the gate is about, as the provider marks it. */
+	artifactDigest: Nullable,
+	lastError: Nullable,
+	/** Any run's with a pull request. */
+	prSync: union([PrSyncSnapshot, nul()]),
 });
 export type DevflowRun = Static<typeof DevflowRun>;
 
@@ -210,12 +282,22 @@ export const WorkHubSummary = obj({
 });
 export type WorkHubSummary = Static<typeof WorkHubSummary>;
 
+/** Who executes managed runs: nobody (`unconfigured`), one provider, or too many to choose from (`conflict`). */
+export const ExecutionProviderStatus = obj({
+	state: oneOf("connected", "unconfigured", "conflict"),
+	providerId: Nullable,
+	displayName: Nullable,
+	providerCount: int(),
+});
+export type ExecutionProviderStatus = Static<typeof ExecutionProviderStatus>;
+
 export const WorkHubSnapshot = obj({
 	version: lit(1),
 	projects: arr(Project),
 	tasks: arr(Task),
 	devflows: arr(DevflowRun),
 	summary: WorkHubSummary,
+	providerStatus: ExecutionProviderStatus,
 });
 export type WorkHubSnapshot = Static<typeof WorkHubSnapshot>;
 
@@ -319,6 +401,47 @@ export const DevflowProgress = obj({
 });
 export type DevflowProgress = Static<typeof DevflowProgress>;
 
+/** The page makes one per click, so the same click sent again does nothing more. */
+export const OperationIdInput = str<OperationId>({
+	min: 8,
+	max: LIMITS.id,
+	pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$",
+});
+export const RepoKeyInput = str<RepoKey>({ min: 1, max: 64, pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$" });
+
+export const StartManagedRunDraft = obj({
+	taskId: TaskId,
+	/** What the owner confirmed: what is to be done, and how far. */
+	goal: str({ min: 1, max: LIMITS.summary }),
+	preset: opt(PipelinePreset),
+	repoKey: opt(union([RepoKeyInput, nul()])),
+	baseBranch: opt(union([str({ min: 1, max: LIMITS.branch }), nul()])),
+	operationId: OperationIdInput,
+});
+export type StartManagedRunDraft = Static<typeof StartManagedRunDraft>;
+
+export const StartManagedRunAnswer = obj({
+	runId: DevflowRunId,
+	dispatchId: DispatchId,
+	attempt: int(),
+	executionState: ExecutionState,
+	/** Whether this operation had started the run before. */
+	deduplicated: bool(),
+});
+export type StartManagedRunAnswer = Static<typeof StartManagedRunAnswer>;
+
+export const StopManagedRunDraft = obj({
+	runId: DevflowRunId,
+	reason: opt(str({ max: LIMITS.summary })),
+	operationId: OperationIdInput,
+});
+export type StopManagedRunDraft = Static<typeof StopManagedRunDraft>;
+
+export const SyncPrStatusDraft = obj({ runId: DevflowRunId });
+export type SyncPrStatusDraft = Static<typeof SyncPrStatusDraft>;
+export const SyncPrStatusAnswer = obj({ prSync: union([PrSyncSnapshot, nul()]) });
+export type SyncPrStatusAnswer = Static<typeof SyncPrStatusAnswer>;
+
 export const GateDecisionDraft = obj({
 	runId: DevflowRunId,
 	/** The stage the owner saw at the gate: a decision on another one is refused, so no click decides twice. */
@@ -326,6 +449,9 @@ export const GateDecisionDraft = obj({
 	action: GateAction,
 	note: str({ max: LIMITS.text }),
 	overrideMustFix: opt(bool()),
+	/** The gate the owner saw; a managed run's decision needs it. */
+	gateRevision: opt(int({ min: 1, max: 1_000_000 })),
+	operationId: opt(OperationIdInput),
 });
 export type GateDecisionDraft = Static<typeof GateDecisionDraft>;
 
@@ -380,11 +506,16 @@ export const OWNER_METHODS = {
 	deleteDevflow: method(obj({ runId: DevflowRunId })),
 	decideGate: method(GateDecisionDraft),
 	loadSampleProject: method(obj({}), SampleProjectAnswer),
+	/** Hands a backlog task to the execution provider. Nothing else starts one: no move of a card does. */
+	startManagedRun: method(StartManagedRunDraft, StartManagedRunAnswer),
+	stopManagedRun: method(StopManagedRunDraft),
+	/** Asks the server's `gh` how a run's pull request is now. */
+	syncPrStatus: method(SyncPrStatusDraft, SyncPrStatusAnswer),
 };
 
 /** The whole hub for an owner's page, live; the server admits owners only (`admitOwner`). */
 export const WorkHubRemote = workHubPlugin.remote("hub", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -412,7 +543,7 @@ export type ReadAnswer = Static<typeof ReadAnswer>;
 
 /** The hub for one session's agents: held by that session's worker, each call asking for Work on This device. */
 export const WorkHubAgentRemote = workHubPlugin.remote("agent", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

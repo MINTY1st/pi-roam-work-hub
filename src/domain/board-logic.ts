@@ -18,8 +18,10 @@ type KeyedProject = Pick<Project, "projectId" | "briefId">;
 /** How much of a brief's ID a key shows. */
 const KEY_LENGTH = 8;
 
-function byAge(left: KeyedTask, right: KeyedTask): number {
+/** The older task first; its ID decides between two of one moment. */
+export function byAge(left: KeyedTask, right: KeyedTask): number {
 	if (left.createdAtMs !== right.createdAtMs) return left.createdAtMs - right.createdAtMs;
+	if (left.taskId === right.taskId) return 0;
 	return left.taskId < right.taskId ? -1 : 1;
 }
 
@@ -75,4 +77,12 @@ export function projectProgressOf(
 export function defaultSelectedStage({ currentStage, stages }: Pick<DevflowRun, "currentStage" | "stages">): StageKey {
 	const isListed = stages.some(({ stage }) => stage === currentStage);
 	return isListed ? currentStage : (stages[0]?.stage ?? currentStage);
+}
+/** The run a task shows: its latest managed one, or without any its latest manual one. */
+export function latestRunForTask(runs: readonly DevflowRun[], taskId: TaskId): DevflowRun | undefined {
+	const own = runs.filter((run) => run.taskId === taskId);
+	const managed = own.filter((run) => run.managed);
+	const byRecency = (left: DevflowRun, right: DevflowRun) =>
+		right.createdAtMs - left.createdAtMs || (left.runId < right.runId ? 1 : -1);
+	return (managed.length > 0 ? managed : own).toSorted(byRecency)[0];
 }

@@ -16,6 +16,18 @@ export const TaskId = str<TaskId>();
 export type DevflowRunId = Brand<string, "minty.work-hub.devflow-run">;
 export const DevflowRunId = str<DevflowRunId>();
 
+/** One dispatch of a task to an execution provider, for good: the key of what the hub and the provider agree on. */
+export type DispatchId = Brand<string, "minty.work-hub.dispatch">;
+export const DispatchId = str<DispatchId>();
+
+/** One thing an owner asked for: asking it twice does it once. */
+export type OperationId = Brand<string, "minty.work-hub.operation">;
+export const OperationId = str<OperationId>();
+
+/** A provider's own name of a repository; never a path. */
+export type RepoKey = Brand<string, "minty.work-hub.repo-key">;
+export const RepoKey = str<RepoKey>();
+
 /** The agents' tools, one switch each, in the order Settings shows them. */
 export const WORK_HUB_SWITCHES = [
 	"read",

@@ -1,14 +1,17 @@
 // What the board shows of projects and tasks beside their own data: colours, keys, lanes and progress.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { ProjectId } from "../src/contract.ts";
+import type { DevflowRunId, ProjectId, TaskId } from "../src/contract.ts";
 import {
+	byAge,
 	defaultSelectedStage,
 	groupTasksByProject,
 	issueKeysOf,
+	latestRunForTask,
 	projectProgressOf,
 	projectTone,
 } from "../src/domain/board-logic.ts";
+import type { DevflowRun } from "../src/own.ts";
 import { aProject, aRun, aTask, task } from "./hub-data.ts";
 
 const project = (id: string) => id as ProjectId;
@@ -89,4 +92,28 @@ it("T098 a run's card starts at its current stage, or at the first when its stag
 	assert.equal(defaultSelectedStage(aRun({ currentStage: "verify" })), "verify");
 	assert.equal(defaultSelectedStage(aRun({ currentStage: "draft" })), "design");
 	assert.equal(defaultSelectedStage(aRun({ currentStage: "draft", stages: [] })), "draft");
+});
+
+it("T114 two tasks of one moment and one ID are of the same age", () => {
+	const one = aTask("one", { createdAtMs: 5 });
+	assert.equal(byAge(one, { ...one }), 0);
+	assert.ok(byAge(one, aTask("two", { createdAtMs: 5 })) < 0);
+	assert.ok(byAge(aTask("two", { createdAtMs: 5 }), one) > 0);
+	assert.ok(byAge(one, aTask("a", { createdAtMs: 6 })) < 0);
+});
+
+it("T114 a task's run is its latest managed one, else its latest manual one, whatever the order they come in", () => {
+	const one = task("one");
+	const at = (id: string, createdAtMs: number, managed = false, taskId: TaskId | null = one) =>
+		aRun({ runId: id as DevflowRunId, createdAtMs, managed, taskId });
+	const found = (runs: readonly DevflowRun[]) => {
+		const id = latestRunForTask(runs, one)?.runId;
+		assert.equal(latestRunForTask(runs.toReversed(), one)?.runId, id);
+		return id;
+	};
+	assert.equal(found([]), undefined);
+	assert.equal(found([at("other", 9, true, task("two")), at("none", 9, true, null)]), undefined);
+	assert.equal(found([at("a", 1), at("b", 2)]), "b");
+	assert.equal(found([at("a", 1, true), at("b", 5)]), "a");
+	assert.equal(found([at("a", 3, true), at("b", 3, true)]), "b");
 });

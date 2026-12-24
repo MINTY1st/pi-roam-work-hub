@@ -18,7 +18,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { WorkHubToolsKind } from "../src/contract.ts";
+import { type OperationId, WorkHubToolsKind } from "../src/contract.ts";
 import type { BriefStatusFound } from "../src/domain/brief-status.ts";
 import { type GateStatus, PIPELINE_PRESETS, WorkHubRemote } from "../src/own.ts";
 import { TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS, workHubTools } from "../src/worker/agent-tools.ts";
@@ -338,4 +338,27 @@ it("T062 offers agents six tools, none of them the sample's or a gate's, and say
 	for (const text of [TOOLS_DESCRIPTION, TOOLS_INSTRUCTIONS, ...said]) assert.doesNotMatch(text, /duet|design stage/i);
 	assert.match(TOOLS_DESCRIPTION, /approval pipelines/);
 	for (const preset of PIPELINE_PRESETS) assert.ok(TOOLS_INSTRUCTIONS.includes(preset), preset);
+});
+
+it("T124 keeps agents off a managed run and its task, and leaves them the rest", async () => {
+	const hub = await ownersHub();
+	const { projectId } = await hub.createProject({ title: "Search" }, context);
+	const { taskId } = await hub.createTask({ projectId, title: "Index" }, context);
+	const free = await hub.createTask({ projectId, title: "Free" }, context);
+	const operationId = "operation-1" as OperationId;
+	const { runId } = await hub.startManagedRun({ taskId, goal: "Up to the PR", operationId }, context);
+	const tries = `
+		const said = async (call) => call.then(() => "ok", (error) => /managed run/.test(error.message) ? "refused" : error.message);
+		return {
+			names: Object.keys(tools).filter((name) => name.startsWith("minty__work_hub") && /managed|stop|start|sync|gate/i.test(name)),
+			run: await said(${TOOLS}update_devflow({ update: { runId: "${runId}", testsTotal: 9 } })),
+			task: await said(${TOOLS}manage_tasks({ update: { taskId: "${taskId}", column: "done" } })),
+			free: await said(${TOOLS}manage_tasks({ update: { taskId: "${free.taskId}", column: "done" } })),
+			removed: await said(${TOOLS}manage_tasks({ remove: ["${taskId}"] })),
+		};`;
+	const refusedAll = { names: [], run: "refused", task: "refused", free: "ok", removed: "refused" };
+	assert.deepEqual(await answer(tries), refusedAll);
+	assert.equal(hub.snapshot.value.tasks.find((task) => task.taskId === taskId)?.column, "backlog");
+	await hub.stopManagedRun({ runId, operationId: "operation-2" as OperationId }, context);
+	assert.deepEqual(await answer(tries), { names: [], run: "refused", task: "ok", free: "ok", removed: "ok" });
 });

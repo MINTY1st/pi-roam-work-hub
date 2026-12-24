@@ -1,8 +1,10 @@
-// The hub's three tables. A stored column carries no pattern and no bounds (the methods' arguments and `domain.ts` check
-// what is written), so a changed rule needs no migration; a changed column needs a new version (`evolveTable`).
+// The hub's tables: its projects, tasks and runs, and what managed runs asked of their provider. A stored column carries
+// no pattern and no bounds (the methods' arguments and `domain.ts` check what is written), so a changed rule needs no
+// migration; a changed column needs a new version (`evolveTable`).
 
 import {
 	arr,
+	bool,
 	checkValue,
 	evolveTable,
 	int,
@@ -18,19 +20,22 @@ import {
 	type TableDefinition,
 	type TableOf,
 } from "@earendil-works/pi-roam/v1";
-import { DevflowRunId, ProjectId, TaskId } from "../contract.ts";
+import { DevflowRunId, DispatchId, OperationId, ProjectId, TaskId } from "../contract.ts";
 import {
 	Adr,
 	type DevflowRun,
 	DevflowStage,
 	DevflowStageV1,
 	Diagram,
+	type ExecutionState,
 	GateDecision,
 	GateDecisionV1,
+	GateDecisionV2,
 	type GateStatus,
 	type PipelinePreset,
 	type Project,
 	type ProjectStatus,
+	PrSyncSnapshot,
 	Spec,
 	type StageKey,
 	type Task,
@@ -105,12 +110,13 @@ export const DevflowRunsTableV1 = workHubPlugin.table("devflow-runs", {
 });
 
 const Stages = arr(DevflowStage);
+const DecisionsV2 = arr(GateDecisionV2);
 const Decisions = arr(GateDecision);
 
 const hasShape = <Value>(schema: Schema<Value>, value: unknown): value is Value =>
 	checkValue(schema, value) === undefined;
 
-/** A cell of version 1 as today's: every stage it names is one of today's too, so it is kept as it is. */
+/** A cell of an older version as today's: today's shape takes all that it holds, so it is kept as it is. */
 const keptAs =
 	<Value>(schema: Schema<Value>) =>
 	(old: JsonValue): Value => {
@@ -118,17 +124,87 @@ const keptAs =
 		return old;
 	};
 
-export const DevflowRunsTable = evolveTable(DevflowRunsTableV1, (table) =>
+/** The runs as version 0.2 stored them, before any provider worked on one. Never edited: stores hold its rows. */
+export const DevflowRunsTableV2 = evolveTable(DevflowRunsTableV1, (table) =>
 	table
 		.add("preset", str<PipelinePreset>({ default: "two_stage" }))
 		.json("stages", json(Stages, { version: 2, migrate: keptAs(Stages) }))
-		.json("decisions", json(Decisions, { version: 2, migrate: keptAs(Decisions) })),
+		.json("decisions", json(DecisionsV2, { version: 2, migrate: keptAs(DecisionsV2) })),
 );
+
+export const DevflowRunsTable = evolveTable(DevflowRunsTableV2, (table) =>
+	table
+		.add("managed", bool({ default: false }))
+		.add("attempt", int({ default: 1 }))
+		.add("gateRevision", int({ default: 1 }))
+		.add("executionState", str<ExecutionState>({ default: "manual" }))
+		.add("dispatchId", opt(str()))
+		.add("externalRunId", opt(str()))
+		.add("approvedGoal", opt(str()))
+		.add("repoKey", opt(str()))
+		.add("baseBranch", opt(str()))
+		.add("ownerPersonId", opt(str()))
+		.add("artifactDigest", opt(str()))
+		.add("lastError", opt(str()))
+		.add("prSync", opt(json(PrSyncSnapshot, { version: 1 })))
+		.json("decisions", json(Decisions, { version: 3, migrate: keptAs(Decisions) })),
+);
+
+/** Every managed run there ever was, by its dispatch: it outlives the run, so no attempt is counted twice. */
+export const ExecutionLedgerTable = workHubPlugin.table("execution-ledger", {
+	version: 1,
+	columns: {
+		dispatchId: DispatchId,
+		briefId: opt(str()),
+		briefRevision: opt(str()),
+		projectId: ProjectId,
+		taskId: TaskId,
+		hubRunId: DevflowRunId,
+		attempt: int(),
+		ownerPersonId: str(),
+		providerId: opt(str()),
+		externalRunId: opt(str()),
+		repoKey: opt(str()),
+		baseBranch: opt(str()),
+		status: str<ExecutionState>(),
+		createdAtMs: int(),
+		updatedAtMs: int(),
+	},
+	key: ["dispatchId"],
+});
+
+export type OperationKind = "start" | "approve_design" | "request_changes" | "stop";
+/** `in_flight` is from before the provider's call until its answer is stored: such a call is never made again blindly. */
+export type OperationState = "pending" | "in_flight" | "awaiting_provider" | "succeeded" | "failed" | "cancelled";
+
+/** What owners asked a provider for, each once: written with the run's change, called after it. */
+export const ExecutionOperationsTable = workHubPlugin.table("execution-operations", {
+	version: 1,
+	columns: {
+		operationId: OperationId,
+		dispatchId: DispatchId,
+		hubRunId: DevflowRunId,
+		kind: str<OperationKind>(),
+		stage: opt(str<StageKey>()),
+		gateRevision: opt(int()),
+		decisionId: opt(str()),
+		note: opt(str()),
+		ownerPersonId: str(),
+		state: str<OperationState>(),
+		attempts: int(),
+		lastError: opt(str()),
+		createdAtMs: int(),
+		updatedAtMs: int(),
+	},
+	key: ["operationId"],
+});
 
 export interface Tables {
 	readonly projects: TableOf<typeof ProjectsTable>;
 	readonly tasks: TableOf<typeof TasksTable>;
 	readonly runs: TableOf<typeof DevflowRunsTable>;
+	readonly ledger: TableOf<typeof ExecutionLedgerTable>;
+	readonly operations: TableOf<typeof ExecutionOperationsTable>;
 }
 
 export function openTables(self: StoreSelf<PiRoamPrincipal>): Tables {
@@ -136,6 +212,8 @@ export function openTables(self: StoreSelf<PiRoamPrincipal>): Tables {
 		projects: self.table(ProjectsTable),
 		tasks: self.table(TasksTable),
 		runs: self.table(DevflowRunsTable),
+		ledger: self.table(ExecutionLedgerTable),
+		operations: self.table(ExecutionOperationsTable),
 	};
 }
 
@@ -143,7 +221,9 @@ type RowIn<Definition> = Definition extends TableDefinition<infer Columns, infer
 type PutIn<Definition> = Definition extends TableDefinition<infer Columns, infer _> ? PutRowOf<Columns> : never;
 export type ProjectRow = RowIn<typeof ProjectsTable>;
 type TaskRow = RowIn<typeof TasksTable>;
-type RunRow = RowIn<typeof DevflowRunsTable>;
+export type RunRow = RowIn<typeof DevflowRunsTable>;
+export type LedgerRow = RowIn<typeof ExecutionLedgerTable>;
+export type OperationRow = RowIn<typeof ExecutionOperationsTable>;
 
 export const projectOf = (row: ProjectRow): Project => ({ ...row, briefId: row.briefId ?? null });
 
@@ -154,16 +234,31 @@ export const taskOf = (row: TaskRow): Task => ({
 	dueDate: row.dueDate ?? null,
 });
 
+/** The columns of a run that its row may leave out. */
+const LEFT_OUT = [
+	"taskId",
+	"sessionId",
+	"prUrl",
+	"dispatchId",
+	"externalRunId",
+	"approvedGoal",
+	"repoKey",
+	"baseBranch",
+	"ownerPersonId",
+	"artifactDigest",
+	"lastError",
+	"prSync",
+] as const satisfies readonly (keyof DevflowRun)[];
+type LeftOut = Pick<DevflowRun, (typeof LEFT_OUT)[number]>;
+
 export const runOf = (row: RunRow): DevflowRun => ({
 	...row,
-	taskId: row.taskId ?? null,
-	sessionId: row.sessionId ?? null,
-	prUrl: row.prUrl ?? null,
+	...(Object.fromEntries(LEFT_OUT.map((name) => [name, row[name] ?? null])) as LeftOut),
 });
 
 /** A row leaves a column out where the page has null. */
 type WithoutNulls<Value> = { [Key in keyof Value]: Exclude<Value[Key], null> };
-function withoutNulls<Value extends object>(value: Value): Partial<WithoutNulls<Value>> {
+export function withoutNulls<Value extends object>(value: Value): Partial<WithoutNulls<Value>> {
 	return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== null)) as Partial<
 		WithoutNulls<Value>
 	>;
@@ -180,6 +275,11 @@ export function taskRow(task: Task): PutIn<typeof TasksTable> {
 }
 
 export function runRow(run: DevflowRun): PutIn<typeof DevflowRunsTable> {
-	const { taskId, sessionId, prUrl, ...columns } = run;
-	return { ...columns, ...withoutNulls({ taskId, sessionId, prUrl }) };
+	const { taskId, sessionId, prUrl, dispatchId, externalRunId, approvedGoal, repoKey, baseBranch, ...rest } = run;
+	const { ownerPersonId, artifactDigest, lastError, prSync, ...columns } = rest;
+	return {
+		...columns,
+		...withoutNulls({ taskId, sessionId, prUrl, dispatchId, externalRunId, approvedGoal, repoKey, baseBranch }),
+		...withoutNulls({ ownerPersonId, artifactDigest, lastError, prSync }),
+	};
 }
