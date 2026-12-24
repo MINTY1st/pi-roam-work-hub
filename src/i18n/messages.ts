@@ -149,6 +149,11 @@ const english = {
 	newProject: "New project",
 	noProjects: "No projects yet. Create one, or start from a brief.",
 	projectStatus: (status: ProjectStatus) => PROJECTS[status],
+	projectFilter: "Status",
+	searchProjects: "Search projects",
+	noMatchingProjects: "No project matches.",
+	progressLabel: (done: number, total: number) => `Tasks done: ${formatNumber(done)} / ${formatNumber(total)}`,
+	projectApprovals: (count: number) => `Approvals waiting: ${formatNumber(count)}`,
 	statusOf: (name: string) => `Status of ${name}`,
 	briefIdLabel: (briefId: string) => `Brief ${briefId}`,
 	projectCounts: (specs: number, adrs: number, tasks: number) =>

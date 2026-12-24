@@ -252,3 +252,68 @@ it("T104 a run names its project only where that says something new, and never i
 		await closed();
 	}
 });
+
+const listed = () =>
+	[...document.querySelectorAll<HTMLElement>("ul > li[data-hub-project]")].map((row) => row.dataset.hubProject);
+
+for (const [language, words] of [
+	[
+		"en",
+		{
+			row: ["Active", "ABC-01", "1 spec", "2 open tasks", "Tasks done: 1 / 3", "Approvals waiting: 1", "Dec"],
+			paused: "Paused",
+			all: "All",
+			links: ["Search revamp", "Tasks", "Pipelines"],
+			none: "No project matches.",
+		},
+	],
+	[
+		"ja",
+		{
+			row: ["進行中", "ABC-01", "仕様 1", "未完了タスク 2", "完了タスク：1 / 3", "承認待ち：1", "12"],
+			paused: "一時停止",
+			all: "すべて",
+			links: ["Search revamp", "タスク", "パイプライン"],
+			none: "一致する案件はありません。",
+		},
+	],
+] as const) {
+	it(`T105 the projects are a list of what each has, how far it is and where to go, searched and filtered (${language})`, async () => {
+		const beta = "project-2" as ProjectId;
+		const projects = [
+			aProject({ briefId: "ABC-01", specs: [SPEC] }),
+			aProject({ projectId: beta, title: "Beta", summary: "", status: "paused" }),
+		];
+		const tasks = [aTask("one", { column: "done" }), aTask("two"), aTask("three")];
+		const devflows = [aRun({ gateStatus: "awaiting_approval" })];
+		const page = await opened(aHub({ projects, tasks, devflows }), { route: { view: "projects" }, language });
+		await waitFor(() => assert.deepEqual(listed(), [PROJECT, beta]), SOON);
+		const row = `[data-hub-project="${PROJECT}"]`;
+		for (const said of words.row) assert.ok(textOf(row).includes(said), `${said} in ${textOf(row)}`);
+		const links = [...document.querySelectorAll<HTMLAnchorElement>(`${row} a`)];
+		assert.deepEqual(
+			links.map((link) => link.textContent),
+			words.links,
+		);
+		assert.match(links[0]?.href ?? "", /project-1/);
+		assert.equal(has(`${row} [data-hub-progress="33"]`), true);
+		assert.equal(has(`[data-hub-project="${beta}"] [data-hub-progress]`), false);
+
+		const search = page.screen.getByRole("searchbox");
+		for (const [typed, found] of [
+			["FASTER", [PROJECT]],
+			["abc-01", [PROJECT]],
+			["beta", [beta]],
+			["", [PROJECT, beta]],
+		] as const) {
+			fireEvent.input(search, { target: { value: typed } });
+			await waitFor(() => assert.deepEqual(listed(), found), SOON);
+		}
+		fireEvent.click(page.screen.getByRole("button", { name: words.paused }));
+		await waitFor(() => assert.deepEqual(listed(), [beta]), SOON);
+		fireEvent.input(search, { target: { value: "revamp" } });
+		await page.screen.findByText(words.none);
+		fireEvent.click(page.screen.getByRole("button", { name: words.all }));
+		await waitFor(() => assert.deepEqual(listed(), [PROJECT]), SOON);
+	});
+}

@@ -378,6 +378,26 @@
 	margin: 0;
 }
 
+/* Projects */
+
+.projectRow {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.projectCell {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+@media (min-width: 64rem) {
+	.projectRow {
+		grid-template-columns: minmax(0, 1.8fr) minmax(14rem, 1fr) minmax(12rem, auto);
+	}
+}
+
 /* Specs: three beside each other at most, so that a line stays readable */
 
 .specGrid {

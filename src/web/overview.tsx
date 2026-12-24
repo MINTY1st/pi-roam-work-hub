@@ -6,7 +6,7 @@ import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
 import { TASK_COLUMNS } from "../own.ts";
 import { GateChip } from "./devflow-view.tsx";
 import { EmptyHub, HubLink, Section, useHub, useTexts } from "./hub-kit.tsx";
-import { ProjectCard } from "./projects-view.tsx";
+import { ProjectList } from "./projects-view.tsx";
 import styles from "./work-hub.module.css";
 
 export function Overview() {
@@ -44,11 +44,7 @@ export function Overview() {
 				title={text("activeProjects")}
 			>
 				{active.length === 0 ? <Text>{text("noProjects")}</Text> : null}
-				<ul className={styles.cards}>
-					{active.map((project) => (
-						<ProjectCard key={project.projectId} project={project} />
-					))}
-				</ul>
+				<ProjectList projects={active} />
 			</Section>
 		</Stack>
 	);

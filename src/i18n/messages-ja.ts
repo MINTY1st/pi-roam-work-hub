@@ -126,6 +126,11 @@ export const japanese: WorkHubMessages = {
 	newProject: "新しい案件",
 	noProjects: "案件はまだありません。新しく作るか、ブリーフから起票してください。",
 	projectStatus: (status) => PROJECTS[status],
+	projectFilter: "状態",
+	searchProjects: "案件を検索",
+	noMatchingProjects: "一致する案件はありません。",
+	progressLabel: (done, total) => `完了タスク：${formatNumber(done)} / ${formatNumber(total)}`,
+	projectApprovals: (count) => `承認待ち：${formatNumber(count)}`,
 	statusOf: (name) => `${name} の状態`,
 	briefIdLabel: (briefId) => `ブリーフ ${briefId}`,
 	projectCounts: (specs, adrs, tasks) =>
