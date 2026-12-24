@@ -20,6 +20,7 @@ To start with your own work, press **Brief intake** on the Board or on Projects 
 
 Three screens: Board, Projects and Approvals.
 
+- **Appearance.** Choose **All of Pi Roam** (the default), **Work Hub only**, or **Standard** to restore Pi Roam's original look. Use **Appearance** in the hub's navigation or run **Work Hub: Switch appearance** to cycle through the choices. The browser remembers your choice on this device.
 - **Board.** The hub opens here. Tasks stand in four columns (Backlog, In progress, Review, Done), in a lane per project. A card opens the task in a drawer. A task can link to the Pi Roam session it is worked on in.
 - **Projects.** Background, settled specs, a decision log (context, decision, rationale, alternatives), tasks and pipelines. **Copy Markdown brief** copies a whole project as Markdown.
 - **Approvals.** The inbox of every project's pipeline runs, those that need you first. A run goes through the stages of its preset (see below). Each run shows its tests, its must-fix findings and its pull request. When a run waits for approval, the owner approves it or requests changes with a note.
@@ -153,6 +154,8 @@ What is found has the project's title and status, the number of tasks in each co
 
 ## Limitations
 
+- In **Work Hub only**, menus and popovers that Pi Roam opens outside the hub keep their standard appearance.
+- Work Hub uses Pi Roam's `AnswerFoot` replacement slot in every mode. It hands the footer back to Pi Roam outside **All of Pi Roam**, but another plugin cannot replace it at the same time.
 - The hub is one per Pi, shared by all its owners.
 - It holds at most 200 projects, 500 tasks and 500 pipeline runs. A project has at most 100 specs, 100 decision records and a diagram of 30 nodes. A stage's summary has at most 2,000 characters.
 - The hub runs no tests and no stage by itself. Agents or a provider report progress, and the owner decides.

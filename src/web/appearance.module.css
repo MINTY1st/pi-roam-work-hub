@@ -166,10 +166,11 @@
 		--semantic-color-background-canvas: var(--wh-shell);
 		--semantic-color-background-surface: var(--wh-shell);
 	}
-	:root.full [data-title-bar] {
+	:root.full:has([data-title-row="down"]) [data-title-bar],
+	:root.full [data-title-bar]:not([data-top-bar="row"]) {
+		background: var(--wh-shell);
 		box-shadow: inset 0 -1px 0 var(--wh-line);
 	}
-	:root.full [data-title-bar]:not([data-top-bar="row"]),
 	:root.full [data-title-bar][data-top-bar="row"] > [data-title-bar-slot]:not([data-title-bar-slot="title"]) {
 		background: var(--wh-shell);
 	}
@@ -197,7 +198,7 @@
 	}
 	@media (width >= 48rem) {
 		:root.full [data-transcript-markdown] pre code {
-			font: var(--semantic-typography-code-primary);
+			font-size: var(--semantic-typography-code-primary-font-size);
 		}
 		:root.full [data-pane-tab] [data-pane-title] {
 			font-size: 0.75rem;
