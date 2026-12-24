@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage } from "@earendil-works/pi-roam/v1/testing";
-import { BRANCH, TASK, withGate } from "./browser-chrome-kit.ts";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { BRANCH, PULL, TASK, withGate } from "./browser-chrome-kit.ts";
 import { appearance, assertFits, assertQuiet, chatOn, closed, opened, press, styleOf } from "./browser-kit.ts";
 
 afterEach(closed);
@@ -203,4 +203,76 @@ it("T259 the rail tracks a real gate from branch to PR and checks through comple
 		await press(started, "Back to chat");
 		await browser.wait(`document.querySelector('[data-coding-rail]') && !document.querySelector('${GROUP}')`);
 	}),
+);
+
+const FACTS = "[data-hub-run-facts]";
+
+async function checkStrip(started: OpenedPage, place: string) {
+	const { browser } = started;
+	const strip = `${place} ${FACTS}`;
+	await browser.wait(`document.querySelector('${strip} [data-hub-fact="ci"]')`);
+	assert.equal(
+		await browser.evaluate(`document.querySelector('${strip} + form button[type="submit"]')?.textContent.trim()`),
+		"Approve & continue",
+	);
+	assert.ok((await browser.text(strip)).includes(BRANCH));
+	assert.deepEqual(
+		await browser.evaluate(
+			`[...document.querySelectorAll('${strip} a')].map(link => [link.href, link.target, link.rel])`,
+		),
+		[PULL, `${PULL}/files`, `${PULL}/checks`].map((link) => [link, "_blank", "noopener noreferrer"]),
+	);
+	await assertFits(started, place);
+	assert.equal(
+		await browser.evaluate(`(() => {
+		const strip = document.querySelector('${strip}');
+		const bounds=strip.getBoundingClientRect();
+		return bounds.left>=0 && bounds.right<=innerWidth+1 && strip.scrollWidth<=strip.clientWidth+1;
+	})()`),
+		true,
+		place,
+	);
+}
+
+async function copyBranch({ browser, origin }: OpenedPage) {
+	// Only this disposable browser context at the local test server may read the clipboard.
+	const details = await browser.call("Target.getTargetInfo");
+	assert.ok(details && typeof details === "object" && "targetInfo" in details);
+	const { targetInfo } = details;
+	assert.ok(targetInfo && typeof targetInfo === "object" && "browserContextId" in targetInfo);
+	await browser.call("Browser.grantPermissions", {
+		permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+		origin,
+		browserContextId: targetInfo.browserContextId,
+	});
+	await browser.click(`${FACTS} [aria-label="Copy branch name"]`);
+	await browser.wait(`document.querySelector('${FACTS} [data-copy-state="copied"]')`);
+	assert.equal(
+		await browser.evaluate(`navigator.clipboard.readText().then(value => value === ${JSON.stringify(BRANCH)})`),
+		true,
+	);
+}
+
+it(
+	"T263 the same gate offers copy, diff and checks in the hub and Inbox, with just one approval",
+	{ skip: BROWSER_SKIP },
+	() =>
+		withGate(async ({ started, runId, publish, assertApproved }) => {
+			const { browser } = started;
+			await publish();
+			await browser.click(`${ROW} a[title]`);
+			const card = `[data-hub-run="${runId}"]`;
+			await checkStrip(started, card);
+			await copyBranch(started);
+			await browser.size(PHONE);
+			await browser.settled(FACTS);
+			await checkStrip(started, card);
+			await browser.size(DESKTOP);
+			await started.open("/-/~inbox?app=pi.coding.app");
+			await browser.click("[data-coding-inbox-row]");
+			await checkStrip(started, "[data-hub-gate-request]");
+			await press(started, "Approve & continue");
+			await assertApproved();
+			await browser.wait(`!document.querySelector('[data-hub-gate-request="open"]')`);
+		}),
 );
