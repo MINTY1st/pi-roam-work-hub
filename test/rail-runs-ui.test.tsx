@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { waitFor, within } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useLayoutEffect } from "react";
 import type { DevflowRunId } from "../src/contract.ts";
 import type { DevflowRun, PrSyncSnapshot } from "../src/own.ts";
 import { WorkHubRemote } from "../src/own.ts";
 import { hubPath, useOwnedHub } from "../src/web/hub-kit.tsx";
 import workHubWeb from "../src/web.tsx";
-import { admission, aHub, aRun, askedForHub, closed, has, hub, opened, Rail } from "./web-kit.tsx";
+import { admission, aHub, aRun, askedForHub, closed, has, hub, hubCalls, opened, Rail } from "./web-kit.tsx";
 
 afterEach(closed);
 const GROUP = "[data-hub-rail-runs]";
@@ -196,4 +197,34 @@ it("T236 unresolved, loading and failed holds never draw a rail group", async ()
 		await page.close(context);
 	}
 	assert.deepEqual(page.errors, []);
+});
+
+it("T237 rail copies and visits are read-only, with Pi Roam still responsible for the session tree", async () => {
+	const page = await opened(aHub({ devflows: [active] }), rail);
+	await expectRows(1);
+	const row = rows()[0];
+	assert.ok(row);
+	const copied: string[] = [];
+	Object.defineProperty(navigator, "clipboard", {
+		configurable: true,
+		value: { writeText: async (value: string) => void copied.push(value) },
+	});
+	const copy = within(row).getByRole("button", { name: "Copy branch name" });
+	copy.style.setProperty("--semantic-duration-confirmation", "1s");
+	fireEvent.click(copy);
+	await waitFor(() => assert.deepEqual(copied, [active.branch]));
+	const links = within(row).getAllByRole("link");
+	assert.equal(links.length, 3);
+	for (const link of links) {
+		link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+		fireEvent.click(link);
+	}
+	assert.equal(row.querySelectorAll("a button,button a,a a").length, 0);
+	assert.deepEqual(hubCalls(page), []);
+	const published = globSync("src/**/*.{ts,tsx}")
+		.map((path) => readFileSync(path, "utf8"))
+		.join("\n");
+	assert.doesNotMatch(published, /\b(?:RailView|RailRowView|RailFootView|CodingRailRows|CodingRailActions)\b/);
+	assert.equal(published.match(/\bcomponentOf\s*\(/g)?.length, 1);
+	assert.match(published, /componentOf\(AnswerFoot,/);
 });
