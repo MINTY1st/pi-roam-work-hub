@@ -12,7 +12,19 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { PROJECT_TABS, type ProjectTab } from "../src/web/work-hub-route.ts";
-import { assertFits, assertQuiet, closed, ENTRY, type Hub, hubOf, look, opened, press } from "./browser-kit.ts";
+import {
+	assertApart,
+	assertDrawerFits,
+	assertFits,
+	assertQuiet,
+	closed,
+	ENTRY,
+	type Hub,
+	hubOf,
+	look,
+	opened,
+	press,
+} from "./browser-kit.ts";
 
 afterEach(closed);
 
@@ -88,33 +100,6 @@ async function assertSurfaces({ browser }: OpenedPage, selector: string): Promis
 	})()`);
 	assert.ok(cards.length > 0, selector);
 	for (const card of cards) assert.deepEqual(card, { ground: true, edge: true, round: true }, selector);
-}
-
-/** No two of the boxes `selector` matches lie over each other. */
-async function assertApart({ browser }: OpenedPage, selector: string): Promise<void> {
-	const over = await browser.evaluate<number>(`(() => {
-		const boxes = [...document.querySelectorAll(${JSON.stringify(selector)})].map((one) => one.getBoundingClientRect());
-		return boxes.flatMap((one, index) => boxes.slice(index + 1).filter((next) =>
-			one.left < next.right - 1 && next.left < one.right - 1 && one.top < next.bottom - 1 && next.top < one.bottom - 1,
-		)).length;
-	})()`);
-	assert.equal(over, 0, `${selector} overlap`);
-}
-
-/** The open drawer lies inside the page, nothing in it is wider than it. */
-async function assertDrawerFits({ browser }: OpenedPage, kind: string) {
-	const drawer = `[data-hub-drawer="${kind}"]`;
-	await browser.settled(drawer);
-	const placed = await browser.evaluate<Record<string, boolean>>(`(() => {
-		const one = document.querySelector(${JSON.stringify(drawer)});
-		const { left, right, bottom } = one.getBoundingClientRect();
-		return {
-			inside: left >= -1 && right <= innerWidth + 1 && bottom <= innerHeight + 1,
-			fits: one.scrollWidth <= one.clientWidth + 1,
-		};
-	})()`);
-	assert.deepEqual(placed, { inside: true, fits: true }, kind);
-	return browser.box(drawer);
 }
 
 it(
