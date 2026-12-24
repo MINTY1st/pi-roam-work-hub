@@ -222,6 +222,36 @@ for (const viewport of [DESKTOP, PHONE]) {
 	});
 }
 
+for (const viewport of [DESKTOP, PHONE]) {
+	const where = viewport === PHONE ? "phone" : "desktop";
+	it(`T094 one press leads from any view to the chat on a ${where}`, { skip: BROWSER_SKIP }, async () => {
+		const started = await opened(viewport);
+		const { browser } = started;
+		await browser.click(ENTRY);
+		for (const [name, words] of [
+			["Overview", "Welcome"],
+			["Brief intake", "Preview"],
+		] as const) {
+			await press(started, name);
+			await shows(started, words);
+			const inReach = await browser.evaluate(`(() => {
+				const link = [...document.querySelectorAll("nav a")].find((one) => one.textContent.trim() === "Back to chat");
+				const { left, right, top, bottom } = link.getBoundingClientRect();
+				const drawn = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+				return left >= 0 && right <= innerWidth && link.contains(drawn);
+			})()`);
+			assert.equal(inReach, true, name);
+			await assertFits(started, name);
+			await look(started, `${where}-back-to-chat-${name.toLowerCase().replaceAll(" ", "-")}`);
+		}
+		await press(started, "Back to chat");
+		await browser.wait(`location.search === "?app=pi.coding.app"`);
+		await browser.wait(`document.querySelector('nav[aria-label="Work Hub views"]') === null`);
+		await look(started, `${where}-back-in-chat`);
+		await assertQuiet(started);
+	});
+}
+
 it("T045 shows a run that came to its gate after the connection was cut", { skip: BROWSER_SKIP }, async () => {
 	const started = await opened(DESKTOP);
 	const { browser } = started;

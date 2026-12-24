@@ -17,6 +17,7 @@ import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	type Action,
+	ArrowBackIcon,
 	CodeIcon,
 	ConfirmPopover,
 	DeleteIcon,
@@ -76,6 +77,22 @@ export function HubLink({ route, current = false, children }: HubLinkProps) {
 			href={linkHref(hubPath(route))}
 		>
 			{children}
+		</ButtonLink>
+	);
+}
+
+/** Leaves the hub for the chat: the coding app at its start, as the page remembers no conversation left behind. */
+export function BackToChat() {
+	const text = useTexts();
+	const linkHref = useLinkHref();
+	return (
+		<ButtonLink
+			className={styles.backToChat}
+			hierarchy="tertiary"
+			href={linkHref(homePath([], CodingApp))}
+			iconStart={<ArrowBackIcon />}
+		>
+			{text("backToChat")}
 		</ButtonLink>
 	);
 }

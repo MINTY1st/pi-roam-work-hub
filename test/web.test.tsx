@@ -1,10 +1,13 @@
 // The hub's page on stand-ins: who sees it, and what each view shows and sends.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { homePath } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import type { Adr, Diagram } from "../src/own.ts";
 import { hubPath } from "../src/web/hub-kit.tsx";
+import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
 import {
 	admission,
 	aHub,
@@ -367,4 +370,42 @@ it("T089 a stage shows its whole summary, its line breaks kept", async () => {
 	await waitFor(() => assert.equal(has("[data-hub-step-summary]"), true), SOON);
 	const [shown, ...more] = document.querySelectorAll<HTMLElement>("[data-hub-step-summary]");
 	assert.deepEqual([shown?.dataset.hubStepSummary, shown?.textContent, more.length], ["design", summary, 0]);
+});
+
+const EVERY_VIEW: readonly WorkHubRoute[] = [
+	{ view: "overview" },
+	{ view: "board" },
+	{ view: "timeline" },
+	{ view: "projects" },
+	{ view: "project", projectId: PROJECT, tab: "knowledge" },
+	{ view: "devflow", runId: null },
+	{ view: "handoff" },
+];
+const NEW_CHAT = homePath([], CodingApp);
+const address = () => location.pathname + location.search;
+const wayBack = (name: string) =>
+	[...document.querySelectorAll<HTMLAnchorElement>("nav a")].find(
+		(link) => (link.ariaLabel ?? link.textContent) === name,
+	);
+
+for (const [language, name] of [
+	["en", "Back to chat"],
+	["ja", "チャットに戻る"],
+] as const) {
+	it(`T092 every view opened by its address leads to the coding app's start (${language})`, async () => {
+		for (const route of EVERY_VIEW) {
+			await opened(waiting, { language, route });
+			await waitFor(() => assert.equal(wayBack(name)?.getAttribute("href"), NEW_CHAT, route.view), SOON);
+			await closed();
+		}
+	});
+}
+
+it("T093 the way back goes to the chat in one press, without loading the page again", async () => {
+	const page = await opened(waiting, { route: { view: "board" } });
+	await waitFor(() => assert.equal(wayBack("Back to chat") !== undefined, true), SOON);
+	const before = page.log.moves.length;
+	wayBack("Back to chat")?.click();
+	await waitFor(() => assert.equal(address(), NEW_CHAT), SOON);
+	assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: NEW_CHAT }]);
 });
