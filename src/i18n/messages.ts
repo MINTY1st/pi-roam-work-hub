@@ -149,6 +149,7 @@ const english = {
 	appearanceHub: "Work Hub only",
 	appearanceOff: "Standard",
 	appearanceNote: "Kept on this device.",
+	shortcuts: "Keyboard shortcuts",
 	commandNextTask: "Work Hub: Next task",
 	commandPreviousTask: "Work Hub: Previous task",
 	commandNewTask: "Work Hub: New task",

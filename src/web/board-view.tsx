@@ -8,15 +8,16 @@ import {
 	useCommand,
 	useNarrowViewport,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { ProjectId, TaskId } from "../contract.ts";
 import { type BoardDisplay, type BoardLayout, sortedTasks, type TaskSort } from "../domain/board-display.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
-import { ToggleBoardView } from "./board-commands.ts";
+import { FocusSearch, NewTask, ToggleBoardView } from "./board-commands.ts";
 import { DisplayMenu, useVisibleColumns, ViewSwitch } from "./board-display.tsx";
 import { BoardMoves } from "./board-moves.tsx";
 import { useBoardDisplay, useBoardView } from "./board-prefs.ts";
+import { ShortcutsButton } from "./board-shortcuts.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import {
 	BriefIdChip,
@@ -92,6 +93,31 @@ function AttentionStrip() {
 	);
 }
 
+function focusTitle(form: HTMLElement | null) {
+	form?.querySelector<HTMLInputElement>("input[required]")?.focus();
+}
+
+function useTaskEntry() {
+	const [adding, setAdding] = useState(false);
+	const search = useRef<HTMLInputElement>(null);
+	const form = useRef<HTMLDivElement>(null);
+	const fromKey = useRef(false);
+	useCommand(NewTask, () => {
+		if (adding) return focusTitle(form.current);
+		fromKey.current = true;
+		setAdding(true);
+	});
+	useLayoutEffect(() => {
+		if (adding && fromKey.current) focusTitle(form.current);
+		fromKey.current = false;
+	}, [adding]);
+	useCommand(FocusSearch, () => {
+		search.current?.focus();
+		search.current?.select();
+	});
+	return { adding, setAdding, search, form };
+}
+
 function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 	const text = useTexts();
 	const { tasks } = useHub();
@@ -101,12 +127,12 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 	const [display, setDisplay] = useBoardDisplay();
 	const [filters, setFilters] = useState(NO_FILTERS);
 	const [grouping, setGrouping] = useState<Grouping>(isWhole ? "project" : "flat");
-	const [adding, setAdding] = useState(false);
+	const { adding, setAdding, search, form } = useTaskEntry();
 	const shown = matching(tasks, isWhole ? filters : { ...filters, projectId });
 	return (
 		<Stack align="stretch" gap="large">
 			<div className={styles.toolbar}>
-				<FilterFields filters={filters} fixed={!isWhole} onChange={setFilters} />
+				<FilterFields search={search} filters={filters} fixed={!isWhole} onChange={setFilters} />
 				<ViewSwitch onChange={setView} view={view} />
 				{isWhole ? <GroupSwitch grouping={grouping} onChange={setGrouping} /> : null}
 				<DisplayMenu display={display} onChange={setDisplay} />
@@ -114,8 +140,13 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 				<Button density="compact" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
 					{text("newTask")}
 				</Button>
+				<ShortcutsButton />
 			</div>
-			{adding ? <TaskForm onClose={() => setAdding(false)} projectId={projectId} /> : null}
+			{adding ? (
+				<div ref={form}>
+					<TaskForm onClose={() => setAdding(false)} projectId={projectId} />
+				</div>
+			) : null}
 			<Board view={view} display={display} grouping={grouping} showsProject={isWhole} tasks={shown} />
 		</Stack>
 	);
@@ -190,18 +221,20 @@ function GroupSwitch({ grouping, onChange }: GroupSwitchProps) {
 }
 
 type FilterFieldsProps = {
+	readonly search: RefObject<HTMLInputElement | null>;
 	readonly filters: Filters;
 	readonly fixed: boolean;
 	readonly onChange: (filters: Filters) => void;
 };
 
-function FilterFields({ filters, fixed, onChange }: FilterFieldsProps) {
+function FilterFields({ search, filters, fixed, onChange }: FilterFieldsProps) {
 	const text = useTexts();
 	const { projects } = useHub();
 	const { projectId, priority, words } = filters;
 	return (
 		<>
 			<Search
+				ref={search}
 				aria-label={text("search")}
 				onChange={(event) => onChange({ ...filters, words: event.currentTarget.value })}
 				placeholder={text("search")}

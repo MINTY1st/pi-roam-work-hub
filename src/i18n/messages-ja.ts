@@ -129,6 +129,7 @@ export const japanese: WorkHubMessages = {
 	appearanceHub: "Work Hub のみ",
 	appearanceOff: "標準",
 	appearanceNote: "この端末に保存されます。",
+	shortcuts: "キーボードショートカット",
 	commandNextTask: "Work Hub: 次のタスクに移動",
 	commandPreviousTask: "Work Hub: 前のタスクに移動",
 	commandNewTask: "Work Hub: タスクを追加",

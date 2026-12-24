@@ -112,3 +112,29 @@ test("T204 Enter and Space open task details; Escape restores focus for the next
 	press("j", "KeyJ");
 	await onTask("two");
 });
+
+const settled = async (verify: () => void) => waitFor(verify, { timeout: 900 });
+
+test("T205 c focuses the new task, / selects the search and ? returns to its trigger", async () => {
+	const page = await openBoard();
+	press("c", "KeyC");
+	await settled(() => assert.ok(document.activeElement?.matches("form input[required]")));
+	assert.ok(document.activeElement === page.screen.getByRole("textbox", { name: /Title/ }));
+	await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+	assert.equal(press("/", "Slash"), false);
+	const input = document.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]');
+	assert.ok(input && input === document.activeElement);
+	assert.equal(input.value, "");
+	await page.user.keyboard("Task");
+	input.blur();
+	press("/", "Slash");
+	assert.deepEqual([input.selectionStart, input.selectionEnd], [0, 4]);
+	input.blur();
+	press("?", "Slash", { shiftKey: true });
+	await settled(() => assert.ok(document.querySelector("[data-hub-shortcuts]")));
+	await page.user.keyboard("{Escape}");
+	await settled(() => assert.ok(!document.querySelector("[data-hub-shortcuts]")));
+	await settled(() =>
+		assert.ok(document.activeElement === page.screen.getByRole("button", { name: "Keyboard shortcuts" })),
+	);
+});
