@@ -208,7 +208,7 @@ function Preview({ preview, isEdited, onEdit }: PreviewProps) {
 	const text = useTexts();
 	const { specs, adrs, tasks } = preview;
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Section title={text("preview")}>
 				{isEdited ? (
 					<Notice.Root semantic="information">

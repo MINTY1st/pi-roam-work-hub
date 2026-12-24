@@ -1,16 +1,19 @@
 // The tasks: a Kanban board of four columns, or a time line. On a phone, one column at a time.
 
-import { Button, Heading, Search, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
-import { AddIcon, navigate, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import type { ProjectId } from "../contract.ts";
+import { Button, Heading, IconButton, Search, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import { AddIcon, ChevronRightIcon, ExpandMoreIcon, navigate, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+import { type ReactNode, useState } from "react";
+import type { ProjectId, TaskId } from "../contract.ts";
+import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
-import { Choice, hubPath, optionsOf, useHub, useTexts } from "./hub-kit.tsx";
+import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
+import { BriefIdChip, Choice, HubLink, hubPath, optionsOf, ProjectBadge, useHub, useTexts } from "./hub-kit.tsx";
 import { TaskCard, TaskForm } from "./task-card.tsx";
 import { TimelineView } from "./timeline-view.tsx";
 import styles from "./work-hub.module.css";
 
 type Mode = "board" | "timeline";
+type Grouping = "flat" | "project";
 type Filters = {
 	readonly projectId: ProjectId | "all";
 	readonly priority: TaskPriority | "all";
@@ -18,6 +21,9 @@ type Filters = {
 };
 
 const NO_FILTERS: Filters = { projectId: "all", priority: "all", words: "" };
+
+const isFiltering = ({ projectId, priority, words }: Filters) =>
+	projectId !== "all" || priority !== "all" || words.trim() !== "";
 
 function matching(tasks: readonly Task[], { projectId, priority, words }: Filters): Task[] {
 	const wanted = words.trim().toLocaleLowerCase();
@@ -39,6 +45,7 @@ export function BoardView({ mode, projectId }: BoardViewProps) {
 	const text = useTexts();
 	const { tasks, projects } = useHub();
 	const [filters, setFilters] = useState(NO_FILTERS);
+	const [grouping, setGrouping] = useState<Grouping>("flat");
 	const [adding, setAdding] = useState(false);
 	const shown = matching(tasks, projectId === undefined ? filters : { ...filters, projectId });
 	return (
@@ -46,6 +53,9 @@ export function BoardView({ mode, projectId }: BoardViewProps) {
 			{projectId === undefined ? <ModeSwitch mode={mode} /> : null}
 			<div className={styles.toolbar}>
 				<FilterFields filters={filters} fixed={projectId !== undefined} onChange={setFilters} />
+				{projectId === undefined && mode === "board" ? (
+					<GroupSwitch grouping={grouping} onChange={setGrouping} />
+				) : null}
 				<Button
 					density="compact"
 					disabled={projects.length === 0}
@@ -57,7 +67,48 @@ export function BoardView({ mode, projectId }: BoardViewProps) {
 			</div>
 			{projects.length === 0 ? <Text>{text("needsProject")}</Text> : null}
 			{adding ? <TaskForm onClose={() => setAdding(false)} projectId={projectId} /> : null}
-			{mode === "board" ? <Columns tasks={shown} /> : <TimelineView tasks={shown} />}
+			{mode === "board" ? (
+				<Board grouping={grouping} showsProject={projectId === undefined} tasks={shown} />
+			) : (
+				<TimelineView tasks={shown} />
+			)}
+		</Stack>
+	);
+}
+
+type BoardProps = {
+	readonly tasks: readonly Task[];
+	readonly showsProject: boolean;
+	readonly grouping: Grouping;
+};
+
+/** The tasks' cards, and the details of the one that was pressed. */
+function Board({ tasks, showsProject, grouping }: BoardProps) {
+	const narrow = useNarrowViewport();
+	const [chosen, setChosen] = useState<TaskColumn>("in_progress");
+	const { tasks: everyTask, projects } = useHub();
+	const detail = useDetail<TaskId>();
+	const issueKeys = issueKeysOf(everyTask, projects);
+	const cardOf = (task: Task) => (
+		<TaskCard
+			issueKey={issueKeys.get(task.taskId)}
+			key={task.taskId}
+			onOpen={() => detail.show(task.taskId)}
+			project={
+				showsProject && grouping === "flat"
+					? projects.find(({ projectId }) => projectId === task.projectId)
+					: undefined
+			}
+			task={task}
+		/>
+	);
+	const columns = narrow ? [chosen] : TASK_COLUMNS;
+	const Tasks = grouping === "project" ? Swimlanes : Columns;
+	return (
+		<Stack align="stretch" gap="medium">
+			{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
+			<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
+			<TaskDetailDrawer detail={detail} issueKeys={issueKeys} />
 		</Stack>
 	);
 }
@@ -78,6 +129,29 @@ function ModeSwitch({ mode }: { readonly mode: Mode }) {
 			>
 				<SegmentedControl.Item value="board">{text("board")}</SegmentedControl.Item>
 				<SegmentedControl.Item value="timeline">{text("timeline")}</SegmentedControl.Item>
+			</SegmentedControl.Root>
+		</Stack>
+	);
+}
+
+type GroupSwitchProps = { readonly grouping: Grouping; readonly onChange: (grouping: Grouping) => void };
+
+function GroupSwitch({ grouping, onChange }: GroupSwitchProps) {
+	const text = useTexts();
+	return (
+		<Stack align="center" direction="row" gap="xSmall">
+			<span aria-hidden="true" className={styles.muted}>
+				{text("groupBy")}
+			</span>
+			<SegmentedControl.Root<Grouping>
+				aria-label={text("groupBy")}
+				onValueChange={([next]) => {
+					if (next !== undefined) onChange(next);
+				}}
+				value={[grouping]}
+			>
+				<SegmentedControl.Item value="flat">{text("groupFlat")}</SegmentedControl.Item>
+				<SegmentedControl.Item value="project">{text("groupProject")}</SegmentedControl.Item>
 			</SegmentedControl.Root>
 		</Stack>
 	);
@@ -123,47 +197,104 @@ function FilterFields({ filters, fixed, onChange }: FilterFieldsProps) {
 				quiet
 				value={priority}
 			/>
+			{isFiltering(filters) ? (
+				<Button density="compact" hierarchy="tertiary" onClick={() => onChange(NO_FILTERS)}>
+					{text("clearFilters")}
+				</Button>
+			) : null}
 		</>
 	);
 }
 
-function Columns({ tasks }: { readonly tasks: readonly Task[] }) {
-	const text = useTexts();
-	const narrow = useNarrowViewport();
-	const [chosen, setChosen] = useState<TaskColumn>("in_progress");
-	const inColumn = (column: TaskColumn) =>
-		tasks.filter((task) => task.column === column).toSorted((left, right) => left.order - right.order);
-	if (!narrow)
-		return (
-			<div className={styles.board}>
-				{TASK_COLUMNS.map((column) => (
-					<Column column={column} key={column} tasks={inColumn(column)} />
-				))}
-			</div>
-		);
+type CardOf = (task: Task) => ReactNode;
+type ColumnsProps = {
+	readonly tasks: readonly Task[];
+	/** The columns there is room for. */
+	readonly columns: readonly TaskColumn[];
+	readonly cardOf: CardOf;
+};
+
+const inColumn = (tasks: readonly Task[], column: TaskColumn) =>
+	tasks.filter((task) => task.column === column).toSorted((left, right) => left.order - right.order);
+
+function Columns({ tasks, columns, cardOf }: ColumnsProps) {
 	return (
-		<Stack align="stretch" gap="medium">
-			<div className={styles.scrollRow}>
-				<SegmentedControl.Root<TaskColumn>
-					aria-label={text("columnField")}
-					onValueChange={([next]) => {
-						if (next !== undefined) setChosen(next);
-					}}
-					value={[chosen]}
-				>
-					{TASK_COLUMNS.map((column) => (
-						<SegmentedControl.Item key={column} value={column}>
-							{text("columnCount", column, inColumn(column).length)}
-						</SegmentedControl.Item>
-					))}
-				</SegmentedControl.Root>
-			</div>
-			<Column column={chosen} tasks={inColumn(chosen)} />
-		</Stack>
+		<div className={styles.board}>
+			{columns.map((column) => (
+				<Column cardOf={cardOf} column={column} key={column} tasks={inColumn(tasks, column)} />
+			))}
+		</div>
 	);
 }
 
-function Column({ column, tasks }: { readonly column: TaskColumn; readonly tasks: readonly Task[] }) {
+/** The columns once for each project that has any of the tasks. */
+function Swimlanes({ tasks, ...board }: ColumnsProps) {
+	const text = useTexts();
+	const { projects } = useHub();
+	const lanes = groupTasksByProject(tasks, projects);
+	if (lanes.length === 0) return <Text className={styles.muted}>{text("noTasks")}</Text>;
+	return lanes.map((lane) => <Swimlane {...board} key={lane.project.projectId} {...lane} />);
+}
+
+function Swimlane({ project, tasks, ...board }: ColumnsProps & ProjectSwimlane) {
+	const text = useTexts();
+	const [isCollapsed, setIsCollapsed] = useState(false);
+	const { projectId, title, briefId } = project;
+	return (
+		<section aria-label={title} className={styles.swimlane} data-hub-swimlane={projectId}>
+			<div className={styles.line}>
+				<IconButton
+					aria-expanded={!isCollapsed}
+					aria-label={text(isCollapsed ? "expandLane" : "collapseLane", title)}
+					density="compact"
+					onClick={() => setIsCollapsed(!isCollapsed)}
+				>
+					{isCollapsed ? <ChevronRightIcon /> : <ExpandMoreIcon />}
+				</IconButton>
+				<Heading level={2} size={5}>
+					<HubLink route={{ view: "project", projectId, tab: "tasks" }}>
+						<ProjectBadge project={project} />
+					</HubLink>
+				</Heading>
+				<BriefIdChip briefId={briefId} />
+				<span className={styles.muted}>{text("taskCount", tasks.length)}</span>
+			</div>
+			{isCollapsed ? null : <Columns {...board} tasks={tasks} />}
+		</section>
+	);
+}
+
+type ColumnSwitchProps = {
+	readonly tasks: readonly Task[];
+	readonly chosen: TaskColumn;
+	readonly onChoose: (column: TaskColumn) => void;
+};
+
+/** Picks the one column that a phone shows. */
+function ColumnSwitch({ tasks, chosen, onChoose }: ColumnSwitchProps) {
+	const text = useTexts();
+	return (
+		<div className={styles.scrollRow}>
+			<SegmentedControl.Root<TaskColumn>
+				aria-label={text("columnField")}
+				onValueChange={([next]) => {
+					if (next !== undefined) onChoose(next);
+				}}
+				value={[chosen]}
+			>
+				{TASK_COLUMNS.map((column) => (
+					<SegmentedControl.Item key={column} value={column}>
+						{text("columnCount", column, inColumn(tasks, column).length)}
+					</SegmentedControl.Item>
+				))}
+			</SegmentedControl.Root>
+		</div>
+	);
+}
+
+type ColumnProps = { readonly tasks: readonly Task[]; readonly column: TaskColumn; readonly cardOf: CardOf };
+
+function Column({ column, tasks, cardOf }: ColumnProps) {
 	const text = useTexts();
 	return (
 		<section aria-label={text("column", column)} className={styles.column} data-hub-column={column}>
@@ -171,11 +302,7 @@ function Column({ column, tasks }: { readonly column: TaskColumn; readonly tasks
 				{text("columnCount", column, tasks.length)}
 			</Heading>
 			{tasks.length === 0 ? <Text className={styles.muted}>{text("noTasks")}</Text> : null}
-			<ul className={styles.plainList}>
-				{tasks.map((task) => (
-					<TaskCard key={task.taskId} task={task} />
-				))}
-			</ul>
+			<ul className={styles.plainList}>{tasks.map(cardOf)}</ul>
 		</section>
 	);
 }

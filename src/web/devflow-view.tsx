@@ -12,12 +12,13 @@ import {
 	Stack,
 	Text,
 } from "@earendil-works/elanor-react";
-import { AddIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
+import { AddIcon, FolderOpenIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { ProjectId } from "../contract.ts";
+import { defaultSelectedStage } from "../domain/board-logic.ts";
 import { runStatus, sortedRuns } from "../domain/devflow-logic.ts";
 import { isHttpsUrl } from "../domain/domain.ts";
-import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS } from "../own.ts";
+import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS, type StageKey } from "../own.ts";
 import { Gate } from "./gate-form.tsx";
 import {
 	Disclosure,
@@ -25,6 +26,7 @@ import {
 	HubLink,
 	isSessionText,
 	PresetChoice,
+	ProjectBadge,
 	ProjectChoice,
 	RemoveButton,
 	Section,
@@ -43,6 +45,13 @@ const GATE_TONES = {
 	approved: "positive",
 	changes_requested: "negative",
 	completed: "neutral",
+} as const;
+
+const STAGE_TONES = {
+	pending: "neutral",
+	active: "neutral",
+	passed: "positive",
+	changes_requested: "negative",
 } as const;
 
 export function GateChip({ status }: { readonly status: GateStatus }) {
@@ -81,11 +90,12 @@ function RunLists({ runs, projectId }: RunListsProps) {
 	const text = useTexts();
 	const { projects } = useHub();
 	const [adding, setAdding] = useState(false);
+	const isInProject = projectId !== undefined;
 	const { urgent, underWay, completed } = sortedRuns(runs);
 	return (
 		<Stack align="stretch" gap="large">
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
-				<Heading level={projectId === undefined ? 1 : 2} size={3}>
+				<Heading level={isInProject ? 2 : 1} size={3}>
 					{text("gates")}
 				</Heading>
 				<Button
@@ -102,45 +112,59 @@ function RunLists({ runs, projectId }: RunListsProps) {
 			{runs.length === 0 ? <Text>{text("noRuns")}</Text> : null}
 			{urgent.length === 0 ? null : (
 				<Section title={text("needsAttention")}>
-					<RunCards runs={urgent} />
+					<RunCards isInProject={isInProject} runs={urgent} />
 				</Section>
 			)}
 			{underWay.length === 0 ? null : (
 				<Section title={text("otherRuns")}>
-					<RunCards runs={underWay} />
+					<RunCards isInProject={isInProject} runs={underWay} />
 				</Section>
 			)}
 			{completed.length === 0 ? null : (
 				<Disclosure label={text("completedRuns", completed.length)}>
-					<RunCards runs={completed} />
+					<RunCards isInProject={isInProject} runs={completed} />
 				</Disclosure>
 			)}
 		</Stack>
 	);
 }
 
-function RunCards({ runs }: { readonly runs: readonly DevflowRun[] }) {
+type RunCardsProps = Pick<RunCardProps, "isInProject"> & { readonly runs: readonly DevflowRun[] };
+
+function RunCards({ runs, isInProject }: RunCardsProps) {
 	return (
 		<div className={styles.runs}>
 			{runs.map((run) => (
-				<RunCard key={run.runId} run={run} />
+				<RunCard isInProject={isInProject} key={run.runId} run={run} />
 			))}
 		</div>
 	);
 }
 
-function RunCard({ run }: { readonly run: DevflowRun }) {
+type RunCardProps = {
+	readonly run: DevflowRun;
+	/** On its project's own page, which names the project already. */
+	readonly isInProject?: boolean;
+};
+
+function RunCard({ run, isInProject = false }: RunCardProps) {
 	const { runId, gateStatus, currentStage, title, stages } = run;
+	const [picked, setPicked] = useState<{ stage: StageKey; during: StageKey } | null>(null);
+	// What was picked counts until the run moves on: then its new stage shows.
+	const selected = picked?.during === currentStage ? picked.stage : defaultSelectedStage(run);
 	const isUrgent = gateStatus === "awaiting_approval" || gateStatus === "changes_requested";
+	const onSelect = (stage: StageKey) => setPicked({ stage, during: currentStage });
 	return (
 		<Card
-			className={isUrgent ? styles.urgent : undefined}
+			className={`${styles.surfaceCard} ${styles.accentCard}`}
 			data-hub-run={runId}
+			data-tone={isUrgent ? GATE_TONES[gateStatus] : undefined}
 			render={<article aria-label={title} />}
 		>
 			<Stack align="stretch" gap="medium">
-				<RunHead run={run} />
-				<Stepper current={currentStage} stages={stages} title={title} />
+				<RunHead isInProject={isInProject} run={run} />
+				<Stepper current={currentStage} onSelect={onSelect} selected={selected} stages={stages} title={title} />
+				<StageDetailPane onSelect={onSelect} run={run} selected={selected} />
 				<RunChecks run={run} />
 				<RunLinks run={run} />
 				{gateStatus === "awaiting_approval" ? <Gate key={currentStage} run={run} /> : null}
@@ -150,7 +174,53 @@ function RunCard({ run }: { readonly run: DevflowRun }) {
 	);
 }
 
-function RunHead({ run }: { readonly run: DevflowRun }) {
+type StageDetailPaneProps = {
+	readonly run: DevflowRun;
+	readonly selected: StageKey;
+	readonly onSelect: (stage: StageKey) => void;
+};
+
+/** What the selected stage's record says, over the card's whole width. */
+function StageDetailPane({ run, selected, onSelect }: StageDetailPaneProps) {
+	const text = useTexts();
+	const { currentStage, gateStatus, stages } = run;
+	const shown = stages.find(({ stage }) => stage === selected);
+	if (shown === undefined) return null;
+	const { stage, status, summary } = shown;
+	const isCurrent = stage === currentStage;
+	return (
+		<section aria-label={text("stage", stage)} className={styles.stageDetailPane} data-hub-stage-pane={stage}>
+			<div className={styles.line}>
+				<Heading level={3} size={5}>
+					{text("stage", stage)}
+				</Heading>
+				<Chip.Root density="compact" semantic={STAGE_TONES[status]} variant="soft">
+					<Chip.Label>{text("stageStatus", status)}</Chip.Label>
+				</Chip.Root>
+				{isCurrent ? (
+					<Chip.Root density="compact" variant="outline">
+						<Chip.Label>{text("currentStageTag")}</Chip.Label>
+					</Chip.Root>
+				) : null}
+				{!isCurrent && gateStatus === "awaiting_approval" ? (
+					<Button density="compact" hierarchy="tertiary" onClick={() => onSelect(currentStage)}>
+						{text("backToWaitingStage")}
+					</Button>
+				) : null}
+			</div>
+			{summary === "" ? (
+				<p className={styles.muted}>{text("noStageSummary")}</p>
+			) : (
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: a long record scrolls, and has to with the keyboard too
+				<div className={styles.stageDetailSummary} data-hub-step-summary={stage} tabIndex={0}>
+					{summary}
+				</div>
+			)}
+		</section>
+	);
+}
+
+function RunHead({ run, isInProject }: RunCardProps) {
 	const text = useTexts();
 	const { hub, projects } = useHub();
 	const { runId, projectId, title, gateStatus, preset } = run;
@@ -163,8 +233,17 @@ function RunHead({ run }: { readonly run: DevflowRun }) {
 				<Chip.Root data-hub-preset={preset} variant="soft">
 					<Chip.Label>{text("preset", preset)}</Chip.Label>
 				</Chip.Root>
-				{project === undefined ? null : (
-					<HubLink route={{ view: "project", projectId, tab: "devflow" }}>{project.title}</HubLink>
+				{project === undefined || isInProject ? null : (
+					<HubLink route={{ view: "project", projectId, tab: "devflow" }}>
+						{project.title.trim() === title.trim() ? (
+							<span className={styles.iconAndWords}>
+								<FolderOpenIcon />
+								{text("openProject")}
+							</span>
+						) : (
+							<ProjectBadge project={project} />
+						)}
+					</HubLink>
 				)}
 			</Stack>
 			<Stack direction="row" gap="xxSmall">
@@ -291,7 +370,7 @@ function RunForm({ projectId, onClose }: RunFormProps) {
 		if (made.kind === "done") onClose();
 	};
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Form aria-label={text("newRun")} onFormSubmit={() => void submit()}>
 				<Stack align="stretch" gap="medium">
 					{projectId === undefined ? <ProjectChoice onPick={setChosen} value={chosen} /> : null}

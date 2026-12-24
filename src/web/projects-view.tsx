@@ -1,9 +1,23 @@
 // The projects, and one project: its head, and the part of it the address names.
 
-import { Button, Card, Chip, CopyButton, Form, Heading, IconButton, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	Button,
+	Card,
+	Chip,
+	CopyButton,
+	Form,
+	Heading,
+	IconButton,
+	Meter,
+	Search,
+	SegmentedControl,
+	Stack,
+	Text,
+} from "@earendil-works/elanor-react";
 import { type Action, AddIcon, EditIcon, ErrorLine, navigate, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { ProjectId } from "../contract.ts";
+import { projectProgressOf, projectsByStatus } from "../domain/board-logic.ts";
 import { projectBrief } from "../domain/domain.ts";
 import { LIMITS, PROJECT_STATUSES, type Project, type ProjectStatus } from "../own.ts";
 import { AdrView } from "./adr-view.tsx";
@@ -11,12 +25,14 @@ import { BoardView } from "./board-view.tsx";
 import { RunsOf } from "./devflow-view.tsx";
 import { DiagramView } from "./diagram-view.tsx";
 import {
+	BriefIdChip,
 	Choice,
 	EmptyHub,
 	FormFoot,
 	HubLink,
 	hubPath,
 	optionsOf,
+	ProjectBadge,
 	RemoveButton,
 	TextField,
 	useHub,
@@ -37,43 +53,76 @@ function ProjectChip({ status }: { readonly status: ProjectStatus }) {
 	);
 }
 
-/** The ID of the brief a project came from; nothing for a project without one. */
-function BriefIdChip({ briefId }: Pick<Project, "briefId">) {
+/** A project's row: what it is, how far it is, and where to go on. Its first link is its own page. */
+function ProjectCard({ project }: { readonly project: Project }) {
 	const text = useTexts();
-	if (briefId === null) return null;
+	const { projectId, briefId, summary, status, updatedAtMs } = project;
 	return (
-		<Chip.Root data-hub-brief-id={briefId} variant="soft">
-			<Chip.Label>{text("briefIdLabel", briefId)}</Chip.Label>
-		</Chip.Root>
-	);
-}
-
-export function ProjectCard({ project }: { readonly project: Project }) {
-	const text = useTexts();
-	const { tasks } = useHub();
-	const { projectId, briefId, title, summary, status, specs, adrs } = project;
-	const open = tasks.filter((task) => task.projectId === projectId && task.column !== "done").length;
-	return (
-		<Card render={<li />}>
-			<Stack gap="small">
-				<Stack align="center" direction="row" gap="small" wrap="wrap">
-					<HubLink route={{ view: "project", projectId, tab: "knowledge" }}>{title}</HubLink>
+		<Card className={`${styles.surfaceCard} ${styles.projectRow}`} data-hub-project={projectId} render={<li />}>
+			<div className={styles.projectCell}>
+				<div className={styles.line}>
+					<HubLink route={{ view: "project", projectId, tab: "knowledge" }}>
+						<ProjectBadge project={project} />
+					</HubLink>
 					<ProjectChip status={status} />
 					<BriefIdChip briefId={briefId} />
-				</Stack>
-				{summary === "" ? null : <Text>{summary}</Text>}
-				<Text className={styles.muted}>{text("projectCounts", specs.length, adrs.length, open)}</Text>
-			</Stack>
+				</div>
+				{summary === "" ? null : <Text className={styles.clamp2}>{summary}</Text>}
+			</div>
+			<ProjectNumbers project={project} />
+			<div className={styles.projectCell}>
+				<span className={styles.muted}>
+					{text("updatedAt")} {text("moment", updatedAtMs)}
+				</span>
+				<div className={styles.line}>
+					{(["tasks", "devflow"] as const).map((tab) => (
+						<HubLink key={tab} route={{ view: "project", projectId, tab }}>
+							{text("tab", tab)}
+						</HubLink>
+					))}
+				</div>
+			</div>
 		</Card>
 	);
 }
+
+function ProjectNumbers({ project: { projectId, specs, adrs } }: { readonly project: Project }) {
+	const text = useTexts();
+	const { tasks, devflows } = useHub();
+	const { done, open, total, percent } = projectProgressOf(tasks, projectId);
+	const approvals = devflows.filter(
+		(run) => run.projectId === projectId && run.gateStatus === "awaiting_approval",
+	).length;
+	return (
+		<div className={styles.projectCell}>
+			<span className={styles.muted}>{text("projectCounts", specs.length, adrs.length, open)}</span>
+			{total === 0 ? null : (
+				<Meter.Root data-hub-progress={percent} getAriaValueText={() => `${percent}%`} max={total} value={done}>
+					<Meter.Label>{text("progressLabel", done, total)}</Meter.Label>
+					<Meter.Track>
+						<Meter.Indicator />
+					</Meter.Track>
+				</Meter.Root>
+			)}
+			{approvals === 0 ? null : (
+				<div>
+					<Chip.Root density="compact" semantic="warning" variant="soft">
+						<Chip.Label>{text("projectApprovals", approvals)}</Chip.Label>
+					</Chip.Root>
+				</div>
+			)}
+		</div>
+	);
+}
+
+const FILTERS = ["all", ...PROJECT_STATUSES] as const;
+type Filter = (typeof FILTERS)[number];
 
 /** Every project, those under way first. */
 export function ProjectsView() {
 	const text = useTexts();
 	const { projects } = useHub();
 	const [adding, setAdding] = useState(false);
-	const sorted = PROJECT_STATUSES.flatMap((status) => projects.filter((project) => project.status === status));
 	return (
 		<Stack align="stretch" gap="large">
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
@@ -86,12 +135,60 @@ export function ProjectsView() {
 			</Stack>
 			{adding ? <ProjectForm onClose={() => setAdding(false)} /> : null}
 			{projects.length === 0 && !adding ? <EmptyHub /> : null}
-			<ul className={styles.cards}>
-				{sorted.map((project) => (
-					<ProjectCard key={project.projectId} project={project} />
-				))}
-			</ul>
+			{projects.length === 0 ? null : <ProjectDirectory projects={projects} />}
 		</Stack>
+	);
+}
+
+/** The projects as a list, which words and a status narrow. */
+function ProjectDirectory({ projects }: { readonly projects: readonly Project[] }) {
+	const text = useTexts();
+	const [filter, setFilter] = useState<Filter>("all");
+	const [words, setWords] = useState("");
+	const wanted = words.trim().toLocaleLowerCase();
+	const shown = projectsByStatus(projects).filter(
+		({ status, title, summary, briefId }) =>
+			(filter === "all" || status === filter) &&
+			[title, summary, briefId ?? ""].join("\n").toLocaleLowerCase().includes(wanted),
+	);
+	return (
+		<>
+			<div className={styles.toolbar}>
+				<Search
+					aria-label={text("searchProjects")}
+					onChange={(event) => setWords(event.currentTarget.value)}
+					placeholder={text("searchProjects")}
+					value={words}
+				/>
+				<div className={styles.scrollRow}>
+					<SegmentedControl.Root<Filter>
+						aria-label={text("projectFilter")}
+						onValueChange={([next]) => {
+							if (next !== undefined) setFilter(next);
+						}}
+						value={[filter]}
+					>
+						{FILTERS.map((name) => (
+							<SegmentedControl.Item key={name} value={name}>
+								{name === "all" ? text("all") : text("projectStatus", name)}
+							</SegmentedControl.Item>
+						))}
+					</SegmentedControl.Root>
+				</div>
+			</div>
+			{shown.length === 0 ? <Text>{text("noMatchingProjects")}</Text> : null}
+			<ProjectList projects={shown} />
+		</>
+	);
+}
+
+export function ProjectList({ projects }: { readonly projects: readonly Project[] }) {
+	return (
+		<ul className={styles.plainList}>
+			{projects.map((project) => (
+				<ProjectCard key={project.projectId} project={project} />
+			))}
+		</ul>
 	);
 }
 
@@ -116,7 +213,7 @@ function ProjectForm({ project, onClose }: { readonly project?: Project; readonl
 		if (changed.kind === "done") onClose();
 	};
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Form
 				aria-label={text(project === undefined ? "newProject" : "editProject")}
 				onFormSubmit={() => void submit()}

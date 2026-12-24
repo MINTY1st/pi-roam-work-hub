@@ -1,21 +1,28 @@
 // One task on the board, and the form that makes or changes one.
 
 import { Card, Chip, Form, Heading, IconButton, Stack } from "@earendil-works/elanor-react";
-import { ChevronLeftIcon, ChevronRightIcon, EditIcon, ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
+import { ChevronLeftIcon, ChevronRightIcon, ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { isDateRange } from "../domain/domain.ts";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
-import { LIMITS, TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
+import {
+	LIMITS,
+	type Project,
+	TASK_COLUMNS,
+	TASK_PRIORITIES,
+	type Task,
+	type TaskColumn,
+	type TaskPriority,
+} from "../own.ts";
 import {
 	Choice,
 	DayField,
 	FormFoot,
-	HubLink,
 	isSessionText,
 	optionsOf,
+	ProjectBadge,
 	ProjectChoice,
-	RemoveButton,
 	SessionField,
 	SessionLink,
 	TextField,
@@ -26,121 +33,96 @@ import styles from "./work-hub.module.css";
 
 const PRIORITY_TONES = { low: "neutral", medium: "neutral", high: "warning", urgent: "negative" } as const;
 
-export function TaskCard({ task }: { readonly task: Task }) {
-	const [editing, setEditing] = useState(false);
-	if (editing)
-		return (
-			<li>
-				<TaskForm onClose={() => setEditing(false)} projectId={task.projectId} task={task} />
-			</li>
-		);
+type TaskCardProps = {
+	readonly task: Task;
+	readonly issueKey: string | undefined;
+	/** Its project, where the place doesn't name it already. */
+	readonly project?: Project;
+	readonly onOpen: () => void;
+};
+
+/** What tells one task from the others; the rest is in its details, which a press anywhere on the card opens. */
+export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
+	const { taskId, title, priority } = task;
 	return (
-		<Card data-hub-task={task.taskId} render={<li />}>
-			<Stack align="stretch" gap="small">
-				<TaskHead onEdit={() => setEditing(true)} task={task} />
-				<TaskFacts task={task} />
-				<TaskMoves task={task} />
-			</Stack>
+		<Card
+			className={`${styles.surfaceCard} ${styles.interactiveCard} ${styles.accentCard} ${styles.taskCard}`}
+			data-hub-task={taskId}
+			data-priority={priority}
+			data-tone={priority === "medium" ? "information" : PRIORITY_TONES[priority]}
+			render={<li />}
+		>
+			<div className={styles.taskMeta}>
+				<span className={styles.issueKey} data-hub-issue-key="">
+					{issueKey}
+				</span>
+				{project === undefined ? null : <ProjectBadge project={project} />}
+			</div>
+			<Heading level={3} size={6}>
+				<button aria-haspopup="dialog" className={styles.cardTitle} onClick={onOpen} type="button">
+					<span className={styles.clamp2}>{title}</span>
+				</button>
+			</Heading>
+			<TaskFoot task={task} />
 		</Card>
 	);
 }
 
-function TaskHead({ task, onEdit }: { readonly task: Task; readonly onEdit: () => void }) {
+function TaskFoot({ task }: { readonly task: Task }) {
 	const text = useTexts();
-	const { hub } = useHub();
-	const { taskId, title } = task;
+	const { priority, dueDate, sessionId } = task;
+	const isOverdue = isTaskOverdue(task, localDay(new Date()));
 	return (
-		<Stack align="start" direction="row" gap="auto">
-			<Heading level={3} size={6}>
-				{title}
-			</Heading>
-			<Stack direction="row" gap="xxSmall">
-				<IconButton aria-label={text("edit", title)} density="compact" onClick={onEdit}>
-					<EditIcon />
-				</IconButton>
-				<RemoveButton
-					name={title}
-					onConfirm={async (context) => {
-						await hub.deleteTask({ taskId }, context);
-					}}
-				/>
-			</Stack>
-		</Stack>
+		<div className={styles.line}>
+			<PriorityChip priority={priority} />
+			{dueDate === null ? null : (
+				<span className={isOverdue ? styles.late : styles.muted}>
+					{text(isOverdue ? "overdue" : "due", dueDate)}
+				</span>
+			)}
+			<SessionLink sessionId={sessionId} />
+			<TaskMoves task={task} />
+		</div>
 	);
 }
 
 export function PriorityChip({ priority }: { readonly priority: TaskPriority }) {
 	const text = useTexts();
 	return (
-		<Chip.Root density="compact" semantic={PRIORITY_TONES[priority]} variant="soft">
+		<Chip.Root
+			density="compact"
+			semantic={PRIORITY_TONES[priority]}
+			variant={priority === "low" ? "outline" : "soft"}
+		>
 			<Chip.Label>{text("priority", priority)}</Chip.Label>
 		</Chip.Root>
 	);
 }
 
-function TaskFacts({ task }: { readonly task: Task }) {
-	const text = useTexts();
-	const { projects } = useHub();
-	const { projectId, description, priority, dueDate, tags, sessionId } = task;
-	const project = projects.find((candidate) => candidate.projectId === projectId);
-	const isOverdue = isTaskOverdue(task, localDay(new Date()));
-	return (
-		<>
-			{description === "" ? null : <p className={styles.written}>{description}</p>}
-			<Stack align="center" direction="row" gap="small" wrap="wrap">
-				<PriorityChip priority={priority} />
-				{project === undefined ? null : (
-					<HubLink route={{ view: "project", projectId, tab: "tasks" }}>{project.title}</HubLink>
-				)}
-				{dueDate === null ? null : (
-					<span className={isOverdue ? styles.late : styles.muted}>
-						{text(isOverdue ? "overdue" : "due", dueDate)}
-					</span>
-				)}
-				{tags.map((tag) => (
-					<Chip.Root density="compact" key={tag} variant="soft">
-						<Chip.Label>{tag}</Chip.Label>
-					</Chip.Root>
-				))}
-				<SessionLink sessionId={sessionId} />
-			</Stack>
-		</>
-	);
-}
-
-/** The task's column: one step either way, or any of them. */
+/** Moves the task one column either way. */
 function TaskMoves({ task }: { readonly task: Task }) {
 	const text = useTexts();
 	const { hub } = useHub();
 	const action = useAction();
 	const { taskId, title, column } = task;
 	const at = TASK_COLUMNS.indexOf(column);
-	const move = (next: TaskColumn) => void action.run((context) => hub.updateTask({ taskId, column: next }, context));
 	const step = (next: TaskColumn | undefined, icon: ReactNode) =>
 		next === undefined ? null : (
 			<IconButton
 				aria-label={text("moveTo", title, next)}
 				density="compact"
 				disabled={action.pending}
-				onClick={() => move(next)}
+				onClick={() => void action.run((context) => hub.updateTask({ taskId, column: next }, context))}
 			>
 				{icon}
 			</IconButton>
 		);
 	return (
 		<>
-			<Stack align="center" direction="row" gap="small">
+			<span className={styles.taskMoves}>
 				{step(TASK_COLUMNS[at - 1], <ChevronLeftIcon />)}
-				<Choice
-					disabled={action.pending}
-					label={text("columnOf", title)}
-					onPick={move}
-					options={optionsOf(TASK_COLUMNS, (value) => text("column", value))}
-					quiet
-					value={column}
-				/>
 				{step(TASK_COLUMNS[at + 1], <ChevronRightIcon />)}
-			</Stack>
+			</span>
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
 		</>
 	);
@@ -207,7 +189,7 @@ export function TaskForm({ task, projectId, onClose }: TaskFormProps) {
 		if (saved.kind === "done") onClose();
 	};
 	return (
-		<Card>
+		<Card className={styles.surfaceCard}>
 			<Form
 				aria-label={task === undefined ? text("newTask") : text("edit", task.title)}
 				onFormSubmit={() => void submit()}

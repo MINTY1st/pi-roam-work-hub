@@ -3,6 +3,7 @@
 import {
 	Button,
 	ButtonLink,
+	Chip,
 	Collapsible,
 	Dropdown,
 	EmptyState,
@@ -32,9 +33,10 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { createContext, type ReactNode, use, useId } from "react";
 import { type ProjectId, WorkHubApp } from "../contract.ts";
+import { projectTone } from "../domain/board-logic.ts";
 import { isSessionId } from "../domain/domain.ts";
 import { messages } from "../i18n/messages.ts";
-import { LIMITS, PIPELINE_PRESETS, type PipelinePreset, type WorkHubRemote } from "../own.ts";
+import { LIMITS, PIPELINE_PRESETS, type PipelinePreset, type Project, type WorkHubRemote } from "../own.ts";
 import styles from "./work-hub.module.css";
 import { type WorkHubRoute, workHubRoute } from "./work-hub-route.ts";
 
@@ -113,6 +115,26 @@ export function SessionLink({ sessionId }: { readonly sessionId: string | null }
 		>
 			{text("openSession")}
 		</ButtonLink>
+	);
+}
+
+/** A project's name beside the dot of its colour. */
+export function ProjectBadge({ project }: { readonly project: Pick<Project, "projectId" | "title"> }) {
+	return (
+		<span className={styles.projectBadge} data-project-tone={projectTone(project.projectId)}>
+			<span className={styles.projectName}>{project.title}</span>
+		</span>
+	);
+}
+
+/** The ID of the brief a project came from; nothing for a project without one. */
+export function BriefIdChip({ briefId }: Pick<Project, "briefId">) {
+	const text = useTexts();
+	if (briefId === null) return null;
+	return (
+		<Chip.Root data-hub-brief-id={briefId} variant="soft">
+			<Chip.Label>{text("briefIdLabel", briefId)}</Chip.Label>
+		</Chip.Root>
 	);
 }
 
@@ -301,7 +323,7 @@ export function optionsOf<Value extends string>(
 	return values.map((value) => ({ value, label: nameOf(value) }));
 }
 
-type RemoveButtonProps = {
+export type RemoveButtonProps = {
 	readonly name: string;
 	readonly warning?: string;
 	readonly onConfirm: Parameters<typeof ConfirmPopover>[0]["onConfirm"];
