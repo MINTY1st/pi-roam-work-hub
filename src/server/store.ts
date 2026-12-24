@@ -2,6 +2,7 @@
 // plugin only: it checks no caller (`server.ts` admits them, and names the owner who asks), but every value.
 
 import {
+	arr,
 	type FacetHost,
 	method,
 	obj,
@@ -15,6 +16,7 @@ import {
 import { summaryOf } from "../domain/devflow-logic.ts";
 import { providerStatusOf } from "../domain/execution-logic.ts";
 import {
+	ClosingInboxRequest,
 	GateDecisionDraft,
 	LIMITS,
 	OWNER_METHODS,
@@ -27,6 +29,7 @@ import {
 import { workHubPlugin } from "../plugin.ts";
 import { createDevflow, deleteDevflow, intakeHandoff, updateDevflow } from "./devflow-writes.ts";
 import { ExecutionDispatcher, type Pace } from "./execution-dispatcher.ts";
+import { InboxBridge } from "./inbox-bridge.ts";
 import { assertAgentMay, decideRunGate, startManagedRun, stopManagedRun } from "./managed-writes.ts";
 import { keepMirror } from "./mirror-keeper.ts";
 import { prSyncOf } from "./pr-sync-job.ts";
@@ -59,10 +62,11 @@ const personId = str<PersonId>();
 const { updateTask: changeOfTask, deleteTask: removalOfTask, updateDevflow: progressOfRun } = SHARED_METHODS;
 
 export const WorkHubStore = workHubPlugin.local("store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		snapshot: WorkHubSnapshot,
+		closingInboxRequests: arr(ClosingInboxRequest),
 		...SHARED_METHODS,
 		...OWNER_METHODS,
 		startManagedRun: method(obj({ personId, draft: StartManagedRunDraft }), StartManagedRunAnswer),
@@ -131,6 +135,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, pace: Pace = {}): v
 		keepMirror(self, snapshot);
 		return {
 			snapshot,
+			closingInboxRequests: new InboxBridge(self, tables, runs).closing,
 			createProject: inTransaction(createProject),
 			updateProject: inTransaction(updateProject),
 			deleteProject: inTransaction((write, { projectId }) => deleteProject(write, projectId)),

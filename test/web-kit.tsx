@@ -14,7 +14,13 @@ import { componentOf, PageView, usePageView, useRegistry } from "@earendil-works
 import { TitleBarItem, TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import type { ComponentType, ReactNode } from "react";
-import { OWNER_METHODS, SHARED_METHODS, WorkHubRemote, type WorkHubSnapshot } from "../src/own.ts";
+import {
+	type ClosingInboxRequest,
+	OWNER_METHODS,
+	SHARED_METHODS,
+	WorkHubRemote,
+	type WorkHubSnapshot,
+} from "../src/own.ts";
 import { hubPath } from "../src/web/hub-kit.tsx";
 import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
 import workHubWeb from "../src/web.tsx";
@@ -27,6 +33,7 @@ const Admitted = plugin("test.work-hub").local("admitted", { version: 1, params:
 
 export const admission = standInValue<boolean>(true);
 export const hub = standInValue<WorkHubSnapshot>(aHub());
+export const closingInbox = standInValue<ClosingInboxRequest[]>([]);
 
 let page: PageStandIns | undefined;
 
@@ -63,10 +70,40 @@ type Opening = Partial<Omit<PageStandInsOptions, "answers">> & {
 	readonly node?: ReactNode;
 };
 
+type Serve = NonNullable<PageStandInsOptions["serve"]>[number]["serve"];
+
+/** Serves the hub that the test set; its calls are the test's to answer. */
+const serveHub: Serve = (host, calls) => {
+	host.serve(Admitted, (_params, self) => ({ admitted: admission.watch(self) }));
+	const methods = Object.fromEntries(
+		Object.keys({ ...SHARED_METHODS, ...OWNER_METHODS }).map((method) => [
+			method,
+			(input: unknown, call: Parameters<typeof calls.answer>[1]) =>
+				calls.answer({ contract: WorkHubRemote.name, params: {}, method, args: input }, call),
+		]),
+	);
+	host.serve(
+		WorkHubRemote,
+		(_params, _principal, _admitted, self) =>
+			({
+				snapshot: hub.watch(self),
+				closingInboxRequests: closingInbox.watch(self),
+				...methods,
+			}) as never,
+		{
+			admit: (_params, _principal, self) =>
+				self.derive([self.get(Admitted, {}).admitted], ([admitted]) =>
+					admitted ? allow({}) : deny("not an owner"),
+				),
+		},
+	);
+};
+
 export async function opened(snapshot: WorkHubSnapshot, opening: Opening = {}): Promise<PageStandIns> {
 	const { owner = true, route = { view: "board" }, answers = () => null, node = <Frame />, ...more } = opening;
 	admission.set(true);
 	hub.set(snapshot);
+	closingInbox.set([]);
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner },
@@ -75,26 +112,7 @@ export async function opened(snapshot: WorkHubSnapshot, opening: Opening = {}): 
 			answers: (call) => (call.contract === WorkHubRemote.name ? answers(call) : undefined),
 			serve: [
 				{
-					serve: (host, calls) => {
-						host.serve(Admitted, (_params, self) => ({ admitted: admission.watch(self) }));
-						const methods = Object.fromEntries(
-							Object.keys({ ...SHARED_METHODS, ...OWNER_METHODS }).map((method) => [
-								method,
-								(input: unknown, call: Parameters<typeof calls.answer>[1]) =>
-									calls.answer({ contract: WorkHubRemote.name, params: {}, method, args: input }, call),
-							]),
-						);
-						host.serve(
-							WorkHubRemote,
-							(_params, _principal, _admitted, self) => ({ snapshot: hub.watch(self), ...methods }) as never,
-							{
-								admit: (_params, _principal, self) =>
-									self.derive([self.get(Admitted, {}).admitted], ([admitted]) =>
-										admitted ? allow({}) : deny("not an owner"),
-									),
-							},
-						);
-					},
+					serve: serveHub,
 				},
 			],
 			components: [componentOf(TitleBarItem, FakeTitleBarItem), componentOf(TitleBarTitle, FakeTitle)],

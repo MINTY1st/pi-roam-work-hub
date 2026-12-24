@@ -13,6 +13,7 @@ import {
 	opt,
 	type PiRoamPrincipal,
 	type PutRowOf,
+	type RequestId,
 	type RowOf,
 	type Schema,
 	type StoreSelf,
@@ -32,6 +33,7 @@ import {
 	GateDecisionV1,
 	GateDecisionV2,
 	type GateStatus,
+	type InboxCloseReason,
 	type PipelinePreset,
 	type Project,
 	type ProjectStatus,
@@ -199,12 +201,36 @@ export const ExecutionOperationsTable = workHubPlugin.table("execution-operation
 	key: ["operationId"],
 });
 
+/** `closing` is from the gate's end until an owner's page has answered the request. */
+export type InboxRequestState = "open" | "closing" | "settled";
+
+/** What was raised in the owner's inbox of Pi Roam: one row for each gate that waited. */
+export const InboxRequestsTable = workHubPlugin.table("inbox-requests", {
+	version: 1,
+	columns: {
+		/** The gate's name (`gateKeyOf`). */
+		gateKey: str(),
+		requestId: str<RequestId>(),
+		runId: DevflowRunId,
+		stage: str<StageKey>(),
+		gateRevision: int(),
+		managed: bool(),
+		state: str<InboxRequestState>(),
+		/** Set once the hub ended the request, not its answer. */
+		closeReason: opt(str<InboxCloseReason>()),
+		createdAtMs: int(),
+		updatedAtMs: int(),
+	},
+	key: ["gateKey"],
+});
+
 export interface Tables {
 	readonly projects: TableOf<typeof ProjectsTable>;
 	readonly tasks: TableOf<typeof TasksTable>;
 	readonly runs: TableOf<typeof DevflowRunsTable>;
 	readonly ledger: TableOf<typeof ExecutionLedgerTable>;
 	readonly operations: TableOf<typeof ExecutionOperationsTable>;
+	readonly inboxRequests: TableOf<typeof InboxRequestsTable>;
 }
 
 export function openTables(self: StoreSelf<PiRoamPrincipal>): Tables {
@@ -214,6 +240,7 @@ export function openTables(self: StoreSelf<PiRoamPrincipal>): Tables {
 		runs: self.table(DevflowRunsTable),
 		ledger: self.table(ExecutionLedgerTable),
 		operations: self.table(ExecutionOperationsTable),
+		inboxRequests: self.table(InboxRequestsTable),
 	};
 }
 
@@ -224,6 +251,7 @@ type TaskRow = RowIn<typeof TasksTable>;
 export type RunRow = RowIn<typeof DevflowRunsTable>;
 export type LedgerRow = RowIn<typeof ExecutionLedgerTable>;
 export type OperationRow = RowIn<typeof ExecutionOperationsTable>;
+export type InboxRequestRow = RowIn<typeof InboxRequestsTable>;
 
 export const projectOf = (row: ProjectRow): Project => ({ ...row, briefId: row.briefId ?? null });
 
