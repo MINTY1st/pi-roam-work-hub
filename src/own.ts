@@ -282,6 +282,26 @@ export const WorkHubSummary = obj({
 });
 export type WorkHubSummary = Static<typeof WorkHubSummary>;
 
+/** What a request in Pi Roam's own inbox says of the gate it asks about. */
+export const GateApprovalInput = obj({
+	runId: DevflowRunId,
+	projectId: ProjectId,
+	projectTitle: str({ max: LIMITS.title }),
+	runTitle: str({ max: LIMITS.title }),
+	stage: StageKey,
+	gateRevision: int({ min: 1 }),
+	managed: bool(),
+	mustFixCount: int({ min: 0 }),
+	stageSummary: str({ max: LIMITS.stageSummary }),
+	approvedGoal: union([str({ max: LIMITS.summary }), nul()]),
+	branch: str({ max: LIMITS.branch }),
+});
+export type GateApprovalInput = Static<typeof GateApprovalInput>;
+
+/** Why a gate's request has nothing left to ask. */
+export const InboxCloseReason = oneOf("decided", "stopped", "completed", "superseded", "gone");
+export type InboxCloseReason = Static<typeof InboxCloseReason>;
+
 /** Who executes managed runs: nobody (`unconfigured`), one provider, or too many to choose from (`conflict`). */
 export const ExecutionProviderStatus = obj({
 	state: oneOf("connected", "unconfigured", "conflict"),
