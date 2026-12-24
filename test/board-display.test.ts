@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { sortedTasks, type TaskSort } from "../src/domain/board-display.ts";
+import { DEFAULT_DISPLAY, shownColumns, sortedTasks, type TaskSort } from "../src/domain/board-display.ts";
+import { TASK_COLUMNS } from "../src/own.ts";
 import { aTask } from "./hub-data.ts";
 
 it("T197 sorts a copy by order, descending priority or earliest due date, breaking ties by order", () => {
@@ -17,4 +18,18 @@ it("T197 sorts a copy by order, descending priority or earliest due date, breaki
 	assert.deepEqual(ids("priority"), ["first", "high", "no-date", "later", "low"]);
 	assert.deepEqual(ids("due"), ["low", "first", "later", "high", "no-date"]);
 	assert.deepEqual(tasks, original);
+});
+
+it("T198 only hides unused columns on request, and restores drop targets while dragging", () => {
+	const tasks = [aTask("first", { column: "done" }), aTask("second")];
+	assert.deepEqual(shownColumns(TASK_COLUMNS, tasks, false, false), TASK_COLUMNS);
+	assert.deepEqual(shownColumns(TASK_COLUMNS, tasks, true, false), ["backlog", "done"]);
+	assert.deepEqual(shownColumns(TASK_COLUMNS, tasks, true, true), TASK_COLUMNS);
+	assert.deepEqual(DEFAULT_DISPLAY, {
+		sort: "manual",
+		showsPriority: true,
+		showsDue: true,
+		showsTags: false,
+		hidesEmptyColumns: false,
+	});
 });
