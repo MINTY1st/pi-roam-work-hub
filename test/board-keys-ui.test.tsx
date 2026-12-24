@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { Commands } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { aHub, aProject, aTask, closed, hubCalls, opened } from "./web-kit.tsx";
+import { aHub, aProject, aTask, closed, hub, hubCalls, opened } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -137,4 +137,32 @@ test("T205 c focuses the new task, / selects the search and ? returns to its tri
 	await settled(() =>
 		assert.ok(document.activeElement === page.screen.getByRole("button", { name: "Keyboard shortcuts" })),
 	);
+});
+
+const statusText = () => document.querySelector('[data-hub-board-status][role="status"]')?.textContent ?? "";
+const right = () => press("]", "BracketRight");
+const left = () => press("[", "BracketLeft");
+
+test("T206 brackets send only the new column, announce success, follow the snapshot and stop at edges", async () => {
+	const page = await openBoard();
+	press("j", "KeyJ");
+	await onTask("one");
+	left();
+	assert.deepEqual(hubCalls(page), []);
+	const changes = [
+		[right, "in_progress", "In progress"],
+		[left, "backlog", "Backlog"],
+	] as const;
+	for (const [index, [send, column, label]] of changes.entries()) {
+		send();
+		await settled(() => assert.deepEqual(hubCalls(page)[index], ["updateTask", { taskId: "one", column }]));
+		hub.set(aHub({ projects: [aProject()], tasks: [aTask("one", { column }), aTask("end", { column: "done" })] }));
+		await settled(() => assert.ok(document.activeElement?.closest(`[data-hub-column="${column}"]`)));
+		await onTask("one");
+		await settled(() => assert.match(statusText(), new RegExp(`Task one.*${label}`)));
+	}
+	press("j", "KeyJ");
+	await onTask("end");
+	right();
+	assert.equal(hubCalls(page).length, 2);
 });

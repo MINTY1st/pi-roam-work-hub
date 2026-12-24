@@ -241,6 +241,7 @@ export const japanese: WorkHubMessages = {
 	columnField: "列",
 	columnCount: (column, count) => `${COLUMNS[column]}（${formatNumber(count)}）`,
 	columnOf: (name) => `${name} の列`,
+	movedTo: (title, column) => `${title} を ${COLUMNS[column]} に移動しました`,
 	moveTo: (name, column) => `${name} を「${COLUMNS[column]}」へ移動`,
 	priority: (priority) => PRIORITIES[priority],
 	priorityField: "優先度",

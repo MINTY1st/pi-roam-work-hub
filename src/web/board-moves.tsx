@@ -1,10 +1,21 @@
-import { useCommand } from "@earendil-works/pi-roam/v1/web";
-import { createContext, type KeyboardEvent, type ReactNode, useRef } from "react";
+import { Text } from "@earendil-works/elanor-react";
+import { ErrorLine, useAction, useCommand } from "@earendil-works/pi-roam/v1/web";
+import {
+	createContext,
+	type FocusEvent,
+	type KeyboardEvent,
+	type ReactNode,
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type { TaskId } from "../contract.ts";
-import { neighbourOf, type Position, type Step } from "../domain/board-moves.ts";
-import type { Task } from "../own.ts";
-import { NextTask, PreviousTask } from "./board-commands.ts";
+import { adjacentColumn, neighbourOf, type Position, type Step } from "../domain/board-moves.ts";
+import type { Task, TaskColumn } from "../own.ts";
+import { MoveTaskLeft, MoveTaskRight, NextTask, PreviousTask } from "./board-commands.ts";
 import { useHub, useTexts } from "./hub-kit.tsx";
+import styles from "./work-hub.module.css";
 
 export const BoardMovesContext = createContext({ dragging: null });
 
@@ -50,10 +61,77 @@ function arrowOf(event: KeyboardEvent): Step | undefined {
 	return direction;
 }
 
+type BoardRoot = RefObject<HTMLElement | null>;
+type Change = { readonly column: TaskColumn };
+type Follow = { readonly taskId: TaskId; readonly change: Change; readonly index: number };
+
+function useFollow(root: BoardRoot, tasks: readonly Task[]) {
+	const follow = useRef<Follow | null>(null);
+	useLayoutEffect(() => {
+		const expected = follow.current;
+		if (expected === null) return;
+		const { taskId, change, index } = expected;
+		const updated = tasks.find((task) => task.taskId === taskId);
+		if (updated && updated.column !== change.column) return;
+		follow.current = null;
+		const shown = targetsOf(root.current, tasks);
+		const target = shown.find((row) => row.taskId === taskId) ?? shown[index] ?? shown[index - 1];
+		// A late snapshot must not pull focus out of another control or a modal.
+		if (document.activeElement === document.body) focusTask(shown, target?.taskId);
+	}, [root, tasks]);
+	return follow;
+}
+
+function useBoardChanges(root: BoardRoot) {
+	const { tasks, hub } = useHub();
+	const text = useTexts();
+	const action = useAction();
+	const follow = useFollow(root, tasks);
+	const [status, setStatus] = useState("");
+	const [pendingId, setPending] = useState<TaskId | null>(null);
+	const send = async (task: Task, change: Change) => {
+		const { taskId, title } = task;
+		const index = targetsOf(root.current, tasks).findIndex((row) => row.taskId === taskId);
+		const result = await action.run((context) => {
+			follow.current = { taskId, change, index };
+			setPending(taskId);
+			setStatus("");
+			return hub.updateTask({ taskId, ...change }, context);
+		});
+		if (result.kind === "busy") return;
+		setPending(null);
+		if (result.kind === "failed") follow.current = null;
+		else setStatus(text("movedTo", title, change.column));
+	};
+	return { send, pendingId, status, error: action.error };
+}
+
+function useMoveKeys(changes: ReturnType<typeof useBoardChanges>) {
+	const { tasks } = useHub();
+	const [focused, setFocused] = useState<string>();
+	const task = changes.pendingId === null ? tasks.find((item) => item.taskId === focused) : undefined;
+	const move = (by: -1 | 1) => {
+		if (!task) return;
+		const column = adjacentColumn(task.column, by);
+		if (column !== undefined) return () => changes.send(task, { column });
+	};
+	useCommand(MoveTaskLeft, move(-1));
+	useCommand(MoveTaskRight, move(1));
+	return {
+		onFocus: ({ target }: FocusEvent) =>
+			setFocused(
+				target.matches(openButton) ? target.closest<HTMLElement>("[data-hub-task]")?.dataset.hubTask : undefined,
+			),
+		onBlur: () => setFocused(undefined),
+	};
+}
+
 export function BoardMoves({ children }: { readonly children: ReactNode }) {
 	const text = useTexts();
 	const root = useRef<HTMLFieldSetElement>(null);
 	const { tasks } = useHub();
+	const changes = useBoardChanges(root);
+	const focus = useMoveKeys(changes);
 	const step = (direction: Step) => {
 		const shown = targetsOf(root.current, tasks);
 		const from = shown.find((row) => row.button === document.activeElement)?.taskId ?? null;
@@ -68,7 +146,11 @@ export function BoardMoves({ children }: { readonly children: ReactNode }) {
 	useCommand(NextTask, () => step("next"));
 	useCommand(PreviousTask, () => step("previous"));
 	return (
-		<fieldset aria-label={text("board")} data-hub-board="" ref={root} onKeyDown={onKeyDown}>
+		<fieldset {...focus} aria-label={text("board")} data-hub-board="" ref={root} onKeyDown={onKeyDown}>
+			{changes.error === undefined ? null : <ErrorLine text={changes.error} />}
+			<Text className={styles.quiet} role="status" aria-live="polite" data-hub-board-status="">
+				{changes.status}
+			</Text>
 			{children}
 		</fieldset>
 	);
