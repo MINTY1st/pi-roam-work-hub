@@ -14,7 +14,7 @@ import { BoardView } from "./board-view.tsx";
 import { DevflowView } from "./devflow-view.tsx";
 import { HandoffView } from "./handoff-view.tsx";
 import { useOwnedHub } from "./hub-chrome.tsx";
-import { Choice, HubContext, HubLink, hubPath, useHub, useTexts } from "./hub-kit.tsx";
+import { BackToChat, Choice, HubContext, HubLink, hubPath, useHub, useTexts } from "./hub-kit.tsx";
 import { Overview } from "./overview.tsx";
 import { ProjectsView, ProjectView } from "./projects-view.tsx";
 import styles from "./work-hub.module.css";
@@ -58,35 +58,38 @@ function Navigation({ route }: { readonly route: WorkHubRoute }) {
 	const jumps = projects.filter(({ status }) => status !== "archived");
 	return (
 		<nav aria-label={text("navigation")} className={styles.navigation}>
-			<HubLink current={view === "overview"} route={{ view: "overview" }}>
-				{text("overview")}
-			</HubLink>
-			<HubLink current={view === "board" || view === "timeline"} route={{ view: "board" }}>
-				{text("boardAndTimeline")}
-			</HubLink>
-			<HubLink current={view === "projects" || view === "project"} route={{ view: "projects" }}>
-				{text("projects")}
-			</HubLink>
-			<HubLink current={view === "devflow"} route={{ view: "devflow", runId: null }}>
-				{text("gates")}
-			</HubLink>
-			<HubLink current={view === "handoff"} route={{ view: "handoff" }}>
-				{text("handoff")}
-			</HubLink>
-			{jumps.length === 0 ? null : (
-				<Choice
-					label={text("jumpTo")}
-					onPick={(projectId) => {
-						const project = jumps.find((jump) => jump.projectId === projectId);
-						if (project !== undefined)
-							navigate(hubPath({ view: "project", projectId: project.projectId, tab: "knowledge" }));
-					}}
-					options={jumps.map(({ projectId, title }) => ({ value: projectId as string, label: title }))}
-					placeholder={text("jumpTo")}
-					quiet
-					value={route.view === "project" ? route.projectId : null}
-				/>
-			)}
+			<BackToChat />
+			<div className={styles.views}>
+				<HubLink current={view === "overview"} route={{ view: "overview" }}>
+					{text("overview")}
+				</HubLink>
+				<HubLink current={view === "board" || view === "timeline"} route={{ view: "board" }}>
+					{text("boardAndTimeline")}
+				</HubLink>
+				<HubLink current={view === "projects" || view === "project"} route={{ view: "projects" }}>
+					{text("projects")}
+				</HubLink>
+				<HubLink current={view === "devflow"} route={{ view: "devflow", runId: null }}>
+					{text("gates")}
+				</HubLink>
+				<HubLink current={view === "handoff"} route={{ view: "handoff" }}>
+					{text("handoff")}
+				</HubLink>
+				{jumps.length === 0 ? null : (
+					<Choice
+						label={text("jumpTo")}
+						onPick={(projectId) => {
+							const project = jumps.find((jump) => jump.projectId === projectId);
+							if (project !== undefined)
+								navigate(hubPath({ view: "project", projectId: project.projectId, tab: "knowledge" }));
+						}}
+						options={jumps.map(({ projectId, title }) => ({ value: projectId as string, label: title }))}
+						placeholder={text("jumpTo")}
+						quiet
+						value={route.view === "project" ? route.projectId : null}
+					/>
+				)}
+			</div>
 		</nav>
 	);
 }

@@ -104,6 +104,7 @@ const english = {
 	count: (value: number) => formatNumber(value),
 	openHandoff: "Work Hub: intake a brief",
 	navigation: "Work Hub views",
+	backToChat: "Back to chat",
 	overview: "Overview",
 	boardAndTimeline: "Board & timeline",
 	projects: "Projects",

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Every view has a "Back to chat" link at the start of its navigation. It opens Pi Roam's chat at its start.
+
 ## [0.2.0] - 2026-12-23
 
 **Back up Pi Roam's data directory before you update.** This version adds a column to the stored projects, and 0.1.1 can't open them after that.

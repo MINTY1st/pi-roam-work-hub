@@ -10,6 +10,7 @@
 }
 
 .navigation,
+.views,
 .scrollRow,
 .tabs {
 	display: flex;
@@ -26,9 +27,20 @@
 }
 
 .navigation > *,
+.views > *,
 .tabs > *,
 .scrollRow > * {
 	flex: none;
+}
+
+/* On a phone the views' links scroll sideways beside the way back, which so stays in reach. The padding leaves
+   room for a focused link's halo, which the scrolling would cut. */
+.navigation > .views {
+	flex: 1;
+	align-items: center;
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	margin-block: calc(var(--semantic-dimension-space-padding-x-small) * -1);
 }
 
 .content {
@@ -54,8 +66,18 @@
 		border-inline-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	}
 
-	.navigation .hubLink {
+	.navigation .hubLink,
+	.navigation .backToChat {
 		justify-content: flex-start;
+	}
+
+	.navigation > .views {
+		flex: none;
+		flex-direction: column;
+		align-items: stretch;
+		padding: 0;
+		margin-block: 0;
+		overflow: visible;
 	}
 
 	.content {

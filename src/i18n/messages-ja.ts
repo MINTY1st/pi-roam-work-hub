@@ -85,6 +85,7 @@ export const japanese: WorkHubMessages = {
 	count: (value) => formatNumber(value),
 	openHandoff: "Work Hub：ブリーフから起票",
 	navigation: "Work Hub の画面",
+	backToChat: "チャットに戻る",
 	overview: "概要",
 	boardAndTimeline: "カンバンと予定",
 	projects: "案件",
