@@ -121,6 +121,7 @@ function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges
 	const onPointerMove = (event: PointerEvent) => {
 		const active = candidate.current;
 		if (!active || active.pointerId !== event.pointerId) return;
+		if ((event.buttons & 1) === 0) return void cancel();
 		const { clientX: left, clientY: top } = event;
 		if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
 			if (Math.hypot(left - active.startX, top - active.startY) <= 6) return;

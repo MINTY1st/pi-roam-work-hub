@@ -224,3 +224,15 @@ test("T224 while a drag write is pending no second drag starts; rejection leaves
 	assert.equal(has(`${card}[aria-busy="true"]`), false);
 	assert.deepEqual(hubCalls(page), [["updateTask", { taskId: "one", column: "review" }]]);
 });
+
+test("T220 returning after an uncaptured release outside cannot revive a drag candidate", async () => {
+	const page = await board();
+	fireEvent.pointerDown(element(title), mouse);
+	over(column("review"), 12);
+	fireEvent.pointerUp(document.body, { ...mouse, buttons: 0 });
+	fireEvent.pointerMove(element(title), { ...mouse, button: -1, buttons: 0, clientX: 70 });
+	await new Promise<void>((done) => window.requestAnimationFrame(() => done()));
+	assert.equal(has(gesture), false);
+	drop();
+	assert.deepEqual(hubCalls(page), []);
+});
