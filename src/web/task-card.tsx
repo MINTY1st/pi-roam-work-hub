@@ -2,7 +2,7 @@
 
 import { Card, Chip, Form, Heading, IconButton, Stack } from "@earendil-works/elanor-react";
 import { ChevronLeftIcon, ChevronRightIcon, ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { isDateRange } from "../domain/domain.ts";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
@@ -15,6 +15,8 @@ import {
 	type TaskColumn,
 	type TaskPriority,
 } from "../own.ts";
+import extras from "./board-extras.module.css";
+import { BoardMovesContext } from "./board-moves.tsx";
 import { TaskExecution } from "./execution-controls.tsx";
 import {
 	Choice,
@@ -45,9 +47,13 @@ type TaskCardProps = {
 /** What tells one task from the others; the rest is in its details, which a press anywhere on the card opens. */
 export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
 	const { taskId, title, priority } = task;
+	const { dragging, pendingId, cardProps } = use(BoardMovesContext);
 	return (
 		<Card
-			className={`${styles.surfaceCard} ${styles.interactiveCard} ${styles.accentCard} ${styles.taskCard}`}
+			{...cardProps(task)}
+			aria-busy={pendingId === taskId ? true : undefined}
+			className={`${extras.movable} ${styles.surfaceCard} ${styles.interactiveCard} ${styles.accentCard} ${styles.taskCard}`}
+			data-hub-dragging={dragging?.taskId === taskId ? "" : undefined}
 			data-hub-task={taskId}
 			data-priority={priority}
 			data-tone={priority === "medium" ? "information" : PRIORITY_TONES[priority]}

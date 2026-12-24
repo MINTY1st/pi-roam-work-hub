@@ -39,3 +39,62 @@
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 }
+
+/* A card that is dragged to another column, or waits for the answer to its move. */
+.boardRoot[data-hub-board="dragging"] {
+	cursor: grabbing;
+	user-select: none;
+}
+
+.movable[data-hub-dragging] {
+	border-style: dashed;
+	border-color: var(--semantic-color-border-secondary);
+	opacity: 0.45;
+}
+
+.movable[aria-busy="true"] {
+	opacity: 0.7;
+}
+
+.dropColumn[data-hub-drop="over"] {
+	background: var(--semantic-color-background-fill-ghost-hover);
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: -2px;
+}
+
+.dragChip {
+	position: fixed;
+	z-index: var(--semantic-number-layer-raised);
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 18rem;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+	pointer-events: none;
+}
+
+.chipKey {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.chipTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+	.dropColumn[data-hub-drop="over"] {
+		outline-color: Highlight;
+	}
+
+	.movable[data-hub-dragging] {
+		outline: 1px dashed CanvasText;
+	}
+}

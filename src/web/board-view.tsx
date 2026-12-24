@@ -13,7 +13,8 @@ import type { ProjectId, TaskId } from "../contract.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 import { FocusSearch, NewTask } from "./board-commands.ts";
-import { BoardOutcome, useBoardMoves } from "./board-moves.tsx";
+import extras from "./board-extras.module.css";
+import { BoardMovesContext, BoardOutcome, DragChip, useBoardMoves, useDropMark } from "./board-moves.tsx";
 import { ShortcutsButton } from "./board-shortcuts.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import {
@@ -154,7 +155,7 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 	const { tasks: everyTask, projects } = useHub();
 	const detail = useDetail<TaskId>();
 	const issueKeys = issueKeysOf(everyTask, projects);
-	const { root, ...outcome } = useBoardMoves();
+	const { root, moves, chip, ...outcome } = useBoardMoves();
 	const cardOf = (task: Task) => (
 		<TaskCard
 			issueKey={issueKeys.get(task.taskId)}
@@ -172,13 +173,16 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 	const Tasks = grouping === "project" ? Swimlanes : Columns;
 	return (
 		<>
-			<div data-hub-board="" {...root}>
-				<Stack align="stretch" gap="medium">
-					<BoardOutcome {...outcome} />
-					{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
-					<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
-				</Stack>
-			</div>
+			<BoardMovesContext value={moves}>
+				<div {...root}>
+					<Stack align="stretch" gap="medium">
+						<BoardOutcome {...outcome} />
+						{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
+						<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
+					</Stack>
+					<DragChip chip={chip} issueKeys={issueKeys} />
+				</div>
+			</BoardMovesContext>
 			<TaskDetailDrawer detail={detail} issueKeys={issueKeys} />
 		</>
 	);
@@ -264,16 +268,18 @@ type ColumnsProps = {
 	/** The columns there is room for. */
 	readonly columns: readonly TaskColumn[];
 	readonly cardOf: CardOf;
+	/** The project whose lane they are in, if any. */
+	readonly lane?: ProjectId;
 };
 
 export const inColumn = (tasks: readonly Task[], column: TaskColumn) =>
 	tasks.filter((task) => task.column === column).toSorted((left, right) => left.order - right.order);
 
-function Columns({ tasks, columns, cardOf }: ColumnsProps) {
+function Columns({ tasks, columns, cardOf, lane }: ColumnsProps) {
 	return (
 		<div className={styles.board}>
 			{columns.map((column) => (
-				<Column cardOf={cardOf} column={column} key={column} tasks={inColumn(tasks, column)} />
+				<Column cardOf={cardOf} column={column} key={column} lane={lane} tasks={inColumn(tasks, column)} />
 			))}
 		</div>
 	);
@@ -311,7 +317,7 @@ function Swimlane({ project, tasks, ...board }: ColumnsProps & ProjectSwimlane) 
 				<BriefIdChip briefId={briefId} />
 				<span className={styles.muted}>{text("taskCount", tasks.length)}</span>
 			</div>
-			{isCollapsed ? null : <Columns {...board} tasks={tasks} />}
+			{isCollapsed ? null : <Columns {...board} lane={projectId} tasks={tasks} />}
 		</section>
 	);
 }
@@ -344,12 +350,18 @@ export function ColumnSwitch({ tasks, chosen, onChoose }: ColumnSwitchProps) {
 	);
 }
 
-type ColumnProps = { readonly tasks: readonly Task[]; readonly column: TaskColumn; readonly cardOf: CardOf };
+type ColumnProps = Pick<ColumnsProps, "tasks" | "cardOf" | "lane"> & { readonly column: TaskColumn };
 
-export function Column({ column, tasks, cardOf }: ColumnProps) {
+export function Column({ column, tasks, cardOf, lane }: ColumnProps) {
 	const text = useTexts();
+	const drop = useDropMark(column, lane);
 	return (
-		<section aria-label={text("column", column)} className={styles.column} data-hub-column={column}>
+		<section
+			aria-label={text("column", column)}
+			className={`${styles.column} ${extras.dropColumn}`}
+			data-hub-column={column}
+			data-hub-drop={drop}
+		>
 			<Heading level={2} size={5}>
 				<span aria-hidden="true" className={styles.columnMark} />
 				{text("columnCount", column, tasks.length)}
