@@ -1,6 +1,7 @@
 // The hub's texts in English, which say what every language has; the Japanese ones are in `messages-ja.ts`.
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
+import type { TaskSort } from "../domain/board-display.ts";
 import type {
 	AdrStatus,
 	CiRollupStatus,
@@ -62,6 +63,7 @@ const COLUMNS: Readonly<Record<TaskColumn, string>> = {
 	review: "Review",
 	done: "Done",
 };
+const SORTS: Readonly<Record<TaskSort, string>> = { manual: "Standard", priority: "Priority", due: "Due date" };
 const PRIORITIES: Readonly<Record<TaskPriority, string>> = {
 	low: "Low",
 	medium: "Medium",
@@ -282,6 +284,15 @@ const english = {
 	viewField: "View",
 	viewBoard: "Board",
 	viewList: "List",
+	display: "Display",
+	displayChanged: "Display (changed)",
+	sortField: "Order",
+	sort: (sort: TaskSort) => SORTS[sort],
+	showPriority: "Priority",
+	showDue: "Due date",
+	showTags: "Tags",
+	hideEmptyColumns: "Hide empty columns",
+	resetDisplay: "Reset to default",
 	shortcuts: "Keyboard shortcuts",
 	shortcutStep: "Next / previous task",
 	shortcutAround: "Around the board",

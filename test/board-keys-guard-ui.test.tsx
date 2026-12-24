@@ -82,6 +82,10 @@ const OVERLAYS: readonly Overlay[] = [
 		shown: SHORTCUTS,
 		open: (page) => page.user.click(page.screen.getByRole("button", { name: "Keyboard shortcuts" })),
 	},
+	{
+		shown: "[data-hub-display]",
+		open: (page) => page.user.click(page.screen.getByRole("button", { name: "Display" })),
+	},
 ];
 
 test("T209 under a drawer, a popover or a question the keys do nothing, and Escape closes the one on top", async () => {

@@ -3,12 +3,13 @@
 import { Heading } from "@earendil-works/elanor-react";
 import { type ReactNode, use } from "react";
 import type { ProjectId } from "../contract.ts";
+import type { BoardDisplay } from "../domain/board-display.ts";
 import type { Project, Task, TaskColumn } from "../own.ts";
 import styles from "./board-extras.module.css";
 import { BoardMovesContext } from "./board-moves.tsx";
 import { TaskExecution } from "./execution-controls.tsx";
 import { ProjectBadge, useTexts } from "./hub-kit.tsx";
-import { PriorityChip, TaskDue, TaskMoves } from "./task-card.tsx";
+import { PriorityChip, TaskDue, TaskMoves, TaskTags } from "./task-card.tsx";
 import hub from "./work-hub.module.css";
 
 /** What draws some tasks by their columns: as columns side by side, or as a list. */
@@ -52,12 +53,14 @@ type TaskRowProps = {
 	readonly issueKey: string | undefined;
 	/** Its project, where the place doesn't name it already. */
 	readonly project?: Project;
+	readonly display: BoardDisplay;
 	readonly onOpen: () => void;
 };
 
 /** One task on one line, which a press anywhere on it opens. */
-export function TaskRow({ task, issueKey, project, onOpen }: TaskRowProps) {
-	const { taskId, title, priority } = task;
+export function TaskRow({ task, issueKey, project, display, onOpen }: TaskRowProps) {
+	const { taskId, title, priority, tags } = task;
+	const { showsPriority, showsDue, showsTags } = display;
 	const { pendingId } = use(BoardMovesContext);
 	return (
 		<li
@@ -82,9 +85,10 @@ export function TaskRow({ task, issueKey, project, onOpen }: TaskRowProps) {
 			</button>
 			<div className={styles.rowFacts}>
 				<TaskExecution task={task} />
-				<PriorityChip priority={priority} />
+				{showsTags ? <TaskTags limit={2} tags={tags} /> : null}
+				{showsPriority ? <PriorityChip priority={priority} /> : null}
 				{project === undefined ? null : <ProjectBadge project={project} />}
-				<TaskDue task={task} />
+				{showsDue ? <TaskDue task={task} /> : null}
 				<TaskMoves task={task} />
 			</div>
 		</li>

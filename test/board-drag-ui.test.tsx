@@ -202,6 +202,24 @@ test("T222 a drop never starts or decides a run, and the arrow buttons still mov
 	}
 });
 
+test("T223 with empty columns hidden, a drag shows all four to drop on, and its end hides them again", async () => {
+	const page = await openedBoard(TASKS);
+	const columns = () => document.querySelectorAll("[data-hub-column]").length;
+	await page.user.click(page.screen.getByRole("button", { name: "Display" }));
+	await page.user.click(await page.screen.findByRole("switch", { name: "Hide empty columns" }));
+	await page.user.keyboard("{Escape}");
+	await becomes(columns, 3);
+	const title = titleOf("a1");
+	await pressedOn(title);
+	await movedTo(title, title);
+	assert.equal(columns(), 4);
+	await movedTo(title, columnAt("done"));
+	assert.equal(columnAt("done")?.dataset.hubDrop, "over");
+	await releasedOn(title, columnAt("done"));
+	assert.deepEqual(updates(page), [{ taskId: "a1", column: "done" }]);
+	assert.equal(columns(), 3);
+});
+
 test("T224 a card waits for its move's answer as busy, a second drag sends nothing, and a refusal shows", async () => {
 	const answer = Promise.withResolvers<unknown>();
 	const page = await openedBoard(TASKS, { answers: () => answer.promise });

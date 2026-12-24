@@ -4,6 +4,7 @@ import { Card, Chip, Form, Heading, IconButton, Stack } from "@earendil-works/el
 import { ChevronLeftIcon, ChevronRightIcon, ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, use, useState } from "react";
 import type { ProjectId } from "../contract.ts";
+import { type BoardDisplay, DEFAULT_DISPLAY } from "../domain/board-display.ts";
 import { isDateRange } from "../domain/domain.ts";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
 import {
@@ -41,11 +42,12 @@ type TaskCardProps = {
 	readonly issueKey: string | undefined;
 	/** Its project, where the place doesn't name it already. */
 	readonly project?: Project;
+	readonly display?: BoardDisplay;
 	readonly onOpen: () => void;
 };
 
 /** What tells one task from the others; the rest is in its details, which a press anywhere on the card opens. */
-export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
+export function TaskCard({ task, issueKey, project, display = DEFAULT_DISPLAY, onOpen }: TaskCardProps) {
 	const { taskId, title, priority } = task;
 	const { dragging, pendingId, cardProps } = use(BoardMovesContext);
 	return (
@@ -77,20 +79,37 @@ export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
 				</button>
 			</Heading>
 			<TaskExecution task={task} />
-			<TaskFoot task={task} />
+			<TaskFoot display={display} task={task} />
 		</Card>
 	);
 }
 
-function TaskFoot({ task }: { readonly task: Task }) {
-	const { priority, sessionId } = task;
+function TaskFoot({ task, display }: { readonly task: Task; readonly display: BoardDisplay }) {
+	const { showsPriority, showsDue, showsTags } = display;
+	const { priority, sessionId, tags } = task;
 	return (
 		<div className={styles.line}>
-			<PriorityChip priority={priority} />
-			<TaskDue task={task} />
+			{showsPriority ? <PriorityChip priority={priority} /> : null}
+			{showsDue ? <TaskDue task={task} /> : null}
+			{showsTags ? <TaskTags limit={3} tags={tags} /> : null}
 			<SessionLink sessionId={sessionId} />
 			<TaskMoves task={task} />
 		</div>
+	);
+}
+
+/** The first tags, and how many more there are. */
+export function TaskTags({ tags, limit }: { readonly tags: readonly string[]; readonly limit: number }) {
+	const more = tags.length - limit;
+	return (
+		<>
+			{tags.slice(0, limit).map((tag) => (
+				<Chip.Root density="compact" key={tag} variant="outline">
+					<Chip.Label>{tag}</Chip.Label>
+				</Chip.Root>
+			))}
+			{more > 0 ? <span className={styles.muted}>+{more}</span> : null}
+		</>
 	);
 }
 

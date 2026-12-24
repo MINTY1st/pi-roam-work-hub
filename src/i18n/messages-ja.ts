@@ -1,6 +1,7 @@
 // The hub's texts in Japanese.
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
+import type { TaskSort } from "../domain/board-display.ts";
 import type {
 	AdrStatus,
 	CiRollupStatus,
@@ -50,6 +51,7 @@ const COLUMNS: Readonly<Record<TaskColumn, string>> = {
 	review: "レビュー",
 	done: "完了",
 };
+const SORTS: Readonly<Record<TaskSort, string>> = { manual: "標準", priority: "優先度順", due: "期限順" };
 const PRIORITIES: Readonly<Record<TaskPriority, string>> = { low: "低", medium: "中", high: "高", urgent: "緊急" };
 const PRESETS: Readonly<Record<PipelinePreset, string>> = {
 	simple: "シンプル（3段階）",
@@ -257,6 +259,15 @@ export const japanese: WorkHubMessages = {
 	viewField: "表示形式",
 	viewBoard: "ボード",
 	viewList: "リスト",
+	display: "表示設定",
+	displayChanged: "表示設定（変更あり）",
+	sortField: "並び順",
+	sort: (sort) => SORTS[sort],
+	showPriority: "優先度",
+	showDue: "期限",
+	showTags: "タグ",
+	hideEmptyColumns: "空の列を隠す",
+	resetDisplay: "既定に戻す",
 	shortcuts: "キーボードショートカット",
 	shortcutStep: "次／前のタスク",
 	shortcutAround: "ボード内を移動",

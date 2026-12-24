@@ -11,14 +11,20 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, type RefObject, useEffect, useRef, useState } from "react";
 import type { ProjectId, TaskId } from "../contract.ts";
-import type { BoardLayout } from "../domain/board-display.ts";
+import {
+	type BoardDisplay,
+	type BoardLayout,
+	shownColumns,
+	sortedTasks,
+	type TaskSort,
+} from "../domain/board-display.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 import { FocusSearch, NewTask, ToggleBoardView } from "./board-commands.ts";
-import { ViewSwitch } from "./board-display.tsx";
+import { DisplayMenu, ViewSwitch } from "./board-display.tsx";
 import extras from "./board-extras.module.css";
 import { BoardMovesContext, BoardOutcome, DragChip, useBoardMoves, useDropMark } from "./board-moves.tsx";
-import { BoardViewSlot } from "./board-prefs.ts";
+import { BoardDisplaySlot, BoardViewSlot } from "./board-prefs.ts";
 import { ShortcutsButton } from "./board-shortcuts.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import {
@@ -102,6 +108,7 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 	const [filters, setFilters] = useState(NO_FILTERS);
 	const [grouping, setGrouping] = useState<Grouping>(isWhole ? "project" : "flat");
 	const [view, setView] = usePageSlot(BoardViewSlot);
+	const [display, setDisplay] = usePageSlot(BoardDisplaySlot);
 	const [adding, setAdding] = useState(false);
 	const shown = matching(tasks, isWhole ? filters : { ...filters, projectId });
 	useCommand(ToggleBoardView, () => setView(view === "board" ? "list" : "board"));
@@ -112,6 +119,7 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 				<FilterFields filters={filters} fixed={!isWhole} onChange={setFilters} search={search} />
 				<ViewSwitch onChange={setView} view={view} />
 				{isWhole ? <GroupSwitch grouping={grouping} onChange={setGrouping} /> : null}
+				<DisplayMenu display={display} onChange={setDisplay} />
 				{isWhole ? <HandoffButton /> : null}
 				<Button density="compact" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
 					{text("newTask")}
@@ -123,7 +131,7 @@ function TaskBoard({ projectId }: { readonly projectId?: ProjectId }) {
 					<TaskForm onClose={() => setAdding(false)} projectId={projectId} />
 				</div>
 			) : null}
-			<Board grouping={grouping} showsProject={isWhole} tasks={shown} view={view} />
+			<Board display={display} grouping={grouping} showsProject={isWhole} tasks={shown} view={view} />
 		</Stack>
 	);
 }
@@ -155,10 +163,11 @@ type BoardProps = {
 	readonly showsProject: boolean;
 	readonly grouping: Grouping;
 	readonly view: BoardLayout;
+	readonly display: BoardDisplay;
 };
 
 /** The tasks' cards, and the details of the one that was pressed. */
-function Board({ tasks, showsProject, grouping, view }: BoardProps) {
+function Board({ tasks, showsProject, grouping, view, display }: BoardProps) {
 	const narrow = useNarrowViewport();
 	const [chosen, setChosen] = useState<TaskColumn>("in_progress");
 	const { tasks: everyTask, projects } = useHub();
@@ -168,6 +177,7 @@ function Board({ tasks, showsProject, grouping, view }: BoardProps) {
 	const TaskItem = view === "list" ? TaskRow : TaskCard;
 	const cardOf = (task: Task) => (
 		<TaskItem
+			display={display}
 			issueKey={issueKeys.get(task.taskId)}
 			key={task.taskId}
 			onOpen={() => detail.show(task.taskId)}
@@ -179,9 +189,15 @@ function Board({ tasks, showsProject, grouping, view }: BoardProps) {
 			task={task}
 		/>
 	);
-	const columnsOf = () => (narrow ? [chosen] : TASK_COLUMNS);
+	const { hidesEmptyColumns, sort } = display;
+	// Columns side by side stay in line over the lanes; a list needs no such thing.
+	const columnsOf = (own: readonly Task[]) =>
+		narrow
+			? [chosen]
+			: shownColumns(TASK_COLUMNS, view === "list" ? own : tasks, hidesEmptyColumns, moves.dragging !== null);
 	const Layout = view === "list" ? ListGroups : Columns;
-	const layout = { cardOf, columnsOf, inColumn, tasks };
+	const sorted = (own: readonly Task[], column: TaskColumn) => inColumn(own, column, sort);
+	const layout = { cardOf, columnsOf, inColumn: sorted, tasks };
 	return (
 		<>
 			<BoardMovesContext value={moves}>
@@ -273,8 +289,11 @@ function FilterFields({ filters, fixed, onChange, search }: FilterFieldsProps) {
 	);
 }
 
-export const inColumn = (tasks: readonly Task[], column: TaskColumn) =>
-	tasks.filter((task) => task.column === column).toSorted((left, right) => left.order - right.order);
+export const inColumn = (tasks: readonly Task[], column: TaskColumn, sort: TaskSort = "manual") =>
+	sortedTasks(
+		tasks.filter((task) => task.column === column),
+		sort,
+	);
 
 function Columns({ tasks, columnsOf, inColumn, cardOf, lane }: LayoutProps) {
 	return (
