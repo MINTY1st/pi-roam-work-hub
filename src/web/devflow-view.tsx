@@ -12,7 +12,7 @@ import {
 	Stack,
 	Text,
 } from "@earendil-works/elanor-react";
-import { AddIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
+import { AddIcon, FolderOpenIcon, OpenInNewIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { defaultSelectedStage } from "../domain/board-logic.ts";
@@ -26,6 +26,7 @@ import {
 	HubLink,
 	isSessionText,
 	PresetChoice,
+	ProjectBadge,
 	ProjectChoice,
 	RemoveButton,
 	Section,
@@ -89,11 +90,12 @@ function RunLists({ runs, projectId }: RunListsProps) {
 	const text = useTexts();
 	const { projects } = useHub();
 	const [adding, setAdding] = useState(false);
+	const isInProject = projectId !== undefined;
 	const { urgent, underWay, completed } = sortedRuns(runs);
 	return (
 		<Stack align="stretch" gap="large">
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
-				<Heading level={projectId === undefined ? 1 : 2} size={3}>
+				<Heading level={isInProject ? 2 : 1} size={3}>
 					{text("gates")}
 				</Heading>
 				<Button
@@ -110,34 +112,42 @@ function RunLists({ runs, projectId }: RunListsProps) {
 			{runs.length === 0 ? <Text>{text("noRuns")}</Text> : null}
 			{urgent.length === 0 ? null : (
 				<Section title={text("needsAttention")}>
-					<RunCards runs={urgent} />
+					<RunCards isInProject={isInProject} runs={urgent} />
 				</Section>
 			)}
 			{underWay.length === 0 ? null : (
 				<Section title={text("otherRuns")}>
-					<RunCards runs={underWay} />
+					<RunCards isInProject={isInProject} runs={underWay} />
 				</Section>
 			)}
 			{completed.length === 0 ? null : (
 				<Disclosure label={text("completedRuns", completed.length)}>
-					<RunCards runs={completed} />
+					<RunCards isInProject={isInProject} runs={completed} />
 				</Disclosure>
 			)}
 		</Stack>
 	);
 }
 
-function RunCards({ runs }: { readonly runs: readonly DevflowRun[] }) {
+type RunCardsProps = Pick<RunCardProps, "isInProject"> & { readonly runs: readonly DevflowRun[] };
+
+function RunCards({ runs, isInProject }: RunCardsProps) {
 	return (
 		<div className={styles.runs}>
 			{runs.map((run) => (
-				<RunCard key={run.runId} run={run} />
+				<RunCard isInProject={isInProject} key={run.runId} run={run} />
 			))}
 		</div>
 	);
 }
 
-function RunCard({ run }: { readonly run: DevflowRun }) {
+type RunCardProps = {
+	readonly run: DevflowRun;
+	/** On its project's own page, which names the project already. */
+	readonly isInProject?: boolean;
+};
+
+function RunCard({ run, isInProject = false }: RunCardProps) {
 	const { runId, gateStatus, currentStage, title, stages } = run;
 	const [picked, setPicked] = useState<{ stage: StageKey; during: StageKey } | null>(null);
 	// What was picked counts until the run moves on: then its new stage shows.
@@ -151,7 +161,7 @@ function RunCard({ run }: { readonly run: DevflowRun }) {
 			render={<article aria-label={title} />}
 		>
 			<Stack align="stretch" gap="medium">
-				<RunHead run={run} />
+				<RunHead isInProject={isInProject} run={run} />
 				<Stepper current={currentStage} onSelect={onSelect} selected={selected} stages={stages} title={title} />
 				<StageDetailPane onSelect={onSelect} run={run} selected={selected} />
 				<RunChecks run={run} />
@@ -209,7 +219,7 @@ function StageDetailPane({ run, selected, onSelect }: StageDetailPaneProps) {
 	);
 }
 
-function RunHead({ run }: { readonly run: DevflowRun }) {
+function RunHead({ run, isInProject }: RunCardProps) {
 	const text = useTexts();
 	const { hub, projects } = useHub();
 	const { runId, projectId, title, gateStatus, preset } = run;
@@ -222,8 +232,17 @@ function RunHead({ run }: { readonly run: DevflowRun }) {
 				<Chip.Root data-hub-preset={preset} variant="soft">
 					<Chip.Label>{text("preset", preset)}</Chip.Label>
 				</Chip.Root>
-				{project === undefined ? null : (
-					<HubLink route={{ view: "project", projectId, tab: "devflow" }}>{project.title}</HubLink>
+				{project === undefined || isInProject ? null : (
+					<HubLink route={{ view: "project", projectId, tab: "devflow" }}>
+						{project.title.trim() === title.trim() ? (
+							<span className={styles.iconAndWords}>
+								<FolderOpenIcon />
+								{text("openProject")}
+							</span>
+						) : (
+							<ProjectBadge project={project} />
+						)}
+					</HubLink>
 				)}
 			</Stack>
 			<Stack direction="row" gap="xxSmall">

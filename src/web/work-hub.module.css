@@ -623,6 +623,12 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
+.iconAndWords {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
 .runCard {
 	border-inline-start-width: var(--semantic-dimension-border-width-large);
 }

@@ -218,6 +218,7 @@ export const japanese: WorkHubMessages = {
 	stage: (stage) => STAGES[stage],
 	stageStatus: (status) => STEPS[status],
 	stagesOf: (name) => `${name} の工程`,
+	openProject: "案件を開く",
 	noStageSummary: "この工程の記録はまだありません。",
 	currentStageTag: "現在",
 	backToWaitingStage: "承認待ちの工程へ",

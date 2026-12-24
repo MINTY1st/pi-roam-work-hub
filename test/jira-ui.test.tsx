@@ -230,3 +230,25 @@ it("T103 a run shows one stage's record below its steps: the current one, until 
 	await waitFor(() => assert.deepEqual(shownStage(), ["implement"]), SOON);
 	assert.deepEqual(hubCalls(page), []);
 });
+
+it("T104 a run names its project only where that says something new, and never inside the project's page", async () => {
+	const linksIn = (selector: string) =>
+		[...document.querySelectorAll<HTMLElement>(`${selector} a`)].map((link) => link.textContent?.trim());
+	const card = '[data-hub-run="run-1"]';
+	const [route, tab] = [
+		{ view: "devflow", runId: null },
+		{ view: "project", projectId: PROJECT, tab: "devflow" },
+	] as const;
+	const [other, same] = [aRun(), aRun({ title: "Search revamp" })];
+	for (const [devflow, at, links] of [
+		[other, route, ["Index rebuild", "Search revamp"]],
+		[same, route, ["Search revamp", "Open project"]],
+		[other, tab, ["Index rebuild"]],
+		[same, tab, ["Search revamp"]],
+	] as const) {
+		await opened(aHub({ projects: [aProject()], devflows: [devflow] }), { route: at });
+		await waitFor(() => assert.equal(has(card), true), SOON);
+		assert.deepEqual(linksIn(card), links);
+		await closed();
+	}
+});

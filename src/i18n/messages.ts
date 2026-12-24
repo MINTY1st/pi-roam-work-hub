@@ -245,6 +245,7 @@ const english = {
 	stage: (stage: StageKey) => STAGES[stage],
 	stageStatus: (status: StageStatus) => STEPS[status],
 	stagesOf: (name: string) => `Stages of ${name}`,
+	openProject: "Open project",
 	noStageSummary: "Nothing recorded for this stage yet.",
 	currentStageTag: "Current",
 	backToWaitingStage: "Back to the waiting stage",
