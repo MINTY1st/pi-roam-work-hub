@@ -104,3 +104,20 @@ it("T234 an empty group takes no space and five active runs leave a link for the
 	await waitFor(() => assert.equal(has(GROUP), false));
 	assert.equal(document.querySelector('[data-rail="body"]')?.textContent, "");
 });
+
+it("T235 the rail follows a gate, synchronized checks and completion without navigation", async () => {
+	const run = runNamed("Search");
+	await opened(aHub({ devflows: [run] }), rail);
+	await expectRows(1);
+	assert.match(rows()[0]?.textContent ?? "", /Running/);
+	assert.doesNotMatch(rows()[0]?.textContent ?? "", /PR|CI/);
+	const waiting = { ...run, gateStatus: "awaiting_approval" as const };
+	hub.set(aHub({ devflows: [waiting] }));
+	await waitFor(() => assert.equal(rows()[0]?.dataset.tone, "warning"));
+	assert.match(rows()[0]?.textContent ?? "", /Awaiting approval/);
+	hub.set(aHub({ devflows: [{ ...waiting, prUrl, prSync }] }));
+	await waitFor(() => assert.match(rows()[0]?.textContent ?? "", /PR Open.*CI 5\/6/));
+	hub.set(aHub({ devflows: [{ ...run, gateStatus: "completed" }] }));
+	await expectRows(0);
+	assert.equal(has(GROUP), false);
+});
