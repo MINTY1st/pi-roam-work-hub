@@ -1,7 +1,7 @@
 // Which pull request links the host's `gh` may be asked about, and what its answers come to.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { allowedHosts, normalizeGhPrView, parseGitHubPrUrl } from "../src/domain/pr-sync.ts";
+import { allowedHosts, normalizeGhPrView, parseGitHubPrUrl, prLinksOf } from "../src/domain/pr-sync.ts";
 
 it("T119 a pull request's address is read, and written anew from its parts", () => {
 	const parsed = {
@@ -124,4 +124,20 @@ it("T120 an answer that is no pull request is an error, not an empty one", () =>
 		const shown = normalizeGhPrView(raw, 9);
 		assert.deepEqual([shown.status, shown.ciStatus, shown.prState], ["error", "unknown", undefined]);
 	}
+});
+
+it("T201 a pull request's pages are named only for an address read whole", () => {
+	const pull = "https://github.com/o/r/pull/12";
+	const links = { number: 12, pull, files: `${pull}/files`, checks: `${pull}/checks` };
+	assert.deepEqual(prLinksOf(pull), links);
+	assert.deepEqual(prLinksOf(`${pull}/`), links);
+	const refused = [
+		"http://github.com/o/r/pull/12",
+		"https://git.example.com/o/r/pull/12",
+		`${pull}/files`,
+		`${pull}?tab=files`,
+		"https://github.com/o/../pull/12",
+		"https://github.com/o/r/pull/0",
+	];
+	for (const address of refused) assert.equal(prLinksOf(address), null, address);
 });

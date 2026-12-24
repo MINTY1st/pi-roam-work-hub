@@ -32,6 +32,21 @@ export function parseGitHubPrUrl(prUrl: string, extraHosts: readonly string[] = 
 	return { host, owner, repository, number: Number(number), canonicalUrl };
 }
 
+export interface PrLinks {
+	readonly number: number;
+	readonly pull: string;
+	readonly files: string;
+	readonly checks: string;
+}
+
+/** The pages of a pull request on github.com, or `null` for any other address. */
+export function prLinksOf(prUrl: string): PrLinks | null {
+	const parsed = parseGitHubPrUrl(prUrl);
+	if (parsed === null) return null;
+	const { number, canonicalUrl: pull } = parsed;
+	return { number, pull, files: `${pull}/files`, checks: `${pull}/checks` };
+}
+
 type CheckOutcome = "passed" | "failed" | "pending" | "unknown";
 const OUTCOMES: Readonly<Record<Exclude<CheckOutcome, "unknown">, readonly string[]>> = {
 	passed: ["SUCCESS", "NEUTRAL", "SKIPPED"],
