@@ -290,3 +290,40 @@ test("T208 modified presses and both IME signals leave the focused task alone", 
 	assert.deepEqual(hubCalls(page), []);
 	assert.ok(!document.querySelector("[data-hub-shortcuts], form"));
 });
+
+const taskDrawer = '[data-hub-drawer="task"]';
+const confirmation = "[data-things-confirm-popover]";
+
+test("T209 dialogs, including a nested deletion prompt, block the underlying Board until Escape", async () => {
+	const page = await openBoard();
+	const active = async (selector: string) => {
+		await settled(() => assert.ok(document.querySelector(selector), selector));
+		const before = document.querySelectorAll("form").length;
+		typeBoardKeys();
+		assert.equal(focused(), undefined, selector);
+		assert.ok(!document.activeElement?.matches('input[aria-label="Search tasks"]'));
+		assert.equal(document.querySelectorAll("form").length, before);
+		assert.deepEqual(hubCalls(page), []);
+	};
+	const close = async (selector: string) => {
+		await page.user.keyboard("{Escape}");
+		await settled(() => assert.ok(!document.querySelector(selector), selector));
+	};
+	await page.user.click(page.screen.getByRole("button", { name: "Task one" }));
+	await active(taskDrawer);
+	await page.user.click(page.screen.getByRole("button", { name: "Delete Task one" }));
+	await active(confirmation);
+	await close(confirmation);
+	assert.ok(document.querySelector(taskDrawer));
+	await close(taskDrawer);
+	for (const [label, selector] of [
+		["Brief intake", '[data-hub-drawer="handoff"]'],
+		["Display", '[role="dialog"][aria-label="Display"]'],
+		["Keyboard shortcuts", "[data-hub-shortcuts]"],
+	] as const) {
+		await page.user.click(page.screen.getByRole("button", { name: label }));
+		await active(selector);
+		await close(selector);
+	}
+	assert.deepEqual(hubCalls(page), []);
+});
