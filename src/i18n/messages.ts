@@ -124,6 +124,7 @@ const SILENCES: Readonly<Record<Exclude<PrSyncStatus, "synced">, string>> = {
 const english = {
 	// The entries and the shell
 	title: "Work Hub",
+	openBeside: "Open Work Hub beside the chat",
 	entry: (approvals: number) =>
 		approvals === 0 ? "Work Hub" : `Work Hub (${some(approvals, "approval", "approvals")} waiting)`,
 	count: (value: number) => formatNumber(value),

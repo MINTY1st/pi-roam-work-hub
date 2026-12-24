@@ -19,6 +19,7 @@ import {
 import { messages } from "./i18n/messages.ts";
 import { workHubPlugin } from "./plugin.ts";
 import { hubCommands, RailEntry, WorkHubPageHold } from "./web/hub-chrome.tsx";
+import { hubBeside } from "./web/side-pane-entry.tsx";
 import { WorkHubAppView } from "./web/work-hub-app.tsx";
 import { workHubRoute } from "./web/work-hub-route.ts";
 
@@ -32,7 +33,7 @@ const CARDS = [
 	[HANDOFF_TOOL, "didHandoff", "doesHandoff"],
 ] as const;
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
 		id: WorkHubApp,
@@ -44,6 +45,7 @@ export default defineFacet((_host, self) => {
 	});
 	pageHold(self, WorkHubPageHold);
 	hubCommands(self);
+	hubBeside(host, self);
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: workHubPlugin.id("rail-entry"), order: 20, component: RailEntry },
 	]);

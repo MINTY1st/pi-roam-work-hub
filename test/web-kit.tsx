@@ -2,7 +2,7 @@
 // rail's sections as they are contributed, and the page at the address.
 import assert from "node:assert/strict";
 import { allow, bool, BACKGROUND_CONTEXT as context, deny, plugin } from "@earendil-works/pi-roam/v1";
-import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
+import { DESKTOP, ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
 	type PageStandInsOptions,
@@ -13,7 +13,8 @@ import {
 import { componentOf, PageView, usePageView, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem, TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
-import type { ComponentType, ReactNode } from "react";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type ComponentType, type ReactNode, useState } from "react";
 import {
 	type ClosingInboxRequest,
 	OWNER_METHODS,
@@ -22,6 +23,8 @@ import {
 	type WorkHubSnapshot,
 } from "../src/own.ts";
 import { hubPath } from "../src/web/hub-kit.tsx";
+import { WorkHubSidePaneView } from "../src/web/side-pane.tsx";
+import type { SidePaneRoute } from "../src/web/side-pane-route.ts";
 import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
 import workHubWeb from "../src/web.tsx";
 import { aHub } from "./hub-data.ts";
@@ -60,6 +63,25 @@ export function Rail() {
 			<Section />
 		</nav>
 	);
+}
+
+/** The hub's entries beside a session's chat, each as the session's area is told to place it. */
+export function SideParts() {
+	const parts = (useRegistry(SessionParts) ?? []).filter(({ part }) => part.startsWith("minty.work-hub."));
+	const words = parts.map((part) => {
+		if (part.slot !== "side") return part.slot;
+		return [part.part, part.placement, part.opens, part.tabs, part.commands && "commands"].join(" ");
+	});
+	return <p data-side-parts="">{words.join()}</p>;
+}
+
+export const SESSION = ids.session("session-1");
+
+/** The hub's pane beside the chat of `SESSION`, though nothing offered it. */
+export function SidePaneAlone() {
+	const [value, setValue] = useState<SidePaneRoute>({ tab: "board" });
+	const route = { value, inner: [], go: setValue, replace: setValue };
+	return <WorkHubSidePaneView conversation={ROOT_CONVERSATION} route={route} session={SESSION} />;
 }
 
 type Opening = Partial<Omit<PageStandInsOptions, "answers">> & {

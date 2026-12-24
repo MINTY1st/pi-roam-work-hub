@@ -107,6 +107,7 @@ const SILENCES: Readonly<Record<Exclude<PrSyncStatus, "synced">, string>> = {
 
 export const japanese: WorkHubMessages = {
 	title: "Work Hub",
+	openBeside: "Work Hub をチャットの横に開く",
 	entry: (approvals) => (approvals === 0 ? "Work Hub" : `Work Hub（承認待ち ${formatNumber(approvals)} 件）`),
 	count: (value) => formatNumber(value),
 	openHandoff: "Work Hub：ブリーフから起票",
