@@ -1,8 +1,9 @@
-import { Chip, CopyButton } from "@earendil-works/elanor-react";
-import { WarningIcon } from "@earendil-works/pi-roam/v1/web";
+import { Button, ButtonLink, Chip, CopyButton } from "@earendil-works/elanor-react";
+import { ErrorLine, OpenInNewIcon, RefreshIcon, useAction, WarningIcon } from "@earendil-works/pi-roam/v1/web";
 import { isHttpsUrl } from "../domain/domain.ts";
-import type { PrSyncSnapshot } from "../own.ts";
-import { useTexts } from "./hub-kit.tsx";
+import { prLinksOf } from "../domain/pr-sync.ts";
+import type { DevflowRun, PrSyncSnapshot } from "../own.ts";
+import { SessionLink, useHub, useTexts } from "./hub-kit.tsx";
 import factsStyle from "./run-facts.module.css";
 import styles from "./work-hub.module.css";
 
@@ -16,17 +17,19 @@ const CI_TONES = {
 
 type Fact = { readonly label: string; readonly tone: "neutral" | "positive" | "warning" | "negative" };
 
-export function PrFacts({ prSync }: { readonly prSync: PrSyncSnapshot }) {
+type PrFactsProps = { readonly prSync: PrSyncSnapshot; readonly part?: "pr" | "ci" };
+
+export function PrFacts({ prSync, part }: PrFactsProps) {
 	const text = useTexts();
-	const { status, prState, isDraft, ciStatus, mergeConflict } = prSync;
+	const { status, ciStatus, mergeConflict } = prSync;
 	const facts: Fact[] = [];
 	if (status === "synced") {
-		const state = prState === "open" && isDraft ? "draft" : prState;
-		if (state !== undefined)
+		const state = pullState(prSync);
+		if (part !== "ci" && state !== undefined)
 			facts.push({ label: text("prStateLabel", state), tone: state === "merged" ? "positive" : "neutral" });
-		facts.push({ label: text("ciStatusLabel", ciStatus), tone: CI_TONES[ciStatus] });
+		if (part !== "pr") facts.push({ label: text("ciStatusLabel", ciStatus), tone: CI_TONES[ciStatus] });
 	} else facts.push({ label: text("prSyncFallback", status), tone: "warning" });
-	const hasConflict = status === "synced" && mergeConflict === "conflicting";
+	const hasConflict = part !== "pr" && status === "synced" && mergeConflict === "conflicting";
 	return (
 		<span className={styles.prSyncRow} data-hub-pr={status}>
 			{facts.map(({ label, tone }) => (
@@ -88,5 +91,106 @@ export function RunFactsLine({ prSync }: { readonly prSync: PrSyncSnapshot }) {
 				</span>
 			) : null}
 		</span>
+	);
+}
+
+type RunProps = { readonly run: DevflowRun };
+
+/** The same evidence immediately before the decision, wherever the gate is opened. */
+export function RunFacts({ run }: RunProps) {
+	const text = useTexts();
+	const { branch, baseBranch, repoKey, prSync } = run;
+	const pull = safePrUrl(run.prUrl);
+	const links = pull === null ? null : prLinksOf(pull);
+	return (
+		<div className={factsStyle.strip} data-hub-run-facts="">
+			<dl aria-label={text("runFacts")}>
+				<div data-hub-fact="branch">
+					<dt>{text("factBranch")}</dt>
+					<dd>
+						<code className={styles.branch}>
+							{baseBranch === null ? null : `${baseBranch} ← `}
+							{branch}
+						</code>
+						{repoKey === null ? null : <span className={styles.muted}>{repoKey}</span>}
+						<CopyFact label={text("copyBranch")} value={branch} />
+					</dd>
+				</div>
+				{pull === null ? null : (
+					<div data-hub-fact="pr">
+						<dt>{text("factPr")}</dt>
+						<dd>
+							{prSync === null ? null : <PrFacts prSync={prSync} part="pr" />}
+							<ExternalLink
+								href={links?.pull ?? pull}
+								label={links === null ? text("openPr") : text("openPrNumber", links.number)}
+							/>
+							{links === null ? null : <ExternalLink href={links.files} label={text("openDiff")} />}
+							<CopyFact label={text("copyPrUrl")} value={pull} />
+						</dd>
+					</div>
+				)}
+				{prSync?.status === "synced" ? <CheckRow prSync={prSync} checks={links?.checks} /> : null}
+			</dl>
+			<FactsFoot run={run} canSync={pull !== null} />
+		</div>
+	);
+}
+
+function CheckRow({ prSync, checks }: { readonly prSync: PrSyncSnapshot; readonly checks: string | undefined }) {
+	const text = useTexts();
+	const { checksPassed, checksFailed, checksPending, checksTotal } = prSync;
+	return (
+		<div data-hub-fact="ci">
+			<dt>{text("factCi")}</dt>
+			<dd>
+				<PrFacts prSync={prSync} part="ci" />
+				{checksTotal > 0 ? (
+					<span>{text("checkCounts", checksPassed, checksFailed, checksPending, checksTotal)}</span>
+				) : null}
+				{checks === undefined ? null : <ExternalLink href={checks} label={text("openChecks")} />}
+			</dd>
+		</div>
+	);
+}
+
+function ExternalLink({ href, label }: { readonly href: string; readonly label: string }) {
+	return (
+		<ButtonLink
+			density="compact"
+			hierarchy="tertiary"
+			href={href}
+			iconStart={<OpenInNewIcon />}
+			rel="noopener noreferrer"
+			target="_blank"
+		>
+			{label}
+		</ButtonLink>
+	);
+}
+
+function FactsFoot({ run: { runId, sessionId, prSync }, canSync }: RunProps & { readonly canSync: boolean }) {
+	const text = useTexts();
+	const { hub } = useHub();
+	const action = useAction();
+	return (
+		<>
+			<div className={styles.prSyncRow}>
+				{prSync === null ? null : <span className={styles.muted}>{text("checkedAt", prSync.checkedAtMs)}</span>}
+				{canSync ? (
+					<Button
+						density="compact"
+						hierarchy="tertiary"
+						iconStart={<RefreshIcon />}
+						onClick={() => void action.run((context) => hub.syncPrStatus({ runId }, context))}
+						pending={action.pending}
+					>
+						{text("syncPr")}
+					</Button>
+				) : null}
+				<SessionLink sessionId={sessionId} />
+			</div>
+			{action.error === undefined ? null : <ErrorLine text={action.error} />}
+		</>
 	);
 }

@@ -70,3 +70,39 @@
 	color: var(--semantic-color-text-secondary);
 	font-size: 0.75rem;
 }
+
+.strip {
+	min-inline-size: 0;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-secondary);
+}
+.strip dl,
+.strip dd {
+	margin: 0;
+}
+.strip dl > div {
+	display: grid;
+	grid-template-columns: minmax(0, 4.5rem) minmax(0, 1fr);
+	align-items: baseline;
+	gap: 4px;
+	padding-block: 2px;
+}
+.strip dt {
+	color: var(--semantic-color-text-secondary);
+}
+.strip dd {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.strip dd > * {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+.strip [data-hub-pr] {
+	border: none;
+}

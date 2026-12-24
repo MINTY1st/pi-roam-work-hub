@@ -2,14 +2,7 @@
 // Stop, and what `gh` said of its pull request.
 
 import { Button, Chip, Form, Heading, Notice, Stack } from "@earendil-works/elanor-react";
-import {
-	BoltIcon,
-	ConfirmPopover,
-	ErrorLine,
-	RefreshIcon,
-	StopCircleIcon,
-	useAction,
-} from "@earendil-works/pi-roam/v1/web";
+import { BoltIcon, ConfirmPopover, ErrorLine, StopCircleIcon, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import type { RepoKey } from "../contract.ts";
 import { latestRunForTask } from "../domain/board-logic.ts";
@@ -17,7 +10,7 @@ import { isActiveManagedRun } from "../domain/devflow-logic.ts";
 import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS, type Task } from "../own.ts";
 import { Gate } from "./gate-form.tsx";
 import { FormFoot, HubLink, newOperationId, PresetChoice, TextField, useHub, useTexts } from "./hub-kit.tsx";
-import { PrFacts } from "./run-facts.tsx";
+import { PrFacts, RunFacts } from "./run-facts.tsx";
 import styles from "./work-hub.module.css";
 
 const GATE_TONES = {
@@ -134,7 +127,7 @@ export function RunControls({ run }: { readonly run: DevflowRun }) {
 			)}
 			{managed ? <ProviderNotice run={run} /> : null}
 			{lastError === null ? null : <ErrorLine text={lastError} />}
-			<PrSyncRow run={run} />
+			<RunFacts run={run} />
 			{isAtGate ? <Gate key={`${currentStage}-${gateRevision}`} run={run} /> : null}
 			{isActiveManagedRun(run) && executionState !== "stopping" ? <StopRun run={run} /> : null}
 		</>
@@ -268,35 +261,5 @@ function StartFieldList({ fields: { goal, preset, repository, branch }, onChange
 				value={branch}
 			/>
 		</>
-	);
-}
-
-/** What `gh` said of the run's pull request, and the button that asks it again. */
-function PrSyncRow({ run: { runId, prUrl, prSync } }: { readonly run: DevflowRun }) {
-	const text = useTexts();
-	const { hub } = useHub();
-	const action = useAction();
-	if (prUrl === null) return null;
-	return (
-		<Stack align="stretch" gap="xSmall">
-			<div className={styles.prSyncRow}>
-				{prSync === null ? null : (
-					<>
-						<PrFacts prSync={prSync} />
-						<span className={styles.muted}>{text("checkedAt", prSync.checkedAtMs)}</span>
-					</>
-				)}
-				<Button
-					density="compact"
-					hierarchy="tertiary"
-					iconStart={<RefreshIcon />}
-					onClick={() => void action.run((context) => hub.syncPrStatus({ runId }, context))}
-					pending={action.pending}
-				>
-					{text("syncPr")}
-				</Button>
-			</div>
-			{action.error === undefined ? null : <ErrorLine text={action.error} />}
-		</Stack>
 	);
 }
