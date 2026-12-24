@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { defineFacet, invalid } from "@earendil-works/pi-roam/v1";
 import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { Commands, KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
@@ -326,4 +326,30 @@ test("T209 dialogs, including a nested deletion prompt, block the underlying Boa
 		await close(selector);
 	}
 	assert.deepEqual(hubCalls(page), []);
+});
+
+test("T211 pending column and priority changes serialize, reporting refusal without losing focus", async () => {
+	for (const send of [right, () => press("p", "KeyP")]) {
+		const response = Promise.withResolvers<null>();
+		const page = await opened(sample(), { answers: () => response.promise });
+		await page.screen.findByText("Task one");
+		press("j", "KeyJ");
+		await onTask("one");
+		send();
+		try {
+			await settled(() => assert.equal(hubCalls(page).length, 1));
+			assert.equal(left(), true);
+			assert.equal(right(), true);
+			assert.equal(press("p", "KeyP"), true);
+		} finally {
+			response.reject(invalid("args", "Task update refused"));
+		}
+		await settled(() =>
+			assert.match(document.querySelector("[data-hub-board]")?.textContent ?? "", /Task update refused/),
+		);
+		await onTask("one");
+		assert.equal(hubCalls(page).length, 1);
+		assert.equal(statusText(), "");
+		await closed();
+	}
 });
