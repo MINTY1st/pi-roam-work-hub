@@ -15,6 +15,7 @@ import {
 	type TaskColumn,
 	type TaskPriority,
 } from "../own.ts";
+import { TaskExecution } from "./execution-controls.tsx";
 import {
 	Choice,
 	DayField,
@@ -63,6 +64,7 @@ export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
 					<span className={styles.clamp2}>{title}</span>
 				</button>
 			</Heading>
+			<TaskExecution task={task} />
 			<TaskFoot task={task} />
 		</Card>
 	);

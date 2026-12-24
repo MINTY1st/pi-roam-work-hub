@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
 import { LIMITS, type Project, type Spec, TASK_COLUMNS, type Task } from "../own.ts";
+import { ExecutionPanel } from "./execution-controls.tsx";
 import {
 	Choice,
 	FormFoot,
@@ -141,6 +142,7 @@ function TaskDetail({ task, issueKey, onDeleted }: TaskDetailProps) {
 				<>
 					<Written label={text("description")} missing={text("noDescription")} words={description} />
 					<TaskProperties task={task} />
+					<ExecutionPanel task={task} />
 				</>
 			)}
 		</>

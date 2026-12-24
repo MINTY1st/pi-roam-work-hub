@@ -80,8 +80,7 @@ function Navigation({ route }: { readonly route: WorkHubRoute }) {
 					{text("projects")}
 				</HubLink>
 				<HubLink current={view === "devflow"} route={{ view: "devflow", runId: null }}>
-					{text("gates")}
-					<ApprovalCount approvals={summary.pendingApprovalsCount} />
+					{text("gates")} <ApprovalCount approvals={summary.pendingApprovalsCount} />
 				</HubLink>
 				{jumps.length === 0 ? null : (
 					<Choice

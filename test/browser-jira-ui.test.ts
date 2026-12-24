@@ -122,7 +122,7 @@ it(
 	{ skip: BROWSER_SKIP },
 	async () => {
 		const { started, browser } = await entered(DESKTOP);
-		await press(started, "Board & timeline");
+		await press(started, "Board");
 		await present(started, CARD.task);
 		await assertSurfaces(started, CARD.task);
 		await assertFits(started, "board");
@@ -147,11 +147,6 @@ it(
 		await press(started, "Projects");
 		await present(started, CARD.project);
 		await assertSurfaces(started, CARD.project);
-		await press(started, "Overview");
-		await present(started, "[data-hub-metric]");
-		await assertSurfaces(started, "[data-hub-metric]");
-		await assertFits(started, "overview");
-		await look(started, "jira-desktop-overview");
 		await assertQuiet(started);
 	},
 );
@@ -164,7 +159,7 @@ it("T108 a card's drawer slides in from the right, and what it changes is saved"
 			({ tasks }) => tasks.some((task) => task.taskId === ids.taskId && wanted(task)),
 			within("the task", context),
 		);
-	await press(started, "Board & timeline");
+	await press(started, "Board");
 	await press(started, TASK);
 	const box = await assertDrawerFits(started, "task");
 	assert.ok(Math.abs(box.x + box.width - DESKTOP.width) <= 1 && box.x > DESKTOP.width / 3, JSON.stringify(box));
@@ -201,7 +196,7 @@ it("T108 a card's drawer slides in from the right, and what it changes is saved"
 it("T109 the board by project has a lane for each with tasks, and a lane folds", { skip: BROWSER_SKIP }, async () => {
 	const { started, browser, ids } = await entered(DESKTOP);
 	const lane = `[data-hub-swimlane="${ids.projectId}"]`;
-	await press(started, "Board & timeline");
+	await press(started, "Board");
 	await press(started, "By project");
 	await present(started, lane);
 	const lanes = await browser.evaluate<string[]>(
@@ -246,14 +241,14 @@ async function assertGatePane(started: OpenedPage): Promise<void> {
 
 it("T110 a gate names its project once, shows a stage at a time, and is approved", { skip: BROWSER_SKIP }, async () => {
 	const { started, browser, hub } = await entered(DESKTOP);
-	await press(started, "Approval gates");
+	await press(started, "Approvals");
 	await assertGatePane(started);
 	const named = await browser.evaluate(
 		`document.querySelector("${CARD.run}").innerText.split(${JSON.stringify(TITLE)}).length - 1`,
 	);
 	assert.equal(named, 1);
 	await look(started, "jira-desktop-gate");
-	await press(started, "Approve");
+	await press(started, "Approve & continue");
 	await until(hub.snapshot, ({ devflows }) => devflows[0]?.decisions.length === 1, within("the decision", context));
 	await gone(started, "[data-hub-approvals]");
 	await assertQuiet(started);
@@ -287,7 +282,7 @@ it("T111 the projects are searched and filtered in a list that leads to each", {
 
 it("T112 on a phone nothing overlaps or is cut off, and drawers open and close", { skip: BROWSER_SKIP }, async () => {
 	const { started, browser, ids } = await entered(PHONE);
-	await press(started, "Board & timeline");
+	await press(started, "Board");
 	// A phone shows one column at a time, the one under way first.
 	await press(started, "Backlog (1)");
 	await press(started, TASK);
@@ -313,7 +308,7 @@ it("T112 on a phone nothing overlaps or is cut off, and drawers open and close",
 	await assertFits(started, "specs");
 	await look(started, "jira-phone-specs");
 
-	await press(started, "Approval gates");
+	await press(started, "Approvals");
 	await assertGatePane(started);
 	await look(started, "jira-phone-gate");
 	await press(started, "Projects");

@@ -3,9 +3,13 @@
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
 import type {
 	AdrStatus,
+	CiRollupStatus,
+	ExecutionState,
 	GateStatus,
 	PipelinePreset,
 	ProjectStatus,
+	PrState,
+	PrSyncStatus,
 	StageKey,
 	StageStatus,
 	TaskColumn,
@@ -68,6 +72,37 @@ const GATES: Readonly<Record<GateStatus, string>> = {
 	approved: "承認済み",
 	changes_requested: "差し戻し対応中",
 	completed: "完了",
+};
+const EXECUTIONS: Readonly<Record<ExecutionState, string>> = {
+	manual: "手動",
+	queued: "Ready（待機中）",
+	awaiting_provider: "プロバイダー待機",
+	dispatching: "連携中",
+	running: "実行中",
+	awaiting_approval: "承認待ち",
+	changes_requested: "差し戻し",
+	stopping: "停止要求中",
+	stopped: "停止済み",
+	completed: "完了",
+	failed: "失敗",
+};
+const PULL_REQUESTS: Readonly<Record<PrState | "draft", string>> = {
+	open: "PR オープン",
+	closed: "PR クローズ",
+	merged: "PR マージ済み",
+	draft: "PR 下書き",
+};
+const CHECKS: Readonly<Record<CiRollupStatus, string>> = {
+	passing: "CI 成功",
+	failing: "CI 失敗",
+	pending: "CI 実行中",
+	none: "CI チェックなし",
+	unknown: "CI 不明",
+};
+const SILENCES: Readonly<Record<Exclude<PrSyncStatus, "synced">, string>> = {
+	unavailable: "gh 未導入",
+	unauthenticated: "gh 未認証",
+	error: "PR 同期エラー",
 };
 
 export const japanese: WorkHubMessages = {
@@ -190,7 +225,7 @@ export const japanese: WorkHubMessages = {
 	noRuns: "パイプライン実行はまだありません。",
 	allRuns: "すべてのパイプライン実行",
 	otherRuns: "進行中",
-	completedRuns: (count) => `完了（${formatNumber(count)}）`,
+	stoppedRuns: (count) => `完了・停止済み（${formatNumber(count)}）`,
 	presetField: "パイプラインのプリセット",
 	preset: (preset) => PRESETS[preset],
 	stage: (stage) => STAGES[stage],
@@ -215,6 +250,31 @@ export const japanese: WorkHubMessages = {
 	override: "必須指摘が残っていても承認する",
 	approve: "承認して続行",
 	requestChanges: "差し戻し",
+	executionSection: "パイプライン実行",
+	startPipeline: "パイプライン開始（Ready にする）",
+	startPipelineTitle: "対象と到達点を確認",
+	startPipelineHint: "カードの移動だけでは実行は開始されません。到達点を確認してキューへ入れます。",
+	goalField: "対象・到達点",
+	repoKeyField: "リポジトリ識別子（任意）",
+	repoKeyProblem: "英数字と . - _ / だけが使えます。",
+	baseBranchField: "基点ブランチ（任意）",
+	confirmReady: "確定して Ready にする",
+	stopRun: "停止",
+	stopRunWarning: "この管理実行へ安全な停止を要求します。既に push 済みの内容は取り消されません。",
+	providerUnconfigured:
+		"実行プロバイダーが未接続です。ローカル待機として記録されました。プロバイダー接続後に連携するか、手動で進められます。",
+	providerConflict: "複数の実行プロバイダーが競合しているため、自動ディスパッチを一時停止しています。",
+	openRun: "承認待ち受信箱で開く",
+	syncPr: "PR / CI を同期",
+	mergeConflictLabel: "コンフリクトあり",
+	stopRunTitle: (name) => `${name} を停止`,
+	executionState: (state) => EXECUTIONS[state],
+	managedMustFixBlocked: (count) => `管理実行では必須指摘が ${formatNumber(count)} 件残っている間は承認できません。`,
+	gateRevisionLabel: (revision) => `第 ${formatNumber(revision)} 版`,
+	prStateLabel: (state) => PULL_REQUESTS[state],
+	ciStatusLabel: (status) => CHECKS[status],
+	prSyncFallback: (status) => SILENCES[status],
+	checkedAt: (atMs) => `${formatTime(atMs, MOMENT)} に確認`,
 	history: (count) => `判断の履歴（${formatNumber(count)}）`,
 	decided: (action, stage, overridden) =>
 		`「${STAGES[stage]}」を${action === "approve" ? "承認" : "差し戻し"}${overridden ? "（必須指摘を上書き）" : ""}`,

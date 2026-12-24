@@ -16,10 +16,10 @@ import { AddIcon, FolderOpenIcon, OpenInNewIcon, useAction } from "@earendil-wor
 import { useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { defaultSelectedStage } from "../domain/board-logic.ts";
-import { runStatus, sortedRuns } from "../domain/devflow-logic.ts";
+import { isActiveManagedRun, runStatus, sortedRuns } from "../domain/devflow-logic.ts";
 import { isHttpsUrl } from "../domain/domain.ts";
-import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS, type StageKey } from "../own.ts";
-import { Gate } from "./gate-form.tsx";
+import { DEFAULT_PIPELINE_PRESET, type DevflowRun, LIMITS, type StageKey } from "../own.ts";
+import { RunControls, RunStateChip, urgentTone } from "./execution-controls.tsx";
 import {
 	Disclosure,
 	FormFoot,
@@ -39,29 +39,12 @@ import {
 import { Stepper } from "./stepper.tsx";
 import styles from "./work-hub.module.css";
 
-const GATE_TONES = {
-	running: "neutral",
-	awaiting_approval: "warning",
-	approved: "positive",
-	changes_requested: "negative",
-	completed: "neutral",
-} as const;
-
 const STAGE_TONES = {
 	pending: "neutral",
 	active: "neutral",
 	passed: "positive",
 	changes_requested: "negative",
 } as const;
-
-export function GateChip({ status }: { readonly status: GateStatus }) {
-	const text = useTexts();
-	return (
-		<Chip.Root semantic={GATE_TONES[status]} variant="soft">
-			<Chip.Label>{text("gateStatus", status)}</Chip.Label>
-		</Chip.Root>
-	);
-}
 
 /** Every run, or the one an address names. */
 export function DevflowView({ runId }: { readonly runId: string | null }) {
@@ -121,7 +104,7 @@ function RunLists({ runs, projectId }: RunListsProps) {
 				</Section>
 			)}
 			{completed.length === 0 ? null : (
-				<Disclosure label={text("completedRuns", completed.length)}>
+				<Disclosure label={text("stoppedRuns", completed.length)}>
 					<RunCards isInProject={isInProject} runs={completed} />
 				</Disclosure>
 			)}
@@ -148,17 +131,16 @@ type RunCardProps = {
 };
 
 function RunCard({ run, isInProject = false }: RunCardProps) {
-	const { runId, gateStatus, currentStage, title, stages } = run;
+	const { runId, currentStage, title, stages } = run;
 	const [picked, setPicked] = useState<{ stage: StageKey; during: StageKey } | null>(null);
 	// What was picked counts until the run moves on: then its new stage shows.
 	const selected = picked?.during === currentStage ? picked.stage : defaultSelectedStage(run);
-	const isUrgent = gateStatus === "awaiting_approval" || gateStatus === "changes_requested";
 	const onSelect = (stage: StageKey) => setPicked({ stage, during: currentStage });
 	return (
 		<Card
 			className={`${styles.surfaceCard} ${styles.accentCard}`}
 			data-hub-run={runId}
-			data-tone={isUrgent ? GATE_TONES[gateStatus] : undefined}
+			data-tone={urgentTone(run)}
 			render={<article aria-label={title} />}
 		>
 			<Stack align="stretch" gap="medium">
@@ -167,7 +149,7 @@ function RunCard({ run, isInProject = false }: RunCardProps) {
 				<StageDetailPane onSelect={onSelect} run={run} selected={selected} />
 				<RunChecks run={run} />
 				<RunLinks run={run} />
-				{gateStatus === "awaiting_approval" ? <Gate key={currentStage} run={run} /> : null}
+				<RunControls run={run} />
 				<Decisions run={run} />
 			</Stack>
 		</Card>
@@ -223,13 +205,13 @@ function StageDetailPane({ run, selected, onSelect }: StageDetailPaneProps) {
 function RunHead({ run, isInProject }: RunCardProps) {
 	const text = useTexts();
 	const { hub, projects } = useHub();
-	const { runId, projectId, title, gateStatus, preset } = run;
+	const { runId, projectId, title, preset } = run;
 	const project = projects.find((candidate) => candidate.projectId === projectId);
 	return (
 		<Stack align="start" direction="row" gap="auto" wrap="wrap">
 			<Stack align="center" direction="row" gap="small" wrap="wrap">
 				<HubLink route={{ view: "devflow", runId }}>{title}</HubLink>
-				<GateChip status={gateStatus} />
+				<RunStateChip run={run} />
 				<Chip.Root data-hub-preset={preset} variant="soft">
 					<Chip.Label>{text("preset", preset)}</Chip.Label>
 				</Chip.Root>
@@ -255,12 +237,14 @@ function RunHead({ run, isInProject }: RunCardProps) {
 				>
 					{text("copyStatus")}
 				</CopyButton>
-				<RemoveButton
-					name={title}
-					onConfirm={async (context) => {
-						await hub.deleteDevflow({ runId }, context);
-					}}
-				/>
+				{isActiveManagedRun(run) ? null : (
+					<RemoveButton
+						name={title}
+						onConfirm={async (context) => {
+							await hub.deleteDevflow({ runId }, context);
+						}}
+					/>
+				)}
 			</Stack>
 		</Stack>
 	);

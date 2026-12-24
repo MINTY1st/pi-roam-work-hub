@@ -3,10 +3,14 @@
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
 import type {
 	AdrStatus,
+	CiRollupStatus,
+	ExecutionState,
 	GateAction,
 	GateStatus,
 	PipelinePreset,
 	ProjectStatus,
+	PrState,
+	PrSyncStatus,
 	StageKey,
 	StageStatus,
 	TaskColumn,
@@ -84,6 +88,37 @@ const GATES: Readonly<Record<GateStatus, string>> = {
 	approved: "Approved",
 	changes_requested: "Changes requested",
 	completed: "Completed",
+};
+const EXECUTIONS: Readonly<Record<ExecutionState, string>> = {
+	manual: "Manual",
+	queued: "Ready (queued)",
+	awaiting_provider: "Waiting for provider",
+	dispatching: "Dispatching",
+	running: "Running",
+	awaiting_approval: "Awaiting approval",
+	changes_requested: "Changes requested",
+	stopping: "Stopping",
+	stopped: "Stopped",
+	completed: "Completed",
+	failed: "Failed",
+};
+const PULL_REQUESTS: Readonly<Record<PrState | "draft", string>> = {
+	open: "PR Open",
+	closed: "PR Closed",
+	merged: "PR Merged",
+	draft: "PR Draft",
+};
+const CHECKS: Readonly<Record<CiRollupStatus, string>> = {
+	passing: "CI Passing",
+	failing: "CI Failing",
+	pending: "CI Running",
+	none: "No CI checks",
+	unknown: "CI Unknown",
+};
+const SILENCES: Readonly<Record<Exclude<PrSyncStatus, "synced">, string>> = {
+	unavailable: "gh CLI unavailable",
+	unauthenticated: "gh CLI not signed in",
+	error: "PR sync failed",
 };
 
 const english = {
@@ -213,7 +248,7 @@ const english = {
 	noRuns: "No pipeline runs yet.",
 	allRuns: "All pipeline runs",
 	otherRuns: "Under way",
-	completedRuns: (count: number) => `Completed (${formatNumber(count)})`,
+	stoppedRuns: (count: number) => `Completed & stopped (${formatNumber(count)})`,
 	presetField: "Pipeline preset",
 	preset: (preset: PipelinePreset) => PRESETS[preset],
 	stage: (stage: StageKey) => STAGES[stage],
@@ -239,6 +274,32 @@ const english = {
 	override: "Approve although must-fix findings are left",
 	approve: "Approve & continue",
 	requestChanges: "Request changes",
+	executionSection: "Pipeline execution",
+	startPipeline: "Start pipeline (Mark Ready)",
+	startPipelineTitle: "Confirm target & goal",
+	startPipelineHint: "Moving a card never starts execution. Confirm the goal below to queue this task.",
+	goalField: "Target & goal",
+	repoKeyField: "Repository key (optional)",
+	repoKeyProblem: "Use letters, digits, dots, hyphens, underscores and slashes only.",
+	baseBranchField: "Base branch (optional)",
+	confirmReady: "Confirm & mark Ready",
+	stopRun: "Stop",
+	stopRunWarning: "Requests a safe stop for this managed run. Already pushed commits are not undone.",
+	providerUnconfigured:
+		"No execution provider is connected. Queued locally; install a provider plugin or continue manually.",
+	providerConflict: "Multiple execution providers are registered. Automatic dispatch is paused until one is active.",
+	openRun: "Open in approval inbox",
+	syncPr: "Sync PR / CI",
+	mergeConflictLabel: "Merge conflict",
+	stopRunTitle: (name: string) => `Stop ${name}`,
+	executionState: (state: ExecutionState) => EXECUTIONS[state],
+	managedMustFixBlocked: (count: number) =>
+		`${some(count, "must-fix finding blocks", "must-fix findings block")} approval on managed runs.`,
+	gateRevisionLabel: (revision: number) => `Rev ${formatNumber(revision)}`,
+	prStateLabel: (state: PrState | "draft") => PULL_REQUESTS[state],
+	ciStatusLabel: (status: CiRollupStatus) => CHECKS[status],
+	prSyncFallback: (status: Exclude<PrSyncStatus, "synced">) => SILENCES[status],
+	checkedAt: (atMs: number) => `Checked ${formatTime(atMs, MOMENT)}`,
 	history: (count: number) => `Decisions (${formatNumber(count)})`,
 	decided: (action: GateAction, stage: StageKey, overridden: boolean) =>
 		`${action === "approve" ? "Approved" : "Requested changes on"} ${STAGES[stage]}${overridden ? ", overriding must-fix findings" : ""}`,

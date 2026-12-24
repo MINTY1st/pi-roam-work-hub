@@ -265,7 +265,7 @@ const WALK = {
 		["Decision log", "New decision"],
 		["Tasks", "New task"],
 		["Pipelines", "New pipeline run"],
-		["Approvals1", "Request changes"],
+		["Approvals 1", "Request changes"],
 	],
 	ja: [
 		["カンバン", "未着手"],
@@ -274,7 +274,7 @@ const WALK = {
 		["判断ログ", "新しい判断"],
 		["タスク", "新しいタスク"],
 		["パイプライン", "新しいパイプライン実行"],
-		["承認待ち1", "差し戻し"],
+		["承認待ち 1", "差し戻し"],
 	],
 } as const;
 

@@ -61,10 +61,12 @@ export async function hubOf({ server }: OpenedPage) {
 }
 export type Hub = Awaited<ReturnType<typeof hubOf>>;
 
-/** Presses the control of that name: a button, a link, a tab. */
+/** Presses the control of that name: a button, a link, a tab. A count after the name is left out. */
 export async function press({ browser }: OpenedPage, name: string): Promise<void> {
-	const find = `[...document.querySelectorAll("button, a, [role=option]")].find((one) =>
-		one.checkVisibility() && (one.ariaLabel ?? one.textContent.trim()) === ${JSON.stringify(name)})`;
+	const find = `[...document.querySelectorAll("button, a, [role=option]")].find((one) => {
+		const name = one.ariaLabel ?? one.textContent.trim();
+		return one.checkVisibility() && [name, name.replace(/\\s*\\d+$/, "")].includes(${JSON.stringify(name)});
+	})`;
 	await browser.wait(`(() => {
 		document.querySelector("[data-test-press]")?.removeAttribute("data-test-press");
 		const found = ${find};
