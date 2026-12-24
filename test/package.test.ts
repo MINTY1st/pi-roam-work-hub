@@ -254,7 +254,7 @@ it("T138 the README names every setting and the providers' contract, and no view
 });
 
 it("T156 the README tells of the hub beside the chat, Pi Roam's inbox and the column that follows a run", () => {
-	assert.equal(manifest.version, "0.3.0");
+	assert.equal(manifest.version, "0.4.0");
 	const [, has = ""] = read("README.md").split("\n## What it has\n");
 	const [features = ""] = has.split("\n## ");
 	assert.match(features, /\n- \*\*Beside the chat\.\*\* [^\n]*Add a view/);

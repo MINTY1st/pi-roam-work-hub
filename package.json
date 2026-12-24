@@ -1,6 +1,6 @@
 {
 	"name": "@minty1st/pi-roam-work-hub",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "Pi Roam plugin. A work hub for the owner in three screens: a Kanban board with project swimlanes and detail drawers, project knowledge and decision records, and an approval inbox with managed pipeline controls. With a brief intake drawer, an optional .pi-roam/ Markdown mirror and gh PR/CI sync.",
 	"type": "module",
 	"license": "MIT",
