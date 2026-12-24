@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import styles from "../src/web/work-hub.module.css";
@@ -190,4 +191,57 @@ it("T229 Display switches control row and card metadata, empty groups, a change 
 	assert.match(textOf(first), /High.*2001-01-01/);
 	assert.equal(all("[data-hub-list-group]").length, 4);
 	assert.deepEqual(hubCalls(page), []);
+});
+
+function stored(slot: string) {
+	const key = Object.keys(window.localStorage).find((key) => key.includes(`minty.work-hub.${slot}`));
+	assert.ok(key, slot);
+	const source = window.localStorage.getItem(key);
+	assert.ok(source);
+	const record = JSON.parse(source);
+	assert.equal(record.version, 1);
+	return { key, source, record };
+}
+
+it("T230 two version-one slots restore independently and reject unknown choices and invalid types", async () => {
+	const page = await opened(sample);
+	await page.screen.findByText(detailed.title);
+	await chooseView("List");
+	const menu = await openDisplay(page);
+	await toggle(menu, "Show tags");
+	const view = stored("board-view");
+	const display = stored("board-display");
+	assert.notEqual(view.key, display.key);
+	assert.equal(view.record.value, "list");
+	assert.equal(display.record.value.showsTags, true);
+	await closed();
+	const badView = JSON.stringify({ ...view.record, value: "table" });
+	const badDisplay = JSON.stringify({ ...display.record, value: { ...display.record.value, showsTags: "yes" } });
+	for (const savedView of [view.source, badView]) {
+		for (const savedDisplay of [display.source, badDisplay]) {
+			const reopened = await opened(sample, { storage: { [view.key]: savedView, [display.key]: savedDisplay } });
+			await reopened.screen.findByText(detailed.title);
+			assert.equal(has('[data-hub-view="list"]'), savedView === view.source);
+			assert.equal(has("[data-hub-tags]"), savedDisplay === display.source);
+			assert.equal(has("[data-hub-display-changed]"), savedDisplay === display.source);
+			await closed();
+		}
+	}
+});
+
+function CurrentPage() {
+	return <PageView current page={usePageView()} />;
+}
+
+it("T230 a guest opening the board neither reads nor writes board preferences", async (testing) => {
+	const guest = await opened(sample, { owner: false, node: <p>Guest</p> });
+	const reads = testing.mock.method(window.Storage.prototype, "getItem");
+	const writes = testing.mock.method(window.Storage.prototype, "setItem");
+	guest.render(<CurrentPage />);
+	await guest.screen.findByText(/not available/i);
+	for (const access of [...reads.mock.calls, ...writes.mock.calls]) {
+		assert.doesNotMatch(access.arguments[0], /minty\.work-hub\.board-(view|display)/);
+	}
+	assert.equal(has("[data-hub-view]"), false);
+	assert.equal(toggleCommand(), undefined);
 });
