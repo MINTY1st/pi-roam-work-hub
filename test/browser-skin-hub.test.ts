@@ -1,8 +1,9 @@
 // In Chromium, the hub's four roots, including the ones Pi opens outside the app.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, sleep, until } from "@earendil-works/pi-roam/v1";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, within } from "@earendil-works/pi-roam/v1/testing";
+import type { OperationId } from "../src/contract.ts";
 import {
 	appearance,
 	assertApart,
@@ -15,6 +16,8 @@ import {
 	hubOf,
 	opened,
 	press,
+	providerCalls,
+	shows,
 	styleOf,
 } from "./browser-kit.ts";
 
@@ -241,6 +244,73 @@ for (const mode of ["all", "hub"] as const)
 				borderLeftWidth: "2px",
 				boxShadow: "none",
 			});
+			await assertQuiet(started);
+		},
+	);
+
+const CANVAS = "rgb(251, 251, 251)";
+const RUN = "[data-hub-run]";
+const INBOX = "[data-hub-gate-request]";
+
+async function assertGate(started: OpenedPage, outer: string) {
+	const inside = outer === RUN ? "[data-hub-stage-pane]" : `${outer} > p`;
+	const approve = `${outer} form button[type="submit"]`;
+	const change = `${outer} form button[data-hierarchy="secondary"]`;
+	await visible(started, approve);
+	await expectStyle(started, outer, { backgroundColor: RAISED, borderRadius: "12px", borderTopWidth: "1px" });
+	await expectStyle(started, inside, { backgroundColor: CANVAS, borderRadius: "8px", borderWidth: "1px" });
+	await expectStyle(started, approve, { backgroundColor: ACTION });
+	await expectStyle(started, change, {
+		backgroundColor: CLEAR,
+		borderWidth: "1px",
+		borderColor: "rgb(140, 143, 150)",
+	});
+	const aligned = await started.browser.evaluate(`(() => {
+ const button=document.querySelector('${change}');
+ const row=button.parentElement;
+ return getComputedStyle(row).gap==='8px' && Math.abs(button.getBoundingClientRect().right-row.getBoundingClientRect().right)<=1;
+ })()`);
+	assert.equal(aligned, true);
+}
+
+for (const mode of ["all", "hub"] as const)
+	it(
+		`T185 ${mode} presents the managed decision in layers and approves exactly once`,
+		{ skip: BROWSER_SKIP },
+		async () => {
+			const started = await opened(DESKTOP, { withProvider: true, isQuick: true });
+			const { hub, taskId } = await board(started);
+			await appearance(started, mode);
+			const { runId } = await hub.startManagedRun(
+				{ taskId, goal: "Catalog plan", operationId: "start-catalog" as OperationId },
+				context,
+			);
+			const reached = (state: string) =>
+				until(
+					hub.snapshot,
+					({ devflows }) => devflows.some((run) => run.runId === runId && run.executionState === state),
+					within(state, context),
+				);
+			await reached("awaiting_approval");
+			if (mode === "hub") {
+				await started.open("/-/~inbox?app=pi.coding.app");
+				await started.browser.click("[data-coding-inbox-row]");
+				await visible(started, `${INBOX}[data-hub-skin="hub"]`);
+				await assertGate(started, INBOX);
+			} else {
+				await press(started, "Approvals");
+				await assertGate(started, RUN);
+			}
+			await press(started, "Request changes");
+			await shows(started, "Write what has to change.");
+			assert.deepEqual(await providerCalls(), ["start"]);
+			assert.equal(hub.snapshot.value.devflows[0]?.decisions.length, 0);
+			await started.browser.type(`${mode === "all" ? RUN : INBOX} form textarea`, "Reviewed.");
+			await press(started, "Approve & continue");
+			await reached("completed");
+			await sleep(400, context);
+			assert.equal(hub.snapshot.value.devflows[0]?.decisions.length, 1);
+			assert.deepEqual(await providerCalls(), ["start", "approveDesign"]);
 			await assertQuiet(started);
 		},
 	);
