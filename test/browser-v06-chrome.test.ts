@@ -6,6 +6,7 @@ import { WorkHubRemote } from "../src/own.ts";
 import { BRANCH, PULL, TASK, withGate, withReader } from "./browser-chrome-kit.ts";
 import {
 	appearance,
+	assertApart,
 	assertFits,
 	assertQuiet,
 	chatOn,
@@ -117,6 +118,11 @@ it(
 			await assertRings(started, true);
 			await browser.call("Emulation.setEmulatedMedia", { features: [] });
 		}
+		await appearance(started, "all");
+		await browser.size(PHONE);
+		await browser.click('[data-hub-chat-width-option="wide"]');
+		await browser.wait(`document.querySelector('[data-hub-chat-width="wide"]')`);
+		await assertApart(started, "[data-hub-appearance-option], [data-hub-chat-width-option]");
 		await assertQuiet(started);
 	},
 );
@@ -214,7 +220,9 @@ it("T259 the rail tracks a real gate from branch to PR and checks through comple
 		await press(started, "Approve & continue");
 		await assertApproved();
 		await press(started, "Back to chat");
-		await browser.wait(`document.querySelector('[data-coding-rail]') && !document.querySelector('${GROUP}')`);
+		await browser.wait(
+			`document.querySelector('[data-coding-rail] ${ENTRY}') && !document.querySelector('${GROUP}')`,
+		);
 	}),
 );
 
@@ -365,9 +373,11 @@ async function rowEnds({ browser }: OpenedPage) {
 	await browser.wait(
 		`document.querySelectorAll('[data-transcript-answer]').length > ${replies} && !document.querySelector('${SESSION_ROW} [data-session-mark]')`,
 	);
-	const ends = await browser.evaluate<{ time: number[]; mark?: number[] }>("window.rowEnds");
+	const ends = await browser.evaluate<{ time: [number, number]; mark?: [number, number] }>("window.rowEnds");
 	assert.ok(ends.mark, JSON.stringify(ends));
-	return ends;
+	// The skin changes the time's type size. Its centre can fall on a half-pixel.
+	assert.ok(Math.abs(ends.time[1]) <= 0.5 && Math.abs(ends.mark[1]) <= 0.5, JSON.stringify(ends));
+	return { timeInset: ends.time[0], markInset: ends.mark[0] };
 }
 
 async function rowAction({ browser }: OpenedPage, action: string) {
@@ -392,6 +402,7 @@ it(
 		await browser.wait(`document.querySelector('${GROUP}')`);
 		assert.deepEqual(await rowEnds(started), baseline);
 		await runCommand(started, "Switch appearance");
+		assert.deepEqual(await rowEnds(started), baseline);
 		await browser.click("[data-coding-new]");
 		await browser.type("[data-coding-start] [data-message]", "New note");
 		await browser.click("[data-composer-send]");
