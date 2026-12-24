@@ -785,6 +785,32 @@
 	inset: 0;
 }
 
+@media (width < 48rem) {
+	/* A trailing group in the scrollable row mustn't squeeze the standard view switcher. */
+	.appearance {
+		--choices-width: min(20rem, 96vw);
+		display: grid;
+		grid-template-columns: auto 1fr;
+		box-sizing: border-box;
+		inline-size: var(--choices-width);
+		margin-inline-end: calc(-1 * var(--choices-width));
+		margin-block: 0;
+		gap: 0.125rem 0.5rem;
+		padding: 0 0.5rem;
+		border-block-start: none;
+		border-inline-start: 1px solid var(--semantic-color-border-secondary);
+	}
+
+	.appearanceOptions {
+		grid-area: 2 / 1 / 3 / -1;
+		flex-direction: row;
+	}
+
+	.appearanceOptions button {
+		white-space: normal;
+	}
+}
+
 .columnMark {
 	display: none;
 }
@@ -809,6 +835,14 @@
 		background: var(--wh-selected);
 		color: var(--wh-text);
 		font-weight: 500;
+	}
+
+	@media (width < 48rem) {
+		[data-hub-skin] .navigation > .views {
+			flex: none;
+			max-inline-size: none;
+			overflow: visible;
+		}
 	}
 
 	[data-hub-skin] .attentionStrip {

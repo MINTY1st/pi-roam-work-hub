@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sleep, until } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, within } from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, within } from "@earendil-works/pi-roam/v1/testing";
 import type { OperationId } from "../src/contract.ts";
 import {
 	appearance,
@@ -11,6 +11,7 @@ import {
 	assertFits,
 	assertQuiet,
 	assertSideNavigation,
+	chatOn,
 	closed,
 	ENTRY,
 	hubOf,
@@ -46,6 +47,7 @@ async function board(started: OpenedPage) {
 	await hub.createTask({ projectId, title: "Measure the time" }, context);
 	await started.browser.click(ENTRY);
 	await press(started, "Board");
+	if (await started.browser.evaluate("innerWidth < 768")) await press(started, "Backlog (2)");
 	await visible(started, CARD);
 	return { hub, projectId, taskId };
 }
@@ -402,3 +404,76 @@ for (const mode of ["all", "hub"] as const)
 		await visible(started, "[data-composer-field]");
 		await assertQuiet(started);
 	});
+
+async function phoneSwitch(started: OpenedPage) {
+	const { browser } = started;
+	const controls = "[data-hub-appearance-option]";
+	await browser.evaluate(`document.querySelector('[data-hub-appearance]').scrollIntoView({inline:'end'})`);
+	const boxes = await browser.evaluate<{ x: number; y: number; right: number }[]>(
+		`[...document.querySelectorAll('${controls}')].map(one=>one.getBoundingClientRect().toJSON())`,
+	);
+	assert.equal(boxes.length, 3);
+	assert.equal(new Set(boxes.map((box) => box.y)).size, 1);
+	assert.ok(boxes.every((box) => box.x >= 0 && box.right <= PHONE.width));
+	await assertApart(started, controls);
+	for (const mode of ["hub", "off", "all"] as const) await appearance(started, mode);
+}
+
+async function phoneChat(started: OpenedPage) {
+	const { browser } = started;
+	await expectStyle(started, "[data-message]", { fontSize: "16px" });
+	await expectStyle(started, "[data-composer-field]", { borderRadius: "16px", backgroundColor: RAISED });
+	await expectStyle(started, "[data-coding-chip]", { height: "36px" });
+	await assertApart(started, "[data-coding-strip], [data-composer-field]");
+	await assertFits(started, "chat");
+	await press(started, "Projects and sessions");
+	await visible(started, "[data-coding-item]");
+	await browser.settled("[data-coding-rail]");
+	await expectStyle(started, "[data-coding-item]", { height: "40px" });
+	await assertApart(started, "[data-coding-item]");
+	await assertFits(started, "rail");
+	await browser.escape();
+	await browser.wait(`!document.querySelector('[data-coding-rail]')?.checkVisibility()`);
+}
+
+it(
+	"T184 the phone keeps Pi's type and touch targets, with the three choices in reach",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const started = await opened(PHONE, { withChat: true });
+		const { browser } = started;
+		const { session } = await chatOn(started);
+		await phoneChat(started);
+		const { hub, projectId } = await board(started);
+		const navigation = await browser.box('nav[aria-label="Work Hub views"]');
+		assert.ok(navigation.height <= 72, JSON.stringify(navigation));
+		await phoneSwitch(started);
+		await assertFits(started, "Board");
+		await assertApart(started, CARD);
+		await expectStyle(started, CARD, { backgroundColor: PAPER, borderRadius: "8px" });
+		await press(started, TASK);
+		await assertDrawerFits(started, "task");
+		await expectStyle(started, DRAWER, { borderTopLeftRadius: "12px", backgroundColor: RAISED });
+		await press(started, `Edit ${TASK}`);
+		await visible(started, `${DRAWER} textarea`);
+		for (const field of ["input[required]", "textarea"])
+			await expectStyle(started, `${DRAWER} ${field}`, { fontSize: "16px" });
+		await press(started, "Close");
+		await gone(started, DRAWER);
+		await press(started, "Projects");
+		await visible(started, "[data-hub-project]");
+		await assertFits(started, "Projects");
+		const { runId } = await hub.createDevflow({ projectId, title: "Library rollout", preset: "standard" }, context);
+		await hub.updateDevflow({ runId, stageSummary: "Collect the books", gateStatus: "awaiting_approval" }, context);
+		await press(started, "Approvals");
+		await visible(started, `${RUN} form`);
+		await assertFits(started, "Approvals");
+		await assertApart(started, `${RUN} form button`);
+		await openSession(started, session);
+		await beside(started);
+		await visible(started, `${PANE} ${CARD}`);
+		await assertPane(started);
+		await assertApart(started, `${PANE} ${CARD}`);
+		await assertQuiet(started);
+	},
+);
