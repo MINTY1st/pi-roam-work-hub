@@ -57,6 +57,12 @@ import {
 	type Tables,
 } from "./tables.ts";
 
+/** Whether `person` is an owner now, whatever they were when they asked. */
+export async function isOwnerStill(person: PersonId, context: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const access = await context.get(OwnerAccess, { callerKey: callerKey({ kind: "person", person, name: "" }) });
+	return access.owner.value;
+}
+
 const EVERY_MS = 15_000;
 /** How long one operation or question may take; what came of a longer one is asked for later. */
 const CALL_MS = 60_000;
@@ -380,9 +386,7 @@ export class ExecutionDispatcher {
 		const job = await this.#jobOf(operationId, context);
 		const person = job.operation.ownerPersonId as PersonId;
 		const limited = withAbortSignal(AbortSignal.timeout(this.#callMs), context);
-		const caller = callerKey({ kind: "person", person, name: "" });
-		const access = await awaitWithContext(context.get(OwnerAccess, { callerKey: caller }), limited);
-		if (!access.owner.value) return { kind: "owner_revoked" };
+		if (!(await awaitWithContext(isOwnerStill(person, context), limited))) return { kind: "owner_revoked" };
 		const provider = this.#provider();
 		if (provider === undefined) return { kind: this.isUnconfigured ? "unconfigured" : "conflict" };
 		const { taskId } = job.entry;

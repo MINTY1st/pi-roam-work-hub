@@ -135,7 +135,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, pace: Pace = {}): v
 		keepMirror(self, snapshot);
 		return {
 			snapshot,
-			closingInboxRequests: new InboxBridge(self, tables, runs).closing,
+			closingInboxRequests: new InboxBridge(self, tables, runs, () => dispatcher.wake()).closing,
 			createProject: inTransaction(createProject),
 			updateProject: inTransaction(updateProject),
 			deleteProject: inTransaction((write, { projectId }) => deleteProject(write, projectId)),
