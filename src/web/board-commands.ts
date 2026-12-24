@@ -5,6 +5,8 @@ import {
 	AddIcon,
 	ArrowDownwardIcon,
 	ArrowUpwardIcon,
+	ChevronLeftIcon,
+	ChevronRightIcon,
 	type Command,
 	command,
 	KeyboardIcon,
@@ -43,6 +45,20 @@ export const FocusSearch: Command = {
 	keys: ["/"],
 };
 
+export const MoveTaskLeft: Command = {
+	id: workHubPlugin.id("board-move-left"),
+	title: messages.message("commandMoveLeft"),
+	icon: ChevronLeftIcon,
+	keys: ["["],
+};
+
+export const MoveTaskRight: Command = {
+	id: workHubPlugin.id("board-move-right"),
+	title: messages.message("commandMoveRight"),
+	icon: ChevronRightIcon,
+	keys: ["]"],
+};
+
 export const ShowShortcuts: Command = {
 	id: workHubPlugin.id("board-shortcuts"),
 	title: messages.message("commandShortcuts"),
@@ -55,5 +71,7 @@ export function boardCommands(self: FacetSelf): void {
 	command(self, PreviousTask);
 	command(self, NewTask);
 	command(self, FocusSearch);
+	command(self, MoveTaskLeft);
+	command(self, MoveTaskRight);
 	command(self, ShowShortcuts);
 }

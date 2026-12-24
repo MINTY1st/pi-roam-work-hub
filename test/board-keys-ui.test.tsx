@@ -1,28 +1,25 @@
 // The board from the keyboard: the presses go where a browser sends them, to what has the focus.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { fireEvent, waitFor } from "@testing-library/dom";
-import { aHub, aProject, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
+import {
+	becomes,
+	columnOf,
+	DRAWER,
+	drawerTitle,
+	focusCard,
+	focused,
+	openedBoard,
+	press,
+	pressed,
+	served,
+	statusLine,
+	until,
+} from "./board-page-kit.ts";
+import { aTask, closed, has, hubCalls } from "./web-kit.tsx";
 
 afterEach(closed);
 
-/** Presses a key where the focus is; answers whether the page left it to the browser. */
-const press = (key: string, more: KeyboardEventInit = {}) =>
-	fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more });
-/** The task whose title has the focus. */
-const focused = () =>
-	document.activeElement?.matches("[data-hub-task-open]")
-		? document.activeElement.closest<HTMLElement>("[data-hub-task]")?.dataset.hubTask
-		: undefined;
-const pressed = (key: string) => {
-	press(key);
-	return focused();
-};
-
 const SHORTCUTS = "[data-hub-shortcuts]";
-const DRAWER = "[data-hub-drawer]";
-const drawerTitle = () => document.querySelector(DRAWER)?.querySelector("h2")?.textContent;
 
 const TASKS = [
 	aTask("a1", { order: 0 }),
@@ -32,14 +29,8 @@ const TASKS = [
 	aTask("d2", { column: "done", order: 1 }),
 ];
 
-async function openedBoard(): Promise<PageStandIns> {
-	const page = await opened(aHub({ projects: [aProject()], tasks: TASKS }));
-	await page.screen.findByRole("button", { name: "Task a1" });
-	return page;
-}
-
 test("T202 j and k go through the cards, from the first or the last where none has the focus", async () => {
-	const page = await openedBoard();
+	const page = await openedBoard(TASKS);
 	assert.deepEqual([pressed("j"), pressed("j"), pressed("j"), pressed("k")], ["a1", "a2", "c1", "a2"]);
 	const { activeElement } = document;
 	assert.ok(activeElement instanceof HTMLElement);
@@ -49,7 +40,7 @@ test("T202 j and k go through the cards, from the first or the last where none h
 });
 
 test("T203 the arrows go within a column and to the nearest one with cards, and elsewhere stay the page's", async () => {
-	const page = await openedBoard();
+	const page = await openedBoard(TASKS);
 	const left = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].map((key) => press(key));
 	assert.deepEqual(left, [true, true, true, true], "the browser scrolls while no card has the focus");
 	pressed("j");
@@ -67,16 +58,16 @@ test("T203 the arrows go within a column and to the nearest one with cards, and 
 });
 
 test("T204 Enter and Space open the card's details, and Escape gives the focus back to it", async () => {
-	const page = await openedBoard();
+	const page = await openedBoard(TASKS);
 	pressed("j");
 	for (const [index, key] of ["{Enter}", " "].entries()) {
 		const taskId = ["a1", "a2"][index];
 		assert.equal(focused(), taskId);
 		await page.user.keyboard(key);
-		await waitFor(() => assert.equal(drawerTitle(), `Task ${taskId}`));
+		await becomes(() => drawerTitle(), `Task ${taskId}`);
 		await page.user.keyboard("{Escape}");
-		await waitFor(() => assert.equal(has(DRAWER), false));
-		await waitFor(() => assert.equal(focused(), taskId));
+		await becomes(() => has(DRAWER), false);
+		await becomes(() => focused(), taskId);
 		pressed("j");
 	}
 	assert.equal(focused(), "c1");
@@ -86,23 +77,44 @@ test("T204 Enter and Space open the card's details, and Escape gives the focus b
 const labelled = (label: string) => document.activeElement?.getAttribute("aria-label") === label;
 
 test("T205 c writes a new task, / searches and ? lists the keys", async () => {
-	const page = await openedBoard();
+	const page = await openedBoard(TASKS);
 	assert.equal(press("c"), false, "the letter isn't typed");
-	await waitFor(() => assert.ok(document.activeElement?.matches("form input[required]")));
+	await until(() => assert.ok(document.activeElement?.matches("form input[required]")));
 	assert.equal(document.activeElement, page.screen.getByLabelText(/^Title/));
 	document.body.focus();
 	assert.ok(document.activeElement instanceof HTMLElement);
 	document.activeElement.blur();
 
-	assert.equal(press("/", { code: "Slash" }), false, "the slash is not typed");
+	assert.equal(press("/"), false, "the slash is not typed");
 	assert.ok(labelled("Search tasks"));
 	assert.equal(document.activeElement.getAttribute("value"), "");
 	document.activeElement.blur();
 
-	press("?", { shiftKey: true, code: "Slash" });
-	await waitFor(() => assert.ok(has(SHORTCUTS)));
+	press("?");
+	await until(() => assert.ok(has(SHORTCUTS)));
 	await page.user.keyboard("{Escape}");
-	await waitFor(() => assert.equal(has(SHORTCUTS), false));
-	await waitFor(() => assert.ok(labelled("Keyboard shortcuts")));
+	await becomes(() => has(SHORTCUTS), false);
+	await until(() => assert.ok(labelled("Keyboard shortcuts")));
 	assert.deepEqual(hubCalls(page), []);
+});
+
+test("T206 the brackets move the card one column, and the focus goes with it", async () => {
+	const page = await openedBoard(TASKS);
+	await focusCard("a1");
+	assert.equal(press("["), true, "nothing is before the backlog");
+	press("]");
+	await becomes(() => hubCalls(page), [["updateTask", { taskId: "a1", column: "in_progress" }]]);
+	served(TASKS, { a1: { column: "in_progress" } });
+	await becomes(() => columnOf("a1"), "in_progress");
+	await becomes(() => focused(), "a1");
+	await becomes(() => statusLine(), "Task a1 moved to In progress");
+	press("[");
+	await becomes(() => hubCalls(page).at(-1), ["updateTask", { taskId: "a1", column: "backlog" }]);
+	served(TASKS, {});
+	await becomes(() => columnOf("a1"), "backlog");
+	await becomes(() => focused(), "a1");
+	await focusCard("d2");
+	assert.equal(press("]"), true, "nothing is after done");
+	await becomes(() => statusLine(), "Task a1 moved to Backlog");
+	assert.equal(hubCalls(page).length, 2);
 });

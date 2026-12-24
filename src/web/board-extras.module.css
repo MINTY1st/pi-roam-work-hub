@@ -6,3 +6,14 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 	max-inline-size: min(24rem, 92vw);
 }
+
+/* For screen readers alone. */
+.unseen {
+	position: absolute;
+	overflow: hidden;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: 0;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

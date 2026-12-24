@@ -13,7 +13,7 @@ import type { ProjectId, TaskId } from "../contract.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 import { FocusSearch, NewTask } from "./board-commands.ts";
-import { useBoardKeys } from "./board-moves.tsx";
+import { BoardOutcome, useBoardMoves } from "./board-moves.tsx";
 import { ShortcutsButton } from "./board-shortcuts.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import {
@@ -154,7 +154,7 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 	const { tasks: everyTask, projects } = useHub();
 	const detail = useDetail<TaskId>();
 	const issueKeys = issueKeysOf(everyTask, projects);
-	const keys = useBoardKeys();
+	const { root, ...outcome } = useBoardMoves();
 	const cardOf = (task: Task) => (
 		<TaskCard
 			issueKey={issueKeys.get(task.taskId)}
@@ -172,8 +172,9 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 	const Tasks = grouping === "project" ? Swimlanes : Columns;
 	return (
 		<>
-			<div data-hub-board="" {...keys}>
+			<div data-hub-board="" {...root}>
 				<Stack align="stretch" gap="medium">
+					<BoardOutcome {...outcome} />
 					{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
 					<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
 				</Stack>

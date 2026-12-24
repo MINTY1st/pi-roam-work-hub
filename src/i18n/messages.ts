@@ -271,6 +271,9 @@ const english = {
 	commandPreviousTask: "Work Hub: Previous task",
 	commandNewTask: "Work Hub: New task",
 	commandSearch: "Work Hub: Search tasks",
+	commandMoveLeft: "Work Hub: Move task to the previous column",
+	commandMoveRight: "Work Hub: Move task to the next column",
+	movedTo: (title: string, column: TaskColumn) => `${title} moved to ${COLUMNS[column]}`,
 	commandShortcuts: "Work Hub: Keyboard shortcuts",
 	shortcuts: "Keyboard shortcuts",
 	// Devflow
