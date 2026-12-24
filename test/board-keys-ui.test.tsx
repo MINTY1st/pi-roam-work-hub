@@ -6,7 +6,7 @@ import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { Commands, KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import workHubWeb from "../src/web.tsx";
-import { aHub, aProject, aTask, closed, hub, hubCalls, opened } from "./web-kit.tsx";
+import { aHub, aProject, aRun, aTask, closed, hub, hubCalls, opened } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -351,5 +351,32 @@ test("T211 pending column and priority changes serialize, reporting refusal with
 		assert.equal(hubCalls(page).length, 1);
 		assert.equal(statusText(), "");
 		await closed();
+	}
+});
+
+test("T212 cycling edits and navigation on ordinary and managed tasks cannot call a pipeline or sync", async () => {
+	const managed = aTask("managed", { column: "review" });
+	const page = await opened(
+		aHub({
+			projects: [aProject()],
+			tasks: [aTask("one"), managed],
+			devflows: [aRun({ taskId: managed.taskId, managed: true, executionState: "running" })],
+		}),
+	);
+	await page.screen.findByText("Task one");
+	const expected: unknown[] = [];
+	for (const taskId of ["one", "managed", "one", "managed"]) {
+		if (taskId === "managed" || !focused()) press("j", "KeyJ");
+		else press("k", "KeyK");
+		await onTask(taskId);
+		if (taskId === "one") right();
+		else left();
+		expected.push(["updateTask", { taskId, column: "in_progress" }]);
+		await settled(() => assert.deepEqual(hubCalls(page), expected));
+		await settled(() => assert.match(statusText(), /In progress/));
+		press("p", "KeyP");
+		expected.push(["updateTask", { taskId, priority: "high" }]);
+		await settled(() => assert.deepEqual(hubCalls(page), expected));
+		await settled(() => assert.match(statusText(), /High/));
 	}
 });
