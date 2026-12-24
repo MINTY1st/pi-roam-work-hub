@@ -1,8 +1,8 @@
 // Where the board's keys and drops lead.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { neighbourOf, type Position, type Step } from "../src/domain/board-moves.ts";
-import type { TaskColumn } from "../src/own.ts";
+import { adjacentColumn, neighbourOf, type Position, type Step, steppedPriority } from "../src/domain/board-moves.ts";
+import { TASK_COLUMNS, type TaskColumn } from "../src/own.ts";
 import { task } from "./hub-data.ts";
 
 const at = (id: string, column: TaskColumn, lane = ""): Position => ({ taskId: task(id), column, lane });
@@ -50,4 +50,24 @@ it("T194 up and down stay in the column of a lane, left and right pass over empt
 		assert.equal(neighbourOf(shown, task(from), step), reached, `${from} ${step}`);
 	for (const step of ["up", "down", "left", "right"] as const)
 		assert.equal(neighbourOf(shown, null, step), undefined, step);
+});
+
+it("T195 the columns end at both sides, the priorities go round", () => {
+	assert.deepEqual(
+		TASK_COLUMNS.map((column) => adjacentColumn(column, -1)),
+		[undefined, "backlog", "in_progress", "review"],
+	);
+	assert.deepEqual(
+		TASK_COLUMNS.map((column) => adjacentColumn(column, 1)),
+		["in_progress", "review", "done", undefined],
+	);
+	const priorities = ["low", "medium", "high", "urgent"] as const;
+	assert.deepEqual(
+		priorities.map((priority) => steppedPriority(priority, 1)),
+		["medium", "high", "urgent", "low"],
+	);
+	assert.deepEqual(
+		priorities.map((priority) => steppedPriority(priority, -1)),
+		["urgent", "low", "medium", "high"],
+	);
 });

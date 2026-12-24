@@ -1,7 +1,7 @@
 // Where a step or a drop on the board leads. All pure: the page says what it shows, in the order it shows it.
 
 import type { TaskId } from "../contract.ts";
-import { TASK_COLUMNS, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
+import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 
 /** A task shown: its column, and its lane, "" where there are none. */
 export type Position = { readonly taskId: TaskId; readonly column: TaskColumn; readonly lane: string };
@@ -31,12 +31,13 @@ function columnsBeside(column: TaskColumn, side: "left" | "right"): TaskColumn[]
 	return side === "right" ? TASK_COLUMNS.slice(at + 1) : TASK_COLUMNS.slice(0, at).toReversed();
 }
 
-export function adjacentColumn(_column: TaskColumn, _by: -1 | 1): TaskColumn | undefined {
-	return undefined;
+export function adjacentColumn(column: TaskColumn, by: -1 | 1): TaskColumn | undefined {
+	return TASK_COLUMNS[TASK_COLUMNS.indexOf(column) + by];
 }
 
-export function steppedPriority(priority: TaskPriority, _by: -1 | 1): TaskPriority {
-	return priority;
+/** The next priority, or the one before; round again after the last. */
+export function steppedPriority(priority: TaskPriority, by: -1 | 1): TaskPriority {
+	return TASK_PRIORITIES.at((TASK_PRIORITIES.indexOf(priority) + by) % TASK_PRIORITIES.length) ?? priority;
 }
 
 export function dropColumnOf(
