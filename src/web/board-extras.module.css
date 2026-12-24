@@ -17,3 +17,25 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+
+.shortcuts {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+}
+
+.shortcuts > div {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.shortcuts dd {
+	margin: 0;
+	white-space: nowrap;
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
