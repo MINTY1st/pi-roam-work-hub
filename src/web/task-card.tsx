@@ -2,7 +2,7 @@
 
 import { Card, Chip, Form, Heading, IconButton, Stack } from "@earendil-works/elanor-react";
 import { ChevronLeftIcon, ChevronRightIcon, ErrorLine, useAction } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { type BoardDisplay, DEFAULT_DISPLAY } from "../domain/board-display.ts";
 import { isDateRange } from "../domain/domain.ts";
@@ -16,6 +16,7 @@ import {
 	type TaskColumn,
 	type TaskPriority,
 } from "../own.ts";
+import { BoardMovesContext } from "./board-moves.tsx";
 import { TaskExecution } from "./execution-controls.tsx";
 import {
 	Choice,
@@ -47,10 +48,13 @@ export type TaskCardProps = {
 /** What tells one task from the others; the rest is in its details, which a press anywhere on the card opens. */
 export function TaskCard({ task, issueKey, project, onOpen, display }: TaskCardProps) {
 	const { taskId, title, priority } = task;
+	const { start, dragging } = useContext(BoardMovesContext);
 	return (
 		<Card
 			className={`${styles.surfaceCard} ${styles.interactiveCard} ${styles.accentCard} ${styles.taskCard}`}
 			data-hub-task={taskId}
+			data-hub-dragging={dragging?.task.taskId === taskId ? "" : undefined}
+			onPointerDown={start ? (event) => start(task, event) : undefined}
 			data-priority={priority}
 			data-tone={priority === "medium" ? "information" : PRIORITY_TONES[priority]}
 			render={<li />}

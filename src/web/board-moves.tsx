@@ -4,20 +4,91 @@ import {
 	createContext,
 	type FocusEvent,
 	type KeyboardEvent,
+	type PointerEvent,
 	type ReactNode,
 	type RefObject,
+	useContext,
 	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
 import type { TaskId } from "../contract.ts";
-import { adjacentColumn, neighbourOf, type Position, type Step, steppedPriority } from "../domain/board-moves.ts";
-import type { Task, TaskColumn, TaskPriority } from "../own.ts";
+import {
+	adjacentColumn,
+	dropColumnOf,
+	neighbourOf,
+	type Position,
+	type Step,
+	steppedPriority,
+} from "../domain/board-moves.ts";
+import { TASK_COLUMNS, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 import { LowerPriority, MoveTaskLeft, MoveTaskRight, NextTask, PreviousTask, RaisePriority } from "./board-commands.ts";
 import { useHub, useTexts } from "./hub-kit.tsx";
 import styles from "./work-hub.module.css";
 
-export const BoardMovesContext = createContext({ dragging: null });
+type Candidate = {
+	readonly task: Task;
+	readonly lane: string | null;
+	readonly issue: string;
+	readonly pointerId: number;
+	readonly startX: number;
+	readonly startY: number;
+};
+
+type Drag = Candidate & { readonly over?: TaskColumn; readonly left: number; readonly top: number };
+type Moves = {
+	readonly dragging: Drag | null;
+	readonly pendingId: TaskId | null;
+	readonly start?: (task: Task, event: PointerEvent) => void;
+};
+export const BoardMovesContext = createContext<Moves>({ dragging: null, pendingId: null });
+const laneOf = (element: Element) => element.closest<HTMLElement>("[data-hub-swimlane]")?.dataset.hubSwimlane ?? null;
+
+export function useDropMark(column: TaskColumn, lane: string | null) {
+	const { dragging } = useContext(BoardMovesContext);
+	if (!dragging || lane !== dragging.lane) return;
+	if (column === dragging.task.column) return "origin";
+	if (column === dragging.over) return "over";
+}
+
+function dropTarget(root: BoardRoot, task: Task, event: PointerEvent) {
+	const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-hub-column]");
+	if (!hit || !root.current?.contains(hit)) return;
+	const column = TASK_COLUMNS.find((value) => value === hit.dataset.hubColumn);
+	if (column) return dropColumnOf(task, { column, lane: laneOf(hit) });
+}
+
+function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges>) {
+	const candidate = useRef<Candidate | null>(null);
+	const [dragging, setDragging] = useState<Drag | null>(null);
+	const start = (task: Task, event: PointerEvent) => {
+		const { currentTarget, pointerId, clientX: startX, clientY: startY } = event;
+		const issue = currentTarget.querySelector("[data-hub-issue-key]")?.textContent ?? "";
+		candidate.current = { task, lane: laneOf(currentTarget), issue, pointerId, startX, startY };
+	};
+	const onPointerMove = (event: PointerEvent) => {
+		const active = candidate.current;
+		if (!active || active.pointerId !== event.pointerId) return;
+		const { clientX: left, clientY: top } = event;
+		if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+			if (Math.hypot(left - active.startX, top - active.startY) <= 6) return;
+			event.currentTarget.setPointerCapture(event.pointerId);
+		}
+		setDragging({ ...active, left, top, over: dropTarget(root, active.task, event) });
+	};
+	const moves = { start, dragging, pendingId: changes.pendingId };
+	return { moves, events: { onPointerMove } };
+}
+
+function DragChip({ drag }: { readonly drag: Drag }) {
+	const text = useTexts();
+	const transform = `translate(${drag.left + 12}px, ${drag.top + 12}px)`;
+	return (
+		<div data-hub-drag-chip="" aria-hidden="true" style={{ transform }}>
+			{text("dragChip", drag.issue, drag.task.title)}
+		</div>
+	);
+}
 
 type Target = Position & { readonly button: HTMLElement };
 const openButton = "[data-hub-task-open]";
@@ -30,7 +101,7 @@ function targetsOf(root: HTMLElement | null, tasks: readonly Task[]): Target[] {
 		const id = button.closest<HTMLElement>("[data-hub-task]")?.dataset.hubTask;
 		const task = id === undefined ? undefined : byId.get(id);
 		if (!task) continue;
-		const lane = button.closest<HTMLElement>("[data-hub-swimlane]")?.dataset.hubSwimlane ?? "";
+		const lane = laneOf(button) ?? "";
 		shown.push({ button, lane, column: task.column, taskId: task.taskId });
 	}
 	return shown;
@@ -140,6 +211,7 @@ export function BoardMoves({ children }: { readonly children: ReactNode }) {
 	const { tasks } = useHub();
 	const changes = useBoardChanges(root);
 	const focus = useMoveKeys(changes);
+	const { moves, events } = useCardDrag(root, changes);
 	const step = (direction: Step) => {
 		const shown = targetsOf(root.current, tasks);
 		const from = shown.find((row) => row.button === document.activeElement)?.taskId ?? null;
@@ -154,12 +226,20 @@ export function BoardMoves({ children }: { readonly children: ReactNode }) {
 	useCommand(NextTask, () => step("next"));
 	useCommand(PreviousTask, () => step("previous"));
 	return (
-		<fieldset {...focus} aria-label={text("board")} data-hub-board="" ref={root} onKeyDown={onKeyDown}>
+		<fieldset
+			{...focus}
+			{...events}
+			aria-label={text("board")}
+			data-hub-board={moves.dragging ? "dragging" : ""}
+			ref={root}
+			onKeyDown={onKeyDown}
+		>
 			{changes.error === undefined ? null : <ErrorLine text={changes.error} />}
 			<Text className={styles.quiet} role="status" aria-live="polite" data-hub-board-status="">
 				{changes.status}
 			</Text>
-			{children}
+			<BoardMovesContext value={moves}>{children}</BoardMovesContext>
+			{moves.dragging && <DragChip drag={moves.dragging} />}
 		</fieldset>
 	);
 }

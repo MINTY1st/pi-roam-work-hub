@@ -1,7 +1,6 @@
 // The hub's texts in English, which say what every language has; the Japanese ones are in `messages-ja.ts`.
 
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
-import type { TaskSort } from "../domain/board-display.ts";
 import type {
 	AdrStatus,
 	CiRollupStatus,
@@ -190,7 +189,7 @@ const english = {
 	display: "Display",
 	displayChanged: "Display (changed)",
 	sortField: "Sort by",
-	sort: (sort: TaskSort) => ({ manual: "Manual", priority: "Priority", due: "Due date" })[sort],
+	sort: (sort: "manual" | "priority" | "due") => ({ manual: "Manual", priority: "Priority", due: "Due date" })[sort],
 	showPriority: "Show priority",
 	showDue: "Show due date",
 	showTags: "Show tags",
@@ -267,6 +266,7 @@ const english = {
 	columnCount: (column: TaskColumn, count: number) => `${COLUMNS[column]} (${formatNumber(count)})`,
 	columnOf: (name: string) => `Column of ${name}`,
 	prioritySet: (title: string, priority: TaskPriority) => `Set ${title} priority to ${PRIORITIES[priority]}`,
+	dragChip: (key: string, title: string) => `${key} · ${title}`,
 	movedTo: (title: string, column: TaskColumn) => `Moved ${title} to ${COLUMNS[column]}`,
 	moveTo: (name: string, column: TaskColumn) => `Move ${name} to ${COLUMNS[column]}`,
 	priority: (priority: TaskPriority) => PRIORITIES[priority],

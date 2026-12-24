@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { fireEvent, waitFor } from "@testing-library/dom";
+import { aHub, aProject, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
+
+afterEach(closed);
+
+const card = '[data-hub-task="one"]';
+const title = `${card} [data-hub-task-open]`;
+const column = (name: string) => `[data-hub-column="${name}"]`;
+const mouse = { button: 0, buttons: 1, pointerType: "mouse", pointerId: 7, clientX: 10, clientY: 16 };
+const gesture = '[data-hub-dragging], [data-hub-drop], [data-hub-drag-chip], [data-hub-board="dragging"]';
+const settled = (verify: () => void) => waitFor(verify, { timeout: 900 });
+const sample = () => aHub({ projects: [aProject()], tasks: [aTask("one"), aTask("two", { column: "review" })] });
+
+function element(selector: string): HTMLElement {
+	const match = document.querySelector<HTMLElement>(selector);
+	assert.ok(match, selector);
+	return match;
+}
+
+async function board(snapshot = sample(), options: Parameters<typeof opened>[1] = {}) {
+	const page = await opened(snapshot, options);
+	await settled(() => assert.ok(has(title)));
+	return page;
+}
+
+function over(selector: string | null, clientX = 70) {
+	Object.defineProperty(document, "elementFromPoint", {
+		configurable: true,
+		value: () => (selector === null ? null : element(selector)),
+	});
+	fireEvent.pointerMove(element(title), { ...mouse, clientX });
+}
+
+test("T217 only a drag beyond six pixels reveals the source, target and issue preview", async () => {
+	const page = await board();
+	fireEvent.pointerDown(element(title), mouse);
+	over(column("review"), 16);
+	assert.equal(has(gesture), false);
+	over(column("review"), 17);
+	await settled(() => assert.ok(has(`${card}[data-hub-dragging]`)));
+	assert.ok(has('[data-hub-board="dragging"]'));
+	assert.ok(has(`${column("review")}[data-hub-drop="over"]`));
+	assert.ok(has(`${column("backlog")}[data-hub-drop="origin"]`));
+	const words = element('[data-hub-drag-chip][aria-hidden="true"]').textContent;
+	assert.match(words, /Task one/);
+	assert.ok(words.includes(element(`${card} [data-hub-issue-key]`).textContent));
+	assert.deepEqual(hubCalls(page), []);
+});

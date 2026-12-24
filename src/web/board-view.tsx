@@ -15,7 +15,7 @@ import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domai
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
 import { FocusSearch, NewTask, ToggleBoardView } from "./board-commands.ts";
 import { DisplayMenu, useVisibleColumns, ViewSwitch } from "./board-display.tsx";
-import { BoardMoves } from "./board-moves.tsx";
+import { BoardMoves, useDropMark } from "./board-moves.tsx";
 import { useBoardDisplay, useBoardView } from "./board-prefs.ts";
 import { ShortcutsButton } from "./board-shortcuts.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
@@ -273,11 +273,13 @@ function FilterFields({ search, filters, fixed, onChange }: FilterFieldsProps) {
 
 type CardOf = (task: Task) => ReactNode;
 export type LayoutProps = {
+	readonly lane?: string;
 	readonly groups: readonly { readonly column: TaskColumn; readonly tasks: readonly Task[] }[];
 	readonly cardOf: CardOf;
 };
 
 type ColumnsProps = {
+	readonly lane?: string;
 	readonly Layout: ComponentType<LayoutProps>;
 	readonly display: BoardDisplay;
 	readonly tasks: readonly Task[];
@@ -292,17 +294,17 @@ export const inColumn = (tasks: readonly Task[], column: TaskColumn, sort: TaskS
 		sort,
 	);
 
-function TaskGroups({ tasks, columns, cardOf, Layout, display }: ColumnsProps) {
+function TaskGroups({ lane, tasks, columns, cardOf, Layout, display }: ColumnsProps) {
 	const visible = useVisibleColumns(columns, tasks, display);
 	const groups = visible.map((column) => ({ column, tasks: inColumn(tasks, column, display.sort) }));
-	return <Layout cardOf={cardOf} groups={groups} />;
+	return <Layout lane={lane} cardOf={cardOf} groups={groups} />;
 }
 
-function Columns({ groups, cardOf }: LayoutProps) {
+function Columns({ lane, groups, cardOf }: LayoutProps) {
 	return (
 		<div className={styles.board}>
 			{groups.map(({ column, tasks }) => (
-				<Column cardOf={cardOf} column={column} key={column} tasks={tasks} />
+				<Column lane={lane} cardOf={cardOf} column={column} key={column} tasks={tasks} />
 			))}
 		</div>
 	);
@@ -340,7 +342,7 @@ function Swimlane({ project, tasks, ...board }: ColumnsProps & ProjectSwimlane) 
 				<BriefIdChip briefId={briefId} />
 				<span className={styles.muted}>{text("taskCount", tasks.length)}</span>
 			</div>
-			{isCollapsed ? null : <TaskGroups {...board} tasks={tasks} />}
+			{isCollapsed ? null : <TaskGroups {...board} lane={projectId} tasks={tasks} />}
 		</section>
 	);
 }
@@ -373,12 +375,23 @@ export function ColumnSwitch({ tasks, chosen, onChoose }: ColumnSwitchProps) {
 	);
 }
 
-type ColumnProps = { readonly tasks: readonly Task[]; readonly column: TaskColumn; readonly cardOf: CardOf };
+type ColumnProps = {
+	readonly lane?: string;
+	readonly tasks: readonly Task[];
+	readonly column: TaskColumn;
+	readonly cardOf: CardOf;
+};
 
-export function Column({ column, tasks, cardOf }: ColumnProps) {
+export function Column({ lane, column, tasks, cardOf }: ColumnProps) {
+	const drop = useDropMark(column, lane ?? null);
 	const text = useTexts();
 	return (
-		<section aria-label={text("column", column)} className={styles.column} data-hub-column={column}>
+		<section
+			aria-label={text("column", column)}
+			className={styles.column}
+			data-hub-column={column}
+			data-hub-drop={drop}
+		>
 			<Heading level={2} size={5}>
 				<span aria-hidden="true" className={styles.columnMark} />
 				{text("columnCount", column, tasks.length)}

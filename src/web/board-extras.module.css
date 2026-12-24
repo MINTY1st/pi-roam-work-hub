@@ -137,3 +137,47 @@
 	padding: 0;
 	border: 0;
 }
+
+[data-hub-board="dragging"],
+[data-hub-board="dragging"] [data-hub-task-open] {
+	cursor: grabbing;
+	user-select: none;
+}
+
+[data-hub-board] [data-hub-task][data-hub-dragging] {
+	opacity: 0.45;
+	border: 1px dashed var(--semantic-color-border-secondary);
+}
+
+[data-hub-board] [data-hub-column][data-hub-drop="over"] {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: -2px;
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+[data-hub-drag-chip] {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: var(--semantic-number-layer-raised);
+	pointer-events: none;
+	overflow: hidden;
+	max-inline-size: min(24rem, 60vw);
+	padding: 0.375rem 0.625rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+@media (forced-colors: active) {
+	[data-hub-board] [data-hub-column][data-hub-drop="over"] {
+		outline: 2px solid Highlight;
+	}
+
+	[data-hub-board] [data-hub-dragging] {
+		outline: 1px dashed CanvasText;
+	}
+}
