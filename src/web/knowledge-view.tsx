@@ -49,9 +49,9 @@ export function KnowledgeView({ project }: { readonly project: Project }) {
 type SpecCardProps = { readonly spec: Spec; readonly onOpen: () => void };
 
 /** A spec's title and how its detail starts; a press anywhere on the card opens all of it. */
-function SpecCard({ spec: { title, detail }, onOpen }: SpecCardProps) {
+function SpecCard({ spec: { specId, title, detail }, onOpen }: SpecCardProps) {
 	return (
-		<Card className={`${styles.surfaceCard} ${styles.interactiveCard}`} render={<li />}>
+		<Card className={`${styles.surfaceCard} ${styles.interactiveCard}`} data-hub-spec={specId} render={<li />}>
 			<Heading level={3} size={5}>
 				<button aria-haspopup="dialog" className={styles.cardTitle} onClick={onOpen} type="button">
 					{title}

@@ -105,9 +105,11 @@ function ProjectNumbers({ project: { projectId, specs, adrs } }: { readonly proj
 				</Meter.Root>
 			)}
 			{approvals === 0 ? null : (
-				<Chip.Root density="compact" semantic="warning" variant="soft">
-					<Chip.Label>{text("projectApprovals", approvals)}</Chip.Label>
-				</Chip.Root>
+				<div>
+					<Chip.Root density="compact" semantic="warning" variant="soft">
+						<Chip.Label>{text("projectApprovals", approvals)}</Chip.Label>
+					</Chip.Root>
+				</div>
 			)}
 		</div>
 	);
