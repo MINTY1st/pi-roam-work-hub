@@ -9,8 +9,9 @@ import {
 	holdsPlace,
 	nextOperation,
 	providerStatusOf,
+	targetColumnForManagedRun,
 } from "../src/domain/execution-logic.ts";
-import type { DevflowRun, ExecutionState } from "../src/own.ts";
+import { type DevflowRun, EXECUTION_STATES, type ExecutionState, TASK_COLUMNS } from "../src/own.ts";
 import { aRun } from "./hub-data.ts";
 
 const managed = (executionState: ExecutionState, more: Partial<DevflowRun> = {}): DevflowRun => ({
@@ -85,4 +86,37 @@ it("T127 knows which runs hold the place, and who executes them", () => {
 		[[], [one], [one, two]].map((providers) => providerStatusOf(providers).state),
 		["unconfigured", "connected", "conflict"],
 	);
+});
+
+it("T139 moves a backlog task to in progress while a provider works on its run", () => {
+	const atWork = ["queued", "dispatching", "running", "awaiting_approval", "changes_requested", "stopping"] as const;
+	for (const state of atWork) assert.equal(targetColumnForManagedRun(managed(state), "backlog"), "in_progress", state);
+});
+
+it("T139 moves the task to review once its run is at the pull request, or completed", () => {
+	for (const column of ["backlog", "in_progress"] as const) {
+		for (const state of ["running", "awaiting_approval"] as const)
+			assert.equal(targetColumnForManagedRun(managed(state, { currentStage: "pr" }), column), "review", state);
+		assert.equal(targetColumnForManagedRun(managed("completed"), column), "review");
+	}
+	const atPr = managed("changes_requested", { currentStage: "pr" });
+	assert.equal(targetColumnForManagedRun(atPr, "backlog"), "in_progress", "sent back, there is nothing to review");
+});
+
+it("T139 leaves the column of a run that waits for a provider, came to nothing or is manual", () => {
+	for (const state of ["awaiting_provider", "stopped", "failed"] as const)
+		assert.equal(targetColumnForManagedRun(managed(state, { currentStage: "pr" }), "backlog"), undefined, state);
+	for (const state of EXECUTION_STATES)
+		assert.equal(targetColumnForManagedRun(managed(state, { managed: false }), "backlog"), undefined, state);
+});
+
+it("T139 never moves a task back, nor to done", () => {
+	for (const state of EXECUTION_STATES)
+		for (const currentStage of ["design", "pr"] as const) {
+			const run = managed(state, { currentStage });
+			assert.notEqual(targetColumnForManagedRun(run, "in_progress"), "in_progress", "no move to where it is");
+			for (const column of ["review", "done"] as const)
+				assert.equal(targetColumnForManagedRun(run, column), undefined, `${state} from ${column}`);
+			for (const column of TASK_COLUMNS) assert.notEqual(targetColumnForManagedRun(run, column), "done");
+		}
 });

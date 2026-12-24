@@ -10,6 +10,8 @@ import {
 	LIMITS,
 	PRESET_STAGES,
 	StageKey,
+	TASK_COLUMNS,
+	type TaskColumn,
 } from "../own.ts";
 import { isHttpsUrl } from "./domain.ts";
 
@@ -154,4 +156,21 @@ export function nextOperation<Operation extends Asked>(
 	const starts = new Map(operations.map((operation) => [operation.hubRunId, operation]));
 	const [first] = runs.filter(({ runId }) => starts.has(runId)).toSorted(byAge);
 	return first && starts.get(first.runId);
+}
+
+type Moving = Pick<DevflowRun, "managed" | "executionState" | "currentStage">;
+
+/** The column that fits how far the run is; undefined for one that did not start, came to nothing or is manual. */
+function columnOf({ managed, executionState, currentStage }: Moving): TaskColumn | undefined {
+	const isLeft = executionState === "awaiting_provider" || executionState === "stopped" || executionState === "failed";
+	if (!managed || isLeft) return undefined;
+	const isAtPr = currentStage === "pr" && (executionState === "running" || executionState === "awaiting_approval");
+	return isAtPr || executionState === "completed" ? "review" : "in_progress";
+}
+
+/** The column that a managed run moves its task on to, or undefined to leave it: never back, and never to done. */
+export function targetColumnForManagedRun(run: Moving, column: TaskColumn): TaskColumn | undefined {
+	const target = columnOf(run);
+	if (target === undefined || TASK_COLUMNS.indexOf(target) <= TASK_COLUMNS.indexOf(column)) return undefined;
+	return target;
 }
