@@ -48,11 +48,12 @@ export type TaskCardProps = {
 /** What tells one task from the others; the rest is in its details, which a press anywhere on the card opens. */
 export function TaskCard({ task, issueKey, project, onOpen, display }: TaskCardProps) {
 	const { taskId, title, priority } = task;
-	const { start, dragging } = useContext(BoardMovesContext);
+	const { start, dragging, pendingId } = useContext(BoardMovesContext);
 	return (
 		<Card
 			className={`${styles.surfaceCard} ${styles.interactiveCard} ${styles.accentCard} ${styles.taskCard}`}
 			data-hub-task={taskId}
+			aria-busy={pendingId === taskId || undefined}
 			data-hub-dragging={dragging?.task.taskId === taskId ? "" : undefined}
 			onPointerDown={start ? (event) => start(task, event) : undefined}
 			data-priority={priority}

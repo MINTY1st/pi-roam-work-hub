@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { invalid } from "@earendil-works/pi-roam/v1";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import type { ProjectId } from "../src/contract.ts";
@@ -201,4 +202,25 @@ test("T223 dragging temporarily restores all empty drop targets", async () => {
 	drop();
 	await settled(() => assert.equal(count(), 2));
 	await settled(() => assert.deepEqual(hubCalls(page), [["updateTask", { taskId: "one", column: "done" }]]));
+});
+
+test("T224 while a drag write is pending no second drag starts; rejection leaves the card in place", async () => {
+	const response = Promise.withResolvers<null>();
+	const page = await board(sample(), { answers: () => response.promise });
+	lift(column("review"));
+	drop();
+	await settled(() => assert.equal(hubCalls(page).length, 1));
+	try {
+		await settled(() => assert.ok(has(`${card}[aria-busy="true"]`)));
+		fireEvent.pointerDown(element('[data-hub-task="two"] [data-hub-task-open]'), mouse);
+		over(column("done"));
+		assert.equal(has(gesture), false);
+		drop();
+	} finally {
+		response.reject(invalid("args", "Move refused"));
+	}
+	await settled(() => assert.match(element("[data-hub-board]").textContent, /Move refused/));
+	assert.ok(has(`${column("backlog")} ${card}`));
+	assert.equal(has(`${card}[aria-busy="true"]`), false);
+	assert.deepEqual(hubCalls(page), [["updateTask", { taskId: "one", column: "review" }]]);
 });

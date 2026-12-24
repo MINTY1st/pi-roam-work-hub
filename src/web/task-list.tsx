@@ -1,6 +1,8 @@
 import { Heading } from "@earendil-works/elanor-react";
+import { useContext } from "react";
 import { DEFAULT_DISPLAY } from "../domain/board-display.ts";
 import extras from "./board-extras.module.css";
+import { BoardMovesContext } from "./board-moves.tsx";
 import type { LayoutProps } from "./board-view.tsx";
 import { TaskExecution } from "./execution-controls.tsx";
 import { ProjectBadge, useTexts } from "./hub-kit.tsx";
@@ -27,8 +29,15 @@ export function ListGroups({ groups, cardOf }: LayoutProps) {
 }
 
 export function TaskRow({ task, issueKey, onOpen, display = DEFAULT_DISPLAY, project }: TaskCardProps) {
+	const { pendingId } = useContext(BoardMovesContext);
 	return (
-		<li className={extras.row} data-hub-task={task.taskId} data-hub-row="" data-priority={task.priority}>
+		<li
+			aria-busy={pendingId === task.taskId || undefined}
+			className={extras.row}
+			data-hub-task={task.taskId}
+			data-hub-row=""
+			data-priority={task.priority}
+		>
 			<span aria-hidden="true" className={styles.columnMark} />
 			<span className={styles.issueKey} data-hub-issue-key="">
 				{issueKey}

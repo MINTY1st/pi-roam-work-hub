@@ -113,7 +113,7 @@ function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges
 		if (candidate.current?.pointerId === event.pointerId) cancel();
 	};
 	const start = (task: Task, event: PointerEvent) => {
-		if (narrow || !draggable(event)) return;
+		if (narrow || changes.pendingId !== null || !draggable(event)) return;
 		const { currentTarget, pointerId, clientX: startX, clientY: startY } = event;
 		const issue = currentTarget.querySelector("[data-hub-issue-key]")?.textContent ?? "";
 		candidate.current = { task, lane: laneOf(currentTarget), issue, pointerId, startX, startY };
