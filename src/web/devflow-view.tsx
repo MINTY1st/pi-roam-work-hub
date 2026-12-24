@@ -96,7 +96,7 @@ function RunLists({ runs, projectId }: RunListsProps) {
 		<Stack align="stretch" gap="large">
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
 				<Heading level={isInProject ? 2 : 1} size={3}>
-					{text("gates")}
+					{isInProject ? text("tab", "devflow") : text("approvalInbox")}
 				</Heading>
 				<Button
 					density="compact"

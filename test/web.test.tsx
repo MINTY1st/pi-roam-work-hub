@@ -5,7 +5,7 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { homePath } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import type { Adr, Diagram } from "../src/own.ts";
+import type { Adr } from "../src/own.ts";
 import { hubPath } from "../src/web/hub-kit.tsx";
 import type { WorkHubRoute } from "../src/web/work-hub-route.ts";
 import {
@@ -55,12 +55,12 @@ it("T035 the app shows nothing of the hub to others, and clears at once when own
 	assert.equal(shows("Search revamp"), false);
 	assert.equal(askedForHub(other), false);
 	await closed();
-	await opened(waiting);
+	await opened(aHub({ ...waiting, tasks: [aTask("one")] }));
 	await waitFor(() => assert.equal(shows("Search revamp"), true), SOON);
 	admission.set(false);
 	await waitFor(() => assert.equal(has(ENTRY), false), SOON);
 	assert.equal(shows("Search revamp"), false);
-	assert.equal(shows("Index rebuild"), false);
+	assert.equal(shows("Task one"), false);
 	assert.match(document.body.textContent ?? "", /not available/i);
 });
 
@@ -71,7 +71,7 @@ it("T036 the coding rail has the hub and its waiting approvals for an owner, and
 	assert.equal(link?.getAttribute("aria-label"), "Work Hub (1 approval waiting)");
 	assert.equal(link?.textContent, "Work Hub1");
 	assert.equal(has('[data-rail="header"]'), true);
-	assert.equal(link?.getAttribute("href"), hubPath({ view: "overview" }));
+	assert.equal(link?.getAttribute("href"), hubPath({ view: "board" }));
 	await closed();
 	const other = await opened(waiting, { address: "/", owner: false, node: <Rail /> });
 	await waitFor(() => assert.equal(document.querySelector("[data-rail]")?.textContent, ""), SOON);
@@ -142,45 +142,13 @@ it("T037 specs and decisions: added, filtered and copied as Markdown, in English
 	assert.equal(shows("判断ログ"), true);
 });
 
-it("T038 the diagram draws its nodes and connections as SVG, and its labels only ever as text", async () => {
-	const script = "<script>x</script>";
-	const image = "<img onerror=a()>";
-	const diagram: Diagram = {
-		title: "",
-		direction: "lr",
-		nodes: [
-			{ id: "a", label: script, subtitle: "", kind: "actor" },
-			{ id: "b", label: "Index", subtitle: image, kind: "store" },
-		],
-		edges: [{ id: "e", from: "a", to: "b", label: image }],
-	};
-	const route = { view: "project", projectId: PROJECT, tab: "diagram" } as const;
-	const page = await opened(aHub({ projects: [aProject({ diagram })] }), { route });
-	await page.screen.findByRole("img", { name: "Diagram of Search revamp" });
-	const drawing = document.querySelector("[data-hub-node]")?.closest("svg");
-	assert.equal(drawing?.querySelectorAll("[data-hub-node]").length, 2);
-	assert.equal(drawing?.querySelectorAll("[data-hub-edge] > path").length, 1);
-	assert.equal(drawing?.querySelector("desc")?.textContent, "2 nodes, 1 connection");
-	const texts = [...(drawing?.querySelectorAll("text") ?? [])].map(({ textContent }) => textContent);
-	assert.deepEqual(texts, [image, "Actor", script, "Store", "Index", image]);
-	assert.equal(has("svg script, svg img, main script, img"), false);
-
-	const form = within(page.screen.getByRole("form", { name: "Add node" }));
-	type(form.getByLabelText(/^Node label/), "Queue");
-	fireEvent.click(form.getByRole("button", { name: "Add node" }));
-	await waitFor(() => assert.equal(hubCalls(page).length, 1), SOON);
-	const added = { id: "node-1", kind: "service", label: "Queue", subtitle: "" };
-	const next = { ...diagram, nodes: [...diagram.nodes, added] };
-	assert.deepEqual(hubCalls(page)[0], ["setDiagram", { projectId: PROJECT, diagram: next }]);
-});
-
 const SESSION = "session-42";
 const tasks = [
 	aTask("one", { sessionId: SESSION, startDate: "2026-12-01", dueDate: "2026-12-05" }),
 	aTask("two", { column: "in_progress", priority: "urgent" }),
 ];
 
-it("T039 tasks on a board of four columns and on a time line: moved, and linked to their session", async () => {
+it("T039 tasks on a board of four columns: moved, and linked to their session", async () => {
 	const project = aProject();
 	const page = await opened(aHub({ projects: [project], tasks }), { route: { view: "board" } });
 	await page.screen.findByText("Task one");
@@ -199,12 +167,6 @@ it("T039 tasks on a board of four columns and on a time line: moved, and linked 
 	fireEvent.click(page.screen.getByRole("button", { name: "Move Task one to In progress" }));
 	await waitFor(() => assert.equal(hubCalls(page).length, 1), SOON);
 	assert.deepEqual(hubCalls(page)[0], ["updateTask", { taskId: "one", column: "in_progress" }]);
-
-	fireEvent.click(page.screen.getByRole("button", { name: "Timeline" }));
-	await waitFor(() => assert.equal(has('[data-hub-timeline="bars"]'), true), SOON);
-	assert.equal(document.querySelectorAll('[data-hub-timeline="bars"] tbody tr').length, 1);
-	const undated = page.screen.getByRole("region", { name: "Without dates" });
-	assert.match(undated.textContent ?? "", /Task two/);
 });
 
 it("T040 a run shows its six stages and checks, and its gate holds approval back until findings are met", async () => {
@@ -217,7 +179,7 @@ it("T040 a run shows its six stages and checks, and its gate holds approval back
 	assert.equal(steps.getAllByRole("listitem").length, 6);
 	assert.equal(screen.getByRole("meter").getAttribute("aria-valuetext"), "9 / 10");
 	assert.equal(shows("2 must-fix findings"), true);
-	const approve = () => screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+	const approve = () => screen.getByRole<HTMLButtonElement>("button", { name: "Approve & continue" });
 	assert.equal(approve().disabled, true);
 
 	fireEvent.click(screen.getByRole("button", { name: "Request changes" }));
@@ -247,7 +209,7 @@ it("T040 a run shows its six stages and checks, and its gate holds approval back
 
 it("T041 the handoff's preview follows the notes, and sending it opens the new project", async () => {
 	const page = await opened(aHub(), {
-		route: { view: "handoff" },
+		route: { view: "board", handoff: true },
 		answers: () => ({ projectId: PROJECT, taskIds: ["one"], runId: null }),
 	});
 	const { screen } = page;
@@ -278,7 +240,7 @@ it("T041 the handoff's preview follows the notes, and sending it opens the new p
 	await screen.findByRole("heading", { name: "Settled specs" });
 });
 
-it("T042 on a phone: a compact entry, one column at a time, and the time line as an agenda", async () => {
+it("T042 on a phone: a compact entry, and one column at a time", async () => {
 	const project = aProject();
 	const page = await opened(aHub({ projects: [project], tasks }), { route: { view: "board" }, viewport: PHONE });
 	await page.screen.findByText("Task two");
@@ -292,38 +254,27 @@ it("T042 on a phone: a compact entry, one column at a time, and the time line as
 	fireEvent.click(page.screen.getByRole("button", { name: "Backlog (1)" }));
 	await waitFor(() => assert.equal(columns()[0]?.hubColumn, "backlog"), SOON);
 	assert.equal(shows("Task one"), true);
-	fireEvent.click(page.screen.getByRole("button", { name: "Timeline" }));
-	await waitFor(() => assert.equal(has('[data-hub-timeline="agenda"]'), true), SOON);
-	assert.equal(has('[data-hub-timeline="bars"]'), false);
 });
 
 /** What to press on the way through every view, and what the view then says, in each language. */
 const WALK = {
 	en: [
-		["Overview", "Active projects"],
-		["Board & timeline", "Backlog"],
-		["Timeline", "Without dates"],
+		["Board", "Backlog"],
 		["Projects", "New project"],
 		["Search revamp", "Settled specs"],
-		["Decisions", "New decision"],
-		["Diagram", "No nodes yet."],
+		["Decision log", "New decision"],
 		["Tasks", "New task"],
 		["Pipelines", "New pipeline run"],
-		["Approval gates", "Request changes"],
-		["Brief intake", "Brief notes"],
+		["Approvals1", "Request changes"],
 	],
 	ja: [
-		["概要", "進行中の案件"],
-		["カンバンと予定", "未着手"],
-		["タイムライン", "日付なし"],
+		["カンバン", "未着手"],
 		["案件", "新しい案件"],
 		["Search revamp", "確定仕様"],
 		["判断ログ", "新しい判断"],
-		["図解", "ノードはまだありません。"],
 		["タスク", "新しいタスク"],
 		["パイプライン", "新しいパイプライン実行"],
-		["承認ゲート", "差し戻す"],
-		["ブリーフ起票", "ブリーフ・メモ"],
+		["承認待ち1", "差し戻し"],
 	],
 } as const;
 
@@ -373,13 +324,11 @@ it("T089 a stage shows its whole summary, its line breaks kept", async () => {
 });
 
 const EVERY_VIEW: readonly WorkHubRoute[] = [
-	{ view: "overview" },
 	{ view: "board" },
-	{ view: "timeline" },
 	{ view: "projects" },
 	{ view: "project", projectId: PROJECT, tab: "knowledge" },
 	{ view: "devflow", runId: null },
-	{ view: "handoff" },
+	{ view: "board", handoff: true },
 ];
 const NEW_CHAT = homePath([], CodingApp);
 const address = () => location.pathname + location.search;

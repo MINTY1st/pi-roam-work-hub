@@ -6,16 +6,16 @@ import {
 	NotAvailable,
 	navigate,
 	useLinks,
+	usePopup,
 	ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useEffect } from "react";
 import { BoardView } from "./board-view.tsx";
 import { DevflowView } from "./devflow-view.tsx";
-import { HandoffView } from "./handoff-view.tsx";
-import { useOwnedHub } from "./hub-chrome.tsx";
-import { BackToChat, Choice, HubContext, HubLink, hubPath, useHub, useTexts } from "./hub-kit.tsx";
-import { Overview } from "./overview.tsx";
+import { HandoffDrawer } from "./handoff-drawer.tsx";
+import { ApprovalCount, useOwnedHub } from "./hub-chrome.tsx";
+import { BackToChat, Choice, HandoffContext, HubContext, HubLink, hubPath, useHub, useTexts } from "./hub-kit.tsx";
 import { ProjectsView, ProjectView } from "./projects-view.tsx";
 import styles from "./work-hub.module.css";
 import type { WorkHubRoute } from "./work-hub-route.ts";
@@ -40,40 +40,48 @@ export function WorkHubAppView({ route, focus }: AppProps<WorkHubRoute>) {
 
 function Shell({ route }: { readonly route: WorkHubRoute }) {
 	const text = useTexts();
+	const { open, onOpenChange } = usePopup();
+	const isAtHandoff = route.view === "board" && route.handoff === true;
+	const onHandoffChange = (isOpen: boolean) => {
+		onOpenChange(isOpen);
+		if (!isOpen && isAtHandoff) navigate(hubPath({ view: "board" }));
+	};
 	return (
-		<div className={styles.app}>
-			<TitleBarTitle icon={<ViewColumn2Icon />} title={text("title")} />
-			<Navigation route={route} />
-			<main className={styles.content}>
-				<Shown route={route} />
-			</main>
-		</div>
+		<HandoffContext value={() => onOpenChange(true)}>
+			<div className={styles.app}>
+				<TitleBarTitle icon={<ViewColumn2Icon />} title={text("title")} />
+				<Navigation route={route} />
+				<main className={styles.content}>
+					<Shown route={route} />
+				</main>
+				<HandoffDrawer
+					isOpen={open || isAtHandoff}
+					onMade={() => onOpenChange(false)}
+					onOpenChange={onHandoffChange}
+				/>
+			</div>
+		</HandoffContext>
 	);
 }
 
 function Navigation({ route }: { readonly route: WorkHubRoute }) {
 	const text = useTexts();
-	const { projects } = useHub();
+	const { projects, summary } = useHub();
 	const { view } = route;
 	const jumps = projects.filter(({ status }) => status !== "archived");
 	return (
 		<nav aria-label={text("navigation")} className={styles.navigation}>
 			<BackToChat />
 			<div className={styles.views}>
-				<HubLink current={view === "overview"} route={{ view: "overview" }}>
-					{text("overview")}
-				</HubLink>
-				<HubLink current={view === "board" || view === "timeline"} route={{ view: "board" }}>
-					{text("boardAndTimeline")}
+				<HubLink current={view === "board"} route={{ view: "board" }}>
+					{text("board")}
 				</HubLink>
 				<HubLink current={view === "projects" || view === "project"} route={{ view: "projects" }}>
 					{text("projects")}
 				</HubLink>
 				<HubLink current={view === "devflow"} route={{ view: "devflow", runId: null }}>
 					{text("gates")}
-				</HubLink>
-				<HubLink current={view === "handoff"} route={{ view: "handoff" }}>
-					{text("handoff")}
+					<ApprovalCount approvals={summary.pendingApprovalsCount} />
 				</HubLink>
 				{jumps.length === 0 ? null : (
 					<Choice
@@ -97,18 +105,13 @@ function Navigation({ route }: { readonly route: WorkHubRoute }) {
 /** The view an address names. Its key keeps a form's draft from one project or run out of another's. */
 function Shown({ route }: { readonly route: WorkHubRoute }) {
 	switch (route.view) {
-		case "overview":
-			return <Overview />;
 		case "board":
-		case "timeline":
-			return <BoardView mode={route.view} />;
+			return <BoardView />;
 		case "projects":
 			return <ProjectsView />;
 		case "project":
 			return <ProjectView key={route.projectId} projectId={route.projectId} tab={route.tab} />;
 		case "devflow":
 			return <DevflowView key={route.runId} runId={route.runId} />;
-		case "handoff":
-			return <HandoffView />;
 	}
 }

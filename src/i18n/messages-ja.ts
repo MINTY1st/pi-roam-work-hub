@@ -4,7 +4,6 @@ import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
 import type {
 	AdrStatus,
 	GateStatus,
-	NodeKind,
 	PipelinePreset,
 	ProjectStatus,
 	StageKey,
@@ -16,9 +15,8 @@ import type { ProjectTab } from "../web/work-hub-route.ts";
 import { MOMENT, type WorkHubMessages } from "./messages.ts";
 
 const TABS: Readonly<Record<ProjectTab, string>> = {
-	knowledge: "ナレッジ",
+	knowledge: "確定仕様",
 	adr: "判断ログ",
-	diagram: "図解",
 	tasks: "タスク",
 	devflow: "パイプライン",
 };
@@ -33,13 +31,6 @@ const ADRS: Readonly<Record<AdrStatus, string>> = {
 	accepted: "採用",
 	superseded: "置き換え済み",
 	deprecated: "廃止",
-};
-const NODES: Readonly<Record<NodeKind, string>> = {
-	actor: "人・役割",
-	service: "サービス",
-	store: "保存先",
-	decision: "判断",
-	artifact: "成果物",
 };
 const COLUMNS: Readonly<Record<TaskColumn, string>> = {
 	backlog: "未着手",
@@ -86,10 +77,9 @@ export const japanese: WorkHubMessages = {
 	openHandoff: "Work Hub：ブリーフから起票",
 	navigation: "Work Hub の画面",
 	backToChat: "チャットに戻る",
-	overview: "概要",
-	boardAndTimeline: "カンバンと予定",
 	projects: "案件",
-	gates: "承認ゲート",
+	gates: "承認待ち",
+	approvalInbox: "承認待ち受信箱",
 	handoff: "ブリーフ起票",
 	jumpTo: "案件へ移動",
 	gone: "この項目はもうありません。",
@@ -115,11 +105,14 @@ export const japanese: WorkHubMessages = {
 	openSession: "セッションを開く",
 	moment: (atMs) => formatTime(atMs, MOMENT),
 	needsAttention: "要対応",
-	nothingWaits: "対応待ちはありません。",
-	activeProjects: "進行中の案件",
-	tasksUnderWay: "進行中のタスク",
-	approvalsWaiting: "承認待ち",
-	runsWithFindings: "必須指摘が残る実行",
+	attentionStrip: (approvals, findings) =>
+		[
+			approvals === 0 ? "" : `承認待ち ${formatNumber(approvals)} 件`,
+			findings === 0 ? "" : `必須指摘が残る実行 ${formatNumber(findings)} 件`,
+		]
+			.filter((part) => part !== "")
+			.join("・"),
+	openApprovals: "承認待ちを開く",
 	welcomeTitle: "Work Hub へようこそ",
 	welcomeBody: "サンプル案件で全画面の使い方を確かめるか、ブリーフから自分の案件を始められます。",
 	loadSample: "サンプル案件を読み込む",
@@ -159,25 +152,7 @@ export const japanese: WorkHubMessages = {
 	alternatives: "代替案",
 	noAdrs: "該当する判断はありません。",
 	olderAdrs: (count) => `置き換え済み・廃止（${formatNumber(count)}）`,
-	diagramName: (project) => `${project} の図解`,
-	diagramSummary: (nodes, edges) => `ノード ${formatNumber(nodes)} 件、接続 ${formatNumber(edges)} 件`,
-	noDiagram: "ノードはまだありません。下から追加してください。",
-	direction: "向き",
-	directionName: (direction) => (direction === "lr" ? "左から右" : "上から下"),
-	nodeKind: (kind) => NODES[kind],
-	nodeKindField: "種別",
-	nodeLabel: "ノード名",
-	nodeSubtitle: "ノードの補足",
-	addNode: "ノードを追加",
-	addEdge: "接続を追加",
-	edgeFrom: "接続元",
-	edgeTo: "接続先",
-	edgeLabel: "接続のラベル",
-	edgeName: (from, to, label) => `${from} → ${to}${label === "" ? "" : `：${label}`}`,
-	nodeList: "ノードと接続の一覧",
-	view: "表示",
 	board: "カンバン",
-	timeline: "タイムライン",
 	column: (column) => COLUMNS[column],
 	columnField: "列",
 	columnCount: (column, count) => `${COLUMNS[column]}（${formatNumber(count)}）`,
@@ -210,9 +185,7 @@ export const japanese: WorkHubMessages = {
 	tags: "タグ",
 	noTags: "タグなし",
 	needsProject: "先に案件を作ってください。",
-	today: "今日",
 	range: (start, due) => (start === due ? start : `${start} 〜 ${due}`),
-	unscheduled: "日付なし",
 	newRun: "新しいパイプライン実行",
 	noRuns: "パイプライン実行はまだありません。",
 	allRuns: "すべてのパイプライン実行",
@@ -240,8 +213,8 @@ export const japanese: WorkHubMessages = {
 	noteMissing: "直してほしい内容を書いてください。",
 	mustFixLeft: (count) => `必須指摘が ${formatNumber(count)} 件残っています。`,
 	override: "必須指摘が残っていても承認する",
-	approve: "承認",
-	requestChanges: "差し戻す",
+	approve: "承認して続行",
+	requestChanges: "差し戻し",
 	history: (count) => `判断の履歴（${formatNumber(count)}）`,
 	decided: (action, stage, overridden) =>
 		`「${STAGES[stage]}」を${action === "approve" ? "承認" : "差し戻し"}${overridden ? "（必須指摘を上書き）" : ""}`,

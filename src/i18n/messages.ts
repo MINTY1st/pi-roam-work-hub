@@ -3,10 +3,8 @@
 import { formatNumber, formatTime } from "@earendil-works/pi-roam/v1";
 import type {
 	AdrStatus,
-	DiagramDirection,
 	GateAction,
 	GateStatus,
-	NodeKind,
 	PipelinePreset,
 	ProjectStatus,
 	StageKey,
@@ -28,9 +26,8 @@ export const MOMENT: Intl.DateTimeFormatOptions = {
 const some = (count: number, one: string, more: string) => `${formatNumber(count)} ${count === 1 ? one : more}`;
 
 const TABS: Readonly<Record<ProjectTab, string>> = {
-	knowledge: "Knowledge",
-	adr: "Decisions",
-	diagram: "Diagram",
+	knowledge: "Settled specs",
+	adr: "Decision log",
 	tasks: "Tasks",
 	devflow: "Pipelines",
 };
@@ -45,13 +42,6 @@ const ADRS: Readonly<Record<AdrStatus, string>> = {
 	accepted: "Accepted",
 	superseded: "Superseded",
 	deprecated: "Deprecated",
-};
-const NODES: Readonly<Record<NodeKind, string>> = {
-	actor: "Actor",
-	service: "Service",
-	store: "Store",
-	decision: "Decision",
-	artifact: "Artifact",
 };
 const COLUMNS: Readonly<Record<TaskColumn, string>> = {
 	backlog: "Backlog",
@@ -105,10 +95,9 @@ const english = {
 	openHandoff: "Work Hub: intake a brief",
 	navigation: "Work Hub views",
 	backToChat: "Back to chat",
-	overview: "Overview",
-	boardAndTimeline: "Board & timeline",
 	projects: "Projects",
-	gates: "Approval gates",
+	gates: "Approvals",
+	approvalInbox: "Approval inbox",
 	handoff: "Brief intake",
 	jumpTo: "Jump to a project",
 	gone: "This is no longer in the hub.",
@@ -134,13 +123,15 @@ const english = {
 	noSession: "Optional. Links to the session in the coding app.",
 	openSession: "Open session",
 	moment: (atMs: number) => formatTime(atMs, MOMENT),
-	// Overview
 	needsAttention: "Needs attention",
-	nothingWaits: "Nothing waits for you.",
-	activeProjects: "Active projects",
-	tasksUnderWay: "Tasks in progress",
-	approvalsWaiting: "Approvals waiting",
-	runsWithFindings: "Runs with must-fix findings",
+	attentionStrip: (approvals: number, findings: number) =>
+		[
+			approvals === 0 ? "" : `${some(approvals, "approval", "approvals")} waiting`,
+			findings === 0 ? "" : `${some(findings, "run", "runs")} with must-fix findings`,
+		]
+			.filter((part) => part !== "")
+			.join(" · "),
+	openApprovals: "Open approval inbox",
 	// An empty hub
 	welcomeTitle: "Welcome to Work Hub",
 	welcomeBody: "See every view filled in with a sample project, or start your own from a brief.",
@@ -182,28 +173,8 @@ const english = {
 	alternatives: "Alternatives",
 	noAdrs: "No decisions here.",
 	olderAdrs: (count: number) => `Superseded and deprecated (${formatNumber(count)})`,
-	// Diagram
-	diagramName: (project: string) => `Diagram of ${project}`,
-	diagramSummary: (nodes: number, edges: number) =>
-		`${some(nodes, "node", "nodes")}, ${some(edges, "connection", "connections")}`,
-	noDiagram: "No nodes yet. Add the first one below.",
-	direction: "Direction",
-	directionName: (direction: DiagramDirection): string => (direction === "lr" ? "Left to right" : "Top to bottom"),
-	nodeKind: (kind: NodeKind) => NODES[kind],
-	nodeKindField: "Kind",
-	nodeLabel: "Node label",
-	nodeSubtitle: "Node subtitle",
-	addNode: "Add node",
-	addEdge: "Add connection",
-	edgeFrom: "From",
-	edgeTo: "To",
-	edgeLabel: "Connection label",
-	edgeName: (from: string, to: string, label: string) => `${from} → ${to}${label === "" ? "" : `: ${label}`}`,
-	nodeList: "Nodes and connections as a list",
-	// Board and time line
-	view: "View",
+	// Board
 	board: "Board",
-	timeline: "Timeline",
 	column: (column: TaskColumn) => COLUMNS[column],
 	columnField: "Column",
 	columnCount: (column: TaskColumn, count: number) => `${COLUMNS[column]} (${formatNumber(count)})`,
@@ -236,9 +207,7 @@ const english = {
 	tags: "Tags",
 	noTags: "No tags",
 	needsProject: "Create a project first.",
-	today: "Today",
 	range: (start: string, due: string) => (start === due ? start : `${start} – ${due}`),
-	unscheduled: "Without dates",
 	// Devflow
 	newRun: "New pipeline run",
 	noRuns: "No pipeline runs yet.",
@@ -268,7 +237,7 @@ const english = {
 	noteMissing: "Write what has to change.",
 	mustFixLeft: (count: number) => `${some(count, "must-fix finding is", "must-fix findings are")} left.`,
 	override: "Approve although must-fix findings are left",
-	approve: "Approve",
+	approve: "Approve & continue",
 	requestChanges: "Request changes",
 	history: (count: number) => `Decisions (${formatNumber(count)})`,
 	decided: (action: GateAction, stage: StageKey, overridden: boolean) =>

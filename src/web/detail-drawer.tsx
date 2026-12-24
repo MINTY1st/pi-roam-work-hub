@@ -41,13 +41,13 @@ export function useDetail<Id extends string>(): Detail<Id> {
 }
 
 type DetailDrawerProps = {
-	readonly kind: "task" | "spec";
+	readonly kind: "task" | "spec" | "handoff";
 	readonly detail: Pick<Detail<string>, "isOpen" | "onOpenChange">;
 	/** What it shows; it closes once this is gone from the hub. */
 	readonly children: ReactNode;
 };
 
-function DetailDrawer({ kind, detail, children }: DetailDrawerProps) {
+export function DetailDrawer({ kind, detail, children }: DetailDrawerProps) {
 	const narrow = useNarrowViewport();
 	const { isOpen, onOpenChange } = detail;
 	const isGone = isOpen && children === null;
@@ -59,7 +59,10 @@ function DetailDrawer({ kind, detail, children }: DetailDrawerProps) {
 			<Drawer.Portal>
 				<Drawer.Backdrop />
 				<Drawer.Viewport className={styles.drawerViewport}>
-					<Drawer.Popup className={styles.drawer} data-hub-drawer={kind}>
+					<Drawer.Popup
+						className={`${styles.drawer} ${kind === "handoff" ? styles.drawerWide : ""}`}
+						data-hub-drawer={kind}
+					>
 						<Drawer.Content className={styles.drawerContent}>{children}</Drawer.Content>
 					</Drawer.Popup>
 				</Drawer.Viewport>
@@ -70,7 +73,7 @@ function DetailDrawer({ kind, detail, children }: DetailDrawerProps) {
 
 type DetailHeadProps = { readonly title: string; readonly issueKey?: string; readonly actions?: ReactNode };
 
-function DetailHead({ title, issueKey, actions }: DetailHeadProps) {
+export function DetailHead({ title, issueKey, actions }: DetailHeadProps) {
 	const text = useTexts();
 	return (
 		<div className={styles.drawerHead}>

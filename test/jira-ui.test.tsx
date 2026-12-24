@@ -47,6 +47,9 @@ it("T099 a task's card is thin, and its details open in a drawer that a button a
 	});
 	await page.screen.findByText("Task one");
 	const card = '[data-hub-task="one"]';
+	assert.equal(has(`${card} [data-project-tone]`), false, "a lane names its project");
+	fireEvent.click(page.screen.getByRole("button", { name: "Flat" }));
+	await waitFor(() => assert.equal(has(`${card} [data-project-tone]`), true), SOON);
 	assert.equal(textOf(`${card} [data-hub-issue-key]`), "ABC-01 #1");
 	assert.equal(one(card)?.dataset.priority, "high");
 	assert.match(textOf(`${card} [data-project-tone]`), /Search revamp/);
@@ -167,10 +170,7 @@ for (const [language, words] of [
 		const { screen } = page;
 		await screen.findByText("Task one");
 		const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-		assert.deepEqual(lanes(), []);
 		assert.equal(screen.queryByRole("button", { name: words.clear }), null);
-
-		press(words.byProject);
 		await waitFor(() => assert.deepEqual(lanes(), [PROJECT, beta]), SOON);
 		const lane = `[data-hub-swimlane="${beta}"]`;
 		assert.equal(document.querySelectorAll(`${lane} [data-hub-column]`).length, 4);
@@ -194,6 +194,8 @@ for (const [language, words] of [
 		await waitFor(() => assert.deepEqual(lanes(), [PROJECT]), SOON);
 		press(words.flat);
 		await waitFor(() => assert.deepEqual(lanes(), []), SOON);
+		press(words.byProject);
+		await waitFor(() => assert.deepEqual(lanes(), [PROJECT]), SOON);
 	});
 }
 
@@ -322,36 +324,24 @@ for (const [language, words] of [
 }
 
 const VIEWS: readonly WorkHubRoute[] = [
-	{ view: "overview" },
 	{ view: "projects" },
 	...PROJECT_TABS.map((tab) => ({ view: "project", projectId: PROJECT, tab }) as const),
 	{ view: "board" },
-	{ view: "timeline" },
 	{ view: "devflow", runId: null },
 	{ view: "devflow", runId: RUN },
-	{ view: "handoff" },
+	{ view: "board", handoff: true },
 ];
 
-it("T106 the overview's and the decisions' cards have a surface and their status, and every view leads back to chat", async () => {
+it("T106 the decisions' cards have a surface and their status, and every view leads back to chat", async () => {
 	const adrs = ADR_STATUSES.map((status) => ({
 		...{ adrId: status, title: status, status, context: "Why", decision: "What", rationale: "", alternatives: "" },
 		...{ createdAtMs: 0, updatedAtMs: 0 },
 	}));
-	const overdue = aTask("late", { dueDate: "2020-01-01" });
 	const snapshot = aHub({
 		projects: [aProject({ adrs })],
-		tasks: [overdue],
 		devflows: [aRun({ gateStatus: "changes_requested" })],
 	});
 	const surfaces = (selector: string) => document.querySelectorAll(`${selector}.surfaceCard`).length;
-	await opened(snapshot, { route: { view: "overview" } });
-	await waitFor(() => assert.equal(surfaces("[data-hub-metric]"), 4), SOON);
-	assert.equal(surfaces('li[data-attention="changes_requested"]'), 1);
-	assert.equal(surfaces('li[data-attention="overdue"]'), 1);
-	assert.equal(surfaces("li[data-hub-project]"), 1);
-	assert.equal(document.querySelectorAll("li[data-hub-count]").length, 4);
-	await closed();
-
 	const page = await opened(snapshot, { route: { view: "project", projectId: PROJECT, tab: "adr" } });
 	fireEvent.click(await page.screen.findByRole("button", { name: /^Superseded and deprecated/ }));
 	for (const status of ADR_STATUSES)
@@ -363,8 +353,9 @@ it("T106 the overview's and the decisions' cards have a surface and their status
 		["ja", "チャットに戻る"],
 	] as const)
 		for (const route of VIEWS) {
-			const { screen } = await opened(snapshot, { route, language });
-			assert.ok(await screen.findByRole("link", { name }), `${name} in ${hubPath(route)}`);
+			await opened(snapshot, { route, language });
+			const links = () => [...document.querySelectorAll("nav a")].map((link) => link.textContent?.trim());
+			await waitFor(() => assert.equal(links().includes(name), true, `${name} in ${hubPath(route)}`), SOON);
 			await closed();
 		}
 });

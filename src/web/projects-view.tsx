@@ -23,12 +23,12 @@ import { LIMITS, PROJECT_STATUSES, type Project, type ProjectStatus } from "../o
 import { AdrView } from "./adr-view.tsx";
 import { BoardView } from "./board-view.tsx";
 import { RunsOf } from "./devflow-view.tsx";
-import { DiagramView } from "./diagram-view.tsx";
 import {
 	BriefIdChip,
 	Choice,
 	EmptyHub,
 	FormFoot,
+	HandoffButton,
 	HubLink,
 	hubPath,
 	optionsOf,
@@ -129,9 +129,12 @@ export function ProjectsView() {
 				<Heading level={1} size={3}>
 					{text("projects")}
 				</Heading>
-				<Button density="compact" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
-					{text("newProject")}
-				</Button>
+				<Stack direction="row" gap="small" wrap="wrap">
+					{projects.length === 0 ? null : <HandoffButton />}
+					<Button density="compact" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
+						{text("newProject")}
+					</Button>
+				</Stack>
 			</Stack>
 			{adding ? <ProjectForm onClose={() => setAdding(false)} /> : null}
 			{projects.length === 0 && !adding ? <EmptyHub /> : null}
@@ -182,7 +185,7 @@ function ProjectDirectory({ projects }: { readonly projects: readonly Project[] 
 	);
 }
 
-export function ProjectList({ projects }: { readonly projects: readonly Project[] }) {
+function ProjectList({ projects }: { readonly projects: readonly Project[] }) {
 	return (
 		<ul className={styles.plainList}>
 			{projects.map((project) => (
@@ -262,10 +265,8 @@ function ProjectPart({ project, tab }: { readonly project: Project; readonly tab
 			return <KnowledgeView project={project} />;
 		case "adr":
 			return <AdrView project={project} />;
-		case "diagram":
-			return <DiagramView project={project} />;
 		case "tasks":
-			return <BoardView mode="board" projectId={project.projectId} />;
+			return <BoardView projectId={project.projectId} />;
 		case "devflow":
 			return <RunsOf projectId={project.projectId} />;
 	}
