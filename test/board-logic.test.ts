@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ProjectId } from "../src/contract.ts";
-import { issueKeysOf, projectTone } from "../src/domain/board-logic.ts";
+import { groupTasksByProject, issueKeysOf, projectTone } from "../src/domain/board-logic.ts";
 import { aProject, aTask, task } from "./hub-data.ts";
 
 const project = (id: string) => id as ProjectId;
@@ -42,4 +42,27 @@ it("T096 a task's key is its number in its project, by its age, and stays when t
 	const moved = tasks.toReversed().map((one, index) => ({ ...one, column: "done" as const, order: index }));
 	for (const [taskId, key] of keys) assert.equal(issueKeysOf(moved, projects).get(taskId), key);
 	assert.equal(issueKeysOf([aTask("lost", { projectId: project("gone") })], projects).get(task("lost")), "TASK-1");
+});
+
+it("T097 the lanes: projects by status, none without tasks, and each lane's tasks in their order", () => {
+	const statuses = ["archived", "completed", "paused", "active"] as const;
+	const projects = [
+		...statuses.map((status) => aProject({ projectId: project(status), status })),
+		aProject({ projectId: project("empty") }),
+	];
+	const tasks = statuses.flatMap((status) => [
+		aTask(`${status}-2`, { projectId: project(status), order: 2 }),
+		aTask(`${status}-1`, { projectId: project(status), order: 1 }),
+	]);
+	const lanes = groupTasksByProject(tasks, projects);
+	assert.deepEqual(
+		lanes.map((lane) => [lane.project.projectId, lane.tasks.map(({ taskId }) => taskId)]),
+		[
+			["active", ["active-1", "active-2"]],
+			["paused", ["paused-1", "paused-2"]],
+			["completed", ["completed-1", "completed-2"]],
+			["archived", ["archived-1", "archived-2"]],
+		],
+	);
+	assert.deepEqual(groupTasksByProject([], projects), []);
 });

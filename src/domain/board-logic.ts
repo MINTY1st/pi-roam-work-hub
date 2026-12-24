@@ -1,7 +1,7 @@
 // How the board tells projects and their tasks apart: colours, keys, lanes and progress. All pure.
 
 import type { ProjectId, TaskId } from "../contract.ts";
-import type { Project, Task } from "../own.ts";
+import { PROJECT_STATUSES, type Project, type Task } from "../own.ts";
 
 const PROJECT_TONES = [1, 2, 3, 4, 5, 6] as const;
 export type ProjectTone = (typeof PROJECT_TONES)[number];
@@ -35,4 +35,20 @@ export function issueKeysOf(
 		return own.toSorted(byAge).map(({ taskId }, index) => [taskId, `${prefix}${index + 1}`] as const);
 	});
 	return new Map(keyed);
+}
+
+/** The projects, those under way first. */
+export function projectsByStatus(projects: readonly Project[]): Project[] {
+	return PROJECT_STATUSES.flatMap((status) => projects.filter((project) => project.status === status));
+}
+
+export type ProjectSwimlane = { readonly project: Project; readonly tasks: readonly Task[] };
+
+/** The tasks by project, those under way first, each lane in the board's order; no lane for a project without any. */
+export function groupTasksByProject(tasks: readonly Task[], projects: readonly Project[]): ProjectSwimlane[] {
+	const byProject = Map.groupBy(tasks, ({ projectId }) => projectId);
+	return projectsByStatus(projects).flatMap((project) => {
+		const own = byProject.get(project.projectId);
+		return own === undefined ? [] : [{ project, tasks: own.toSorted((left, right) => left.order - right.order) }];
+	});
 }

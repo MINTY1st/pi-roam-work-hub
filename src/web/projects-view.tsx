@@ -4,6 +4,7 @@ import { Button, Card, Chip, CopyButton, Form, Heading, IconButton, Stack, Text 
 import { type Action, AddIcon, EditIcon, ErrorLine, navigate, useAction } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { ProjectId } from "../contract.ts";
+import { projectsByStatus } from "../domain/board-logic.ts";
 import { projectBrief } from "../domain/domain.ts";
 import { LIMITS, PROJECT_STATUSES, type Project, type ProjectStatus } from "../own.ts";
 import { AdrView } from "./adr-view.tsx";
@@ -73,7 +74,7 @@ export function ProjectsView() {
 	const text = useTexts();
 	const { projects } = useHub();
 	const [adding, setAdding] = useState(false);
-	const sorted = PROJECT_STATUSES.flatMap((status) => projects.filter((project) => project.status === status));
+	const sorted = projectsByStatus(projects);
 	return (
 		<Stack align="stretch" gap="large">
 			<Stack align="center" direction="row" gap="auto" wrap="wrap">
