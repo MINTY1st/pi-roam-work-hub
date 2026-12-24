@@ -1,6 +1,6 @@
 import { Button, ButtonLink, Chip, CopyButton } from "@earendil-works/elanor-react";
 import { ErrorLine, OpenInNewIcon, RefreshIcon, useAction, WarningIcon } from "@earendil-works/pi-roam/v1/web";
-import { isHttpsUrl } from "../domain/domain.ts";
+import { isHttpsUrl, isSessionId } from "../domain/domain.ts";
 import { prLinksOf } from "../domain/pr-sync.ts";
 import type { DevflowRun, PrSyncSnapshot } from "../own.ts";
 import { SessionLink, useHub, useTexts } from "./hub-kit.tsx";
@@ -98,41 +98,58 @@ type RunProps = { readonly run: DevflowRun };
 
 /** The same evidence immediately before the decision, wherever the gate is opened. */
 export function RunFacts({ run }: RunProps) {
-	const text = useTexts();
-	const { branch, baseBranch, repoKey, prSync } = run;
+	const { branch, prSync, sessionId } = run;
 	const pull = safePrUrl(run.prUrl);
-	const links = pull === null ? null : prLinksOf(pull);
+	const hasRows = branch !== "" || pull !== null || prSync?.status === "synced";
+	const hasSession = sessionId !== null && isSessionId(sessionId);
+	if (!hasRows && !hasSession) return null;
 	return (
 		<div className={factsStyle.strip} data-hub-run-facts="">
-			<dl aria-label={text("runFacts")}>
-				<div data-hub-fact="branch">
-					<dt>{text("factBranch")}</dt>
+			{hasRows ? <FactRows run={run} pull={pull} /> : null}
+			{hasSession || prSync !== null || pull !== null ? <FactsFoot run={run} canSync={pull !== null} /> : null}
+		</div>
+	);
+}
+
+function FactRows({ run, pull }: RunProps & { readonly pull: string | null }) {
+	const text = useTexts();
+	const { branch, prSync } = run;
+	const links = pull === null ? null : prLinksOf(pull);
+	return (
+		<dl aria-label={text("runFacts")}>
+			{branch === "" ? null : <BranchRow run={run} />}
+			{pull === null ? null : (
+				<div data-hub-fact="pr">
+					<dt>{text("factPr")}</dt>
 					<dd>
-						<code className={styles.branch}>
-							{baseBranch === null ? null : `${baseBranch} ← `}
-							{branch}
-						</code>
-						{repoKey === null ? null : <span className={styles.muted}>{repoKey}</span>}
-						<CopyFact label={text("copyBranch")} value={branch} />
+						{prSync === null ? null : <PrFacts prSync={prSync} part="pr" />}
+						<ExternalLink
+							href={links?.pull ?? pull}
+							label={links === null ? text("openPr") : text("openPrNumber", links.number)}
+						/>
+						{links === null ? null : <ExternalLink href={links.files} label={text("openDiff")} />}
+						<CopyFact label={text("copyPrUrl")} value={pull} />
 					</dd>
 				</div>
-				{pull === null ? null : (
-					<div data-hub-fact="pr">
-						<dt>{text("factPr")}</dt>
-						<dd>
-							{prSync === null ? null : <PrFacts prSync={prSync} part="pr" />}
-							<ExternalLink
-								href={links?.pull ?? pull}
-								label={links === null ? text("openPr") : text("openPrNumber", links.number)}
-							/>
-							{links === null ? null : <ExternalLink href={links.files} label={text("openDiff")} />}
-							<CopyFact label={text("copyPrUrl")} value={pull} />
-						</dd>
-					</div>
-				)}
-				{prSync?.status === "synced" ? <CheckRow prSync={prSync} checks={links?.checks} /> : null}
-			</dl>
-			<FactsFoot run={run} canSync={pull !== null} />
+			)}
+			{prSync?.status === "synced" ? <CheckRow prSync={prSync} checks={links?.checks} /> : null}
+		</dl>
+	);
+}
+
+function BranchRow({ run: { branch, baseBranch, repoKey } }: RunProps) {
+	const text = useTexts();
+	return (
+		<div data-hub-fact="branch">
+			<dt>{text("factBranch")}</dt>
+			<dd>
+				<code className={styles.branch}>
+					{baseBranch === null ? null : `${baseBranch} ← `}
+					{branch}
+				</code>
+				{repoKey === null ? null : <span className={styles.muted}>{repoKey}</span>}
+				<CopyFact label={text("copyBranch")} value={branch} />
+			</dd>
 		</div>
 	);
 }

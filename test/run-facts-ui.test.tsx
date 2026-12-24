@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { waitFor, within } from "@testing-library/dom";
 import type { DevflowRun, PrSyncSnapshot } from "../src/own.ts";
-import { aHub, aProject, aRun, aTask, closed, opened, RUN, task } from "./web-kit.tsx";
+import { aHub, aProject, aRun, aTask, closed, has, hub, opened, RUN, task } from "./web-kit.tsx";
 
 afterEach(closed);
 const FACTS = "[data-hub-run-facts]";
@@ -66,4 +66,40 @@ it("T238 immediately before approval the owner sees and can copy branch and PR, 
 	assert.match(strip.textContent ?? "", /Checked /);
 	assert.ok(within(strip).getByRole("button", { name: "Sync PR / CI" }));
 	assert.match(within(strip).getByRole("link", { name: "Open session" }).getAttribute("href") ?? "", /indexer/);
+});
+
+it("T239 missing evidence leaves no empty rows, unsafe URL, sync button or placeholder strip", async () => {
+	const bare = { branch: "", prSync: null, prUrl: null, sessionId: null };
+	await approval(atGate({ ...bare, prUrl }));
+	const strip = await beforeGate();
+	assert.equal(has('[data-hub-fact="branch"]'), false);
+	assert.equal(has('[data-hub-fact="ci"]'), false);
+	assert.equal(has('[data-hub-fact="pr"] [data-hub-pr-fact]'), false);
+	assert.doesNotMatch(strip.textContent ?? "", /Checked/);
+	for (const address of [null, "http://github.com/o/r/pull/1", "javascript:alert(1)"]) {
+		hub.set(snapshot(atGate({ ...bare, branch: "feature", baseBranch: null, prUrl: address })));
+		await waitFor(() => assert.equal(fact("branch")?.querySelector("code")?.textContent, "feature"));
+		assert.equal(has('[data-hub-fact="pr"]'), false);
+		assert.doesNotMatch(one(FACTS)?.textContent ?? "", /Sync PR/);
+	}
+	hub.set(snapshot(atGate({ ...bare, sessionId: "available" })));
+	await waitFor(() => assert.match(one(FACTS)?.textContent ?? "", /Open session/));
+	assert.equal(has("[data-hub-fact]"), false);
+	hub.set(snapshot(atGate(bare)));
+	await waitFor(() => assert.equal(has(FACTS), false));
+});
+
+it("T239 a failed sync explains why in the PR row and does not report a CI result", async () => {
+	const reasons = {
+		unavailable: "gh CLI unavailable",
+		unauthenticated: "gh CLI not signed in",
+		error: "PR sync failed",
+	};
+	await approval(atGate());
+	await beforeGate();
+	for (const status of ["unavailable", "unauthenticated", "error"] as const) {
+		hub.set(snapshot(atGate({ prSync: { ...prSync, status } })));
+		await waitFor(() => assert.equal(fact("pr")?.querySelector("[data-hub-pr-fact]")?.textContent, reasons[status]));
+		assert.equal(has('[data-hub-fact="ci"]'), false);
+	}
 });
