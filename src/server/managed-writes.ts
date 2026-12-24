@@ -5,7 +5,7 @@
 import { eq, forbidden, type PersonId, query, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { DevflowRunId, DispatchId, OperationId, TaskId } from "../contract.ts";
 import { decideGate, firstStageOf, firstStages, isActiveManagedRun, NOT_MANAGED } from "../domain/devflow-logic.ts";
-import { withoutGate } from "../domain/execution-logic.ts";
+import { targetColumnForManagedRun, withoutGate } from "../domain/execution-logic.ts";
 import {
 	DEFAULT_PIPELINE_PRESET,
 	type DevflowRun,
@@ -23,9 +23,10 @@ import {
 	type OperationRow,
 	runOf,
 	runRow,
+	taskOf,
 	withoutNulls,
 } from "./tables.ts";
-import { taskNamed } from "./task-writes.ts";
+import { allTasks, placeTask, taskNamed } from "./task-writes.ts";
 
 /** A request with the owner who made it: the server's own word, never the page's. */
 export interface Personal<Draft> {
@@ -38,8 +39,20 @@ export async function runNamed({ transaction, tables }: Write, runId: DevflowRun
 	return row === undefined ? refuse(`there is no pipeline run ${runId}`) : runOf(row);
 }
 
-/** Writes a managed run, and its state into the ledger with it. */
-export function putManaged({ transaction, tables, atMs }: Write, run: DevflowRun): void {
+/** Moves the task of a managed run on to the column that fits how far the run is, last there. */
+async function syncTaskColumn(write: Write, run: DevflowRun): Promise<void> {
+	if (run.taskId === null) return;
+	const row = await write.transaction.get(write.tables.tasks, { taskId: run.taskId as TaskId });
+	if (row === undefined) return;
+	const task = taskOf(row);
+	const column = targetColumnForManagedRun(run, task.column);
+	if (column !== undefined) placeTask(write, await allTasks(write), { ...task, column, updatedAtMs: write.atMs });
+}
+
+/** Writes a managed run, and with it its state into the ledger and its task's column. */
+export async function putManaged(write: Write, run: DevflowRun): Promise<void> {
+	const { transaction, tables, atMs } = write;
+	await syncTaskColumn(write, run);
 	transaction.put(tables.runs, runRow({ ...run, updatedAtMs: atMs }));
 	if (run.dispatchId === null) return;
 	const { executionState: status, externalRunId } = run;
@@ -95,8 +108,9 @@ type NewRun = Pick<
 	"projectId" | "title" | "preset" | "attempt" | "executionState" | "approvedGoal" | "repoKey" | "baseBranch"
 > & { readonly taskId: TaskId; readonly personId: PersonId; readonly briefId: string | null };
 
-/** Stores a new managed run and its entry in the ledger. */
-function addManagedRun({ transaction, tables, atMs }: Write, { personId, briefId, ...asked }: NewRun): DevflowRun {
+/** Stores a new managed run and its entry in the ledger, and moves its task. */
+async function addManagedRun(write: Write, { personId, briefId, ...asked }: NewRun): Promise<DevflowRun> {
+	const { transaction, tables, atMs } = write;
 	const runId = uuidv7() as DevflowRunId;
 	const dispatchId = uuidv7() as DispatchId;
 	const { preset, projectId, taskId, attempt, executionState, repoKey, baseBranch } = asked;
@@ -133,6 +147,7 @@ function addManagedRun({ transaction, tables, atMs }: Write, { personId, briefId
 		createdAtMs: atMs,
 		updatedAtMs: atMs,
 	});
+	await syncTaskColumn(write, run);
 	return run;
 }
 
@@ -161,7 +176,7 @@ export async function startManagedRun(
 		repoKey,
 		baseBranch,
 	} as const;
-	const run = addManagedRun(write, { ...asked, personId, briefId });
+	const run = await addManagedRun(write, { ...asked, personId, briefId });
 	ask(write, run, { operationId, kind: "start", ownerPersonId: personId });
 	return { runId: run.runId, dispatchId: run.dispatchId as DispatchId, attempt, executionState, deduplicated: false };
 }
@@ -208,7 +223,7 @@ export async function decideRunGate(write: Write, { personId, draft }: Personal<
 	const next = decideGate(run, decision, write.atMs, { personId, decisionId });
 	if (typeof next === "string") return refuse(next);
 	if (next === run) return null;
-	putManaged(write, next);
+	await putManaged(write, next);
 	ask(write, next, {
 		operationId,
 		kind: action === "approve" ? "approve_design" : "request_changes",
@@ -241,7 +256,7 @@ export async function stopManagedRun(write: Write, { personId, draft }: Personal
 	await cancelLeft(write, runId);
 	const isUnsent = run.executionState === "queued" || run.executionState === "awaiting_provider";
 	const next = withoutGate(run, isUnsent ? "stopped" : "stopping");
-	putManaged(write, next);
+	await putManaged(write, next);
 	const state = isUnsent ? "succeeded" : "pending";
 	ask(write, next, { operationId, kind: "stop", state, note: reason.trim(), ownerPersonId: personId });
 	return null;

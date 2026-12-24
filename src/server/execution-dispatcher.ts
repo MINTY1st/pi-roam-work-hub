@@ -351,7 +351,7 @@ export class ExecutionDispatcher {
 		await this.#write(context, async (write) => {
 			for (const { runId } of mislabeled) {
 				const row = await write.transaction.get(write.tables.runs, { runId });
-				if (row?.executionState === from) putManaged(write, { ...runOf(row), executionState: to });
+				if (row?.executionState === from) await putManaged(write, { ...runOf(row), executionState: to });
 			}
 		});
 	}
@@ -453,7 +453,7 @@ async function mark(write: Write, { operationId, kind, hubRunId: runId }: Operat
 	if (operation === undefined || row === undefined || !isUnsent(operation)) return false;
 	const attempts = operation.attempts + 1;
 	transaction.update(tables.operations, { operationId }, { state: "in_flight", attempts, updatedAtMs: atMs });
-	if (kind === "start") putManaged(write, { ...runOf(row), executionState: "dispatching" });
+	if (kind === "start") await putManaged(write, { ...runOf(row), executionState: "dispatching" });
 	return true;
 }
 
@@ -461,7 +461,7 @@ async function mark(write: Write, { operationId, kind, hubRunId: runId }: Operat
 async function store(write: Write, operation: OperationRow | undefined, settled: Settled): Promise<void> {
 	const { transaction, tables, atMs } = write;
 	const { state, run, lastError } = settled;
-	putManaged(write, run);
+	await putManaged(write, run);
 	if (operation !== undefined) {
 		const change = { state, updatedAtMs: atMs, ...(lastError === undefined ? {} : { lastError }) };
 		transaction.update(tables.operations, { operationId: operation.operationId }, change);
