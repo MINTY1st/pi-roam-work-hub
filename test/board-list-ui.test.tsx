@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { aHub, aProject, aTask, closed, has, opened } from "./web-kit.tsx";
+import styles from "../src/web/work-hub.module.css";
+import { aHub, aProject, aRun, aTask, closed, has, opened, PROJECT } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -62,4 +63,46 @@ it("T231 only the active board handles the Board / List command", async () => {
 	await closed();
 	await opened(sample, { address: "/", node: <p>Elsewhere</p> });
 	assert.equal(toggleCommand(), undefined);
+});
+
+it("T226 list rows keep the issue, deadline, moves and execution, naming projects only on the flat global board", async () => {
+	const run = aRun({
+		taskId: detailed.taskId,
+		managed: true,
+		executionState: "running",
+		prSync: {
+			status: "synced",
+			checkedAtMs: 1,
+			prState: "open",
+			isDraft: false,
+			ciStatus: "passing",
+			checksPassed: 1,
+			checksFailed: 0,
+			checksPending: 0,
+			checksTotal: 1,
+			mergeConflict: "unknown",
+		},
+	});
+	const page = await opened(aHub({ ...sample, devflows: [run] }));
+	await page.screen.findByText(detailed.title);
+	await chooseView("List");
+	assert.equal(textOf(`${first} [data-hub-issue-key]`), "TASK-1");
+	assert.equal(textOf(`${first} button[data-hub-task-open][aria-haspopup="dialog"]`), detailed.title);
+	assert.match(textOf(first), /High/);
+	assert.equal(textOf(`${first} .${styles.late}`), "Overdue since 2001-01-01");
+	for (const target of ["Backlog", "Review"])
+		assert.ok(has(`${first} button[aria-label="Move Task one to ${target}"]`));
+	for (const selector of ["[data-hub-execution-state]", "[data-hub-pr-fact]"]) {
+		assert.ok(has(`${first} ${selector}`));
+		assert.equal(has(`[data-hub-task="two"] ${selector}`), false);
+	}
+	assert.equal(has(`${first} [data-project-tone]`), false);
+	fireEvent.click(page.screen.getByRole("button", { name: "Flat" }));
+	await waitFor(() => assert.equal(textOf(`${first} [data-project-tone]`), "Search revamp"));
+	await closed();
+	const project = await opened(sample, { route: { view: "project", projectId: PROJECT, tab: "tasks" } });
+	await project.screen.findByText(detailed.title);
+	await chooseView("List");
+	assert.ok(has(`${first}[data-hub-row]`));
+	assert.equal(has(`${first} [data-project-tone]`), false);
 });
