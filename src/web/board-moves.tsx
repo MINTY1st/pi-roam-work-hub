@@ -1,10 +1,10 @@
 import { useCommand } from "@earendil-works/pi-roam/v1/web";
-import { createContext, type ReactNode, useRef } from "react";
+import { createContext, type KeyboardEvent, type ReactNode, useRef } from "react";
 import type { TaskId } from "../contract.ts";
 import { neighbourOf, type Position, type Step } from "../domain/board-moves.ts";
 import type { Task } from "../own.ts";
 import { NextTask, PreviousTask } from "./board-commands.ts";
-import { useHub } from "./hub-kit.tsx";
+import { useHub, useTexts } from "./hub-kit.tsx";
 
 export const BoardMovesContext = createContext({ dragging: null });
 
@@ -31,19 +31,45 @@ function focusTask(shown: readonly Target[], taskId: TaskId | undefined) {
 	target?.button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }
 
+const arrows = new Map<string, Step>([
+	["ArrowUp", "up"],
+	["ArrowDown", "down"],
+	["ArrowLeft", "left"],
+	["ArrowRight", "right"],
+]);
+
+function modified(event: Pick<KeyboardEvent, "shiftKey" | "ctrlKey" | "metaKey" | "altKey">) {
+	return event.shiftKey || event.ctrlKey || event.metaKey || event.altKey;
+}
+
+function arrowOf(event: KeyboardEvent): Step | undefined {
+	if (event.defaultPrevented || modified(event) || event.nativeEvent.isComposing || event.keyCode === 229) return;
+	if (!(event.target instanceof Element) || !event.target.matches(openButton)) return;
+	const direction = arrows.get(event.key);
+	if (event.target.closest("[data-hub-row]") && (direction === "left" || direction === "right")) return;
+	return direction;
+}
+
 export function BoardMoves({ children }: { readonly children: ReactNode }) {
-	const root = useRef<HTMLDivElement>(null);
+	const text = useTexts();
+	const root = useRef<HTMLFieldSetElement>(null);
 	const { tasks } = useHub();
 	const step = (direction: Step) => {
 		const shown = targetsOf(root.current, tasks);
 		const from = shown.find((row) => row.button === document.activeElement)?.taskId ?? null;
 		focusTask(shown, neighbourOf(shown, from, direction));
 	};
+	const onKeyDown = (event: KeyboardEvent) => {
+		const direction = arrowOf(event);
+		if (!direction) return;
+		event.preventDefault();
+		step(direction);
+	};
 	useCommand(NextTask, () => step("next"));
 	useCommand(PreviousTask, () => step("previous"));
 	return (
-		<div data-hub-board="" ref={root}>
+		<fieldset aria-label={text("board")} data-hub-board="" ref={root} onKeyDown={onKeyDown}>
 			{children}
-		</div>
+		</fieldset>
 	);
 }

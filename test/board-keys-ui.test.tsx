@@ -73,3 +73,42 @@ test("T202 j and k start at either end of the visible tasks and only move focus"
 	await onTask("three");
 	assert.deepEqual(hubCalls(page), []);
 });
+
+test("T203 only a task title consumes an unmodified arrow", async () => {
+	const page = await openBoard();
+	page.screen.getByRole("button", { name: "Move Task one to In progress" }).focus();
+	assert.equal(press("ArrowDown", "ArrowDown"), true);
+	press("j", "KeyJ");
+	await onTask("one");
+	for (const [key, name] of [
+		["ArrowDown", "two"],
+		["ArrowRight", "three"],
+		["ArrowLeft", "one"],
+		["ArrowDown", "two"],
+		["ArrowUp", "one"],
+	] as const) {
+		assert.equal(press(key, key), false, key);
+		await onTask(name);
+	}
+	assert.equal(press("ArrowDown", "ArrowDown", { shiftKey: true }), true);
+	assert.equal(press("ArrowDown", "ArrowDown", { isComposing: true }), true);
+	await onTask("one");
+});
+
+test("T204 Enter and Space open task details; Escape restores focus for the next j", async () => {
+	const page = await openBoard();
+	press("j", "KeyJ");
+	for (const key of ["{Enter}", " "]) {
+		await onTask("one");
+		await page.user.keyboard(key);
+		await waitFor(
+			() => assert.ok(document.querySelector('[data-hub-drawer="task"]')?.textContent?.includes("Task one")),
+			{ timeout: 800 },
+		);
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(!document.querySelector("[data-hub-drawer]")), { timeout: 800 });
+	}
+	await onTask("one");
+	press("j", "KeyJ");
+	await onTask("two");
+});
