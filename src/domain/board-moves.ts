@@ -1,5 +1,5 @@
 import type { TaskId } from "../contract.ts";
-import { TASK_COLUMNS, type TaskColumn } from "../own.ts";
+import { TASK_COLUMNS, TASK_PRIORITIES, type TaskColumn, type TaskPriority } from "../own.ts";
 
 export type Position = { readonly taskId: TaskId; readonly column: TaskColumn; readonly lane: string };
 export type Step = "next" | "previous" | "up" | "down" | "left" | "right";
@@ -25,4 +25,12 @@ function arrowTarget(shown: readonly Position[], current: Position, step: Step):
 		if (there.length) return (there[row] ?? there.at(-1))?.taskId;
 	}
 	return undefined;
+}
+
+export function adjacentColumn(column: TaskColumn, by: -1 | 1): TaskColumn | undefined {
+	return TASK_COLUMNS[TASK_COLUMNS.indexOf(column) + by];
+}
+
+export function steppedPriority(priority: TaskPriority, by: -1 | 1): TaskPriority {
+	return TASK_PRIORITIES.at(TASK_PRIORITIES.indexOf(priority) + by) ?? "low";
 }

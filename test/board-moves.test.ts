@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { neighbourOf, type Position } from "../src/domain/board-moves.ts";
+import { adjacentColumn, neighbourOf, type Position, steppedPriority } from "../src/domain/board-moves.ts";
+import { TASK_COLUMNS, TASK_PRIORITIES } from "../src/own.ts";
 import { task } from "./hub-data.ts";
 
 const shown: Position[] = [
@@ -33,4 +34,23 @@ test("T194 arrows stay in the lane, skipping empty columns and clamping the row"
 	const expanded = [...shown, { taskId: task("six"), lane: "first", column: "review" } as const];
 	assert.equal(neighbourOf(expanded, task("two"), "right"), "six");
 	assert.equal(neighbourOf(expanded, task("six"), "left"), "two");
+});
+
+test("T195 columns stop at the edges but priorities wrap both ways", () => {
+	assert.deepEqual(
+		TASK_COLUMNS.map((column) => adjacentColumn(column, 1)),
+		["in_progress", "review", "done", undefined],
+	);
+	assert.deepEqual(
+		TASK_COLUMNS.map((column) => adjacentColumn(column, -1)),
+		[undefined, "backlog", "in_progress", "review"],
+	);
+	assert.deepEqual(
+		TASK_PRIORITIES.map((priority) => steppedPriority(priority, 1)),
+		["medium", "high", "urgent", "low"],
+	);
+	assert.deepEqual(
+		TASK_PRIORITIES.map((priority) => steppedPriority(priority, -1)),
+		["urgent", "low", "medium", "high"],
+	);
 });
