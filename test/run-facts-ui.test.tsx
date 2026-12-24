@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { waitFor, within } from "@testing-library/dom";
+import { prLinksOf } from "../src/domain/pr-sync.ts";
 import type { DevflowRun, PrSyncSnapshot } from "../src/own.ts";
 import { aHub, aProject, aRun, aTask, closed, has, hub, opened, RUN, task } from "./web-kit.tsx";
 
@@ -76,9 +77,10 @@ it("T239 missing evidence leaves no empty rows, unsafe URL, sync button or place
 	assert.equal(has('[data-hub-fact="ci"]'), false);
 	assert.equal(has('[data-hub-fact="pr"] [data-hub-pr-fact]'), false);
 	assert.doesNotMatch(strip.textContent ?? "", /Checked/);
-	for (const address of [null, "http://github.com/o/r/pull/1", "javascript:alert(1)"]) {
-		hub.set(snapshot(atGate({ ...bare, branch: "feature", baseBranch: null, prUrl: address })));
-		await waitFor(() => assert.equal(fact("branch")?.querySelector("code")?.textContent, "feature"));
+	for (const [index, address] of [null, "http://github.com/o/r/pull/1", "javascript:alert(1)"].entries()) {
+		const branch = `feature-${index}`;
+		hub.set(snapshot(atGate({ ...bare, branch, baseBranch: null, prUrl: address })));
+		await waitFor(() => assert.equal(fact("branch")?.querySelector("code")?.textContent, branch));
 		assert.equal(has('[data-hub-fact="pr"]'), false);
 		assert.doesNotMatch(one(FACTS)?.textContent ?? "", /Sync PR/);
 	}
@@ -102,4 +104,24 @@ it("T239 a failed sync explains why in the PR row and does not report a CI resul
 		await waitFor(() => assert.equal(fact("pr")?.querySelector("[data-hub-pr-fact]")?.textContent, reasons[status]));
 		assert.equal(has('[data-hub-fact="ci"]'), false);
 	}
+});
+
+it("T240 only GitHub PRs get canonical diff and check links; all outside links are isolated", async () => {
+	const other = "https://git.example.org/o/r/pull/12";
+	await approval(atGate({ prUrl: other }));
+	const strip = await beforeGate();
+	const external = () => Array.from(strip.querySelectorAll<HTMLAnchorElement>('a[href^="https:"]'));
+	const addresses = () =>
+		external().map((link) => {
+			assert.equal(link.target, "_blank");
+			assert.equal(link.rel, "noopener noreferrer");
+			return link.href;
+		});
+	assert.deepEqual(addresses(), [other]);
+	assert.equal(within(strip).getByRole("link", { name: "Open pull request" }).getAttribute("href"), other);
+	const address = `${prUrl}/`;
+	const links = prLinksOf(address);
+	assert.ok(links);
+	hub.set(snapshot(atGate({ prUrl: address })));
+	await waitFor(() => assert.deepEqual(addresses(), [links.pull, links.files, links.checks]));
 });
