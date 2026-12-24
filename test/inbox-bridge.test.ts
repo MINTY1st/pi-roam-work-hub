@@ -31,7 +31,7 @@ import {
 	WorkHubRemote,
 } from "../src/own.ts";
 import { OWNER, Provider, withFile, withHub } from "./execution-kit.ts";
-import { pluginCopy, providerPlugin } from "./plugin-copy.ts";
+import { pluginCopy, providerPlugin, quicken } from "./plugin-copy.ts";
 
 const PATIENCE_MS = 8_000;
 
@@ -156,17 +156,11 @@ it("T146 takes the decision that the owner makes in Pi Roam's inbox, and a decli
 	assert.deepEqual(server.errors, []);
 });
 
-/** How often the hub asks its provider: too seldom for a test, so its copy of the plugin asks sooner. */
-const PACE = "const EVERY_MS = 15_000;";
-
 /** A managed run of `who` at the gate that a provider opened, which reports `more` of it. */
 async function managedGate({ more = {}, who = async () => owner } = {}) {
 	await server.close(context);
 	const [hubCopy = assert.fail("no plugin")] = plugins;
-	const dispatcher = join(hubCopy, "src/server/execution-dispatcher.ts");
-	const source = await readFile(dispatcher, "utf8");
-	assert.ok(source.includes(PACE));
-	await writeFile(dispatcher, source.replace(PACE, "const EVERY_MS = 50;"));
+	await quicken(hubCopy);
 	plugins.push(await providerPlugin(hubCopy, more));
 	await startServer();
 	const starter = await who();

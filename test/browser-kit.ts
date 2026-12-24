@@ -1,8 +1,10 @@
 // The hub in Chromium on a real server, for the browser tests: opening it, finding one's way, and what must hold there.
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until } from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type OpenedPage,
 	openPage,
@@ -13,7 +15,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { WorkHubRemote } from "../src/own.ts";
-import { pluginCopy, providerPlugin } from "./plugin-copy.ts";
+import { pluginCopy, providerPlugin, quicken } from "./plugin-copy.ts";
 
 /** Keeps the page's sockets, so a test can cut them. */
 const KEEP_SOCKETS = `
@@ -42,10 +44,14 @@ const namedOwner: typeof owner = async (server, given) => {
 	return owner(server, given);
 };
 
-/** Opens the chat, with the hub installed and, when asked, a provider that executes its managed runs. */
-export async function opened(viewport: Viewport, { withProvider = false } = {}): Promise<OpenedPage> {
+/**
+ * Opens the chat, with the hub installed and, when asked, a provider that executes its managed runs, which `isQuick`
+ * has it asked at once instead of at the hub's own pace.
+ */
+export async function opened(viewport: Viewport, { withProvider = false, isQuick = false } = {}): Promise<OpenedPage> {
 	const hub = await pluginCopy();
 	plugins = [hub];
+	if (isQuick) await quicken(hub);
 	if (withProvider) plugins.push(await providerPlugin(hub));
 	const started = await openPage({ plugins, as: namedOwner, viewport }, context);
 	page = started;
@@ -53,6 +59,37 @@ export async function opened(viewport: Viewport, { withProvider = false } = {}):
 	await started.open("/");
 	await started.browser.wait(`document.querySelector('${ENTRY}')`);
 	return started;
+}
+
+/** What the provider was asked, in order. */
+export async function providerCalls(): Promise<string[]> {
+	const [, provider = assert.fail("no provider")] = plugins;
+	return (await readFile(join(provider, "calls"), "utf8")).trim().split("\n");
+}
+
+/** A session of the owner's, made as the page's own "New session" does. */
+export async function sessionOn({ server, as }: OpenedPage, name: string): Promise<SessionId> {
+	return server.host.root(async (within) => {
+		const things = await within.get(Things, {});
+		const { workspace } = await makeWorkspace(
+			things,
+			SessionWorkspace,
+			{
+				workspace: await things.pi({}, within),
+				name,
+				input: { model: null, location: null },
+				by: { kind: "person", person: as.person },
+			},
+			within,
+		);
+		return sessionOf(workspace);
+	}, context);
+}
+
+/** Opens the session's chat in the coding app. */
+export async function openSession(started: OpenedPage, session: SessionId): Promise<void> {
+	const pi = await started.server.host.root(async (within) => (await within.get(Things, {})).pi({}, within), context);
+	await started.open(`/w/${pi}/${session}?app=pi.coding.app`);
 }
 
 /** The hub as another page of the same owner holds it. */

@@ -1,7 +1,8 @@
 // The plugin as it is installed: its files without this repository's `node_modules`. A server can't load the repository
 // itself, as Pi Roam's own plugins lie inside it there, and plugins never lie inside one another. A test may edit it.
 
-import { cp, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,16 @@ export async function pluginCopy(): Promise<string> {
 	const folder = await mkdtemp(join(tmpdir(), "work-hub-plugin-"));
 	await cp(ROOT, folder, { recursive: true, filter: (source) => !LEFT_OUT.has(basename(source)) });
 	return folder;
+}
+
+const PACE = "const EVERY_MS = 15_000;";
+
+/** Makes the copy at `hub` ask its providers often enough for a test to wait for what they say. */
+export async function quicken(hub: string): Promise<void> {
+	const dispatcher = join(hub, "src/server/execution-dispatcher.ts");
+	const source = await readFile(dispatcher, "utf8");
+	assert.ok(source.includes(PACE));
+	await writeFile(dispatcher, source.replace(PACE, "const EVERY_MS = 50;"));
 }
 
 /**
