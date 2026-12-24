@@ -748,3 +748,227 @@
 	min-inline-size: 0;
 	overflow-wrap: anywhere;
 }
+
+/* The skin */
+
+.appearance {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	margin-block-start: auto;
+	padding: 0.5rem;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.appearanceNote {
+	color: var(--semantic-color-text-secondary);
+}
+
+.appearanceOptions {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+}
+
+.appearanceOptions button {
+	justify-content: flex-start;
+	min-block-size: 2rem;
+	padding-inline: 0.375rem;
+	font: inherit;
+}
+
+.appearanceOptions button::after {
+	inset: 0;
+}
+
+.columnMark {
+	display: none;
+}
+
+@supports (color: light-dark(currentColor, transparent)) {
+	.app[data-hub-skin] {
+		background: var(--wh-canvas);
+	}
+
+	[data-hub-skin] .navigation {
+		border-color: var(--wh-line);
+		background: var(--wh-shell);
+	}
+
+	[data-hub-skin] .navigation :is(.hubLink, .backToChat) {
+		border-radius: 0.375rem;
+		color: var(--wh-secondary);
+	}
+
+	[data-hub-skin] .navigation [aria-current="page"].hubLink {
+		--semantic-color-background-fill-secondary: var(--wh-selected);
+		background: var(--wh-selected);
+		color: var(--wh-text);
+		font-weight: 500;
+	}
+
+	[data-hub-skin] .attentionStrip {
+		border: 1px solid transparent;
+		border-block-end-color: var(--wh-line);
+		border-radius: 0;
+		background: transparent;
+	}
+
+	@media (width >= 48rem) {
+		[data-hub-skin] .navigation {
+			padding: 0.5rem;
+		}
+
+		[data-hub-skin] .navigation,
+		[data-hub-skin] .navigation > .views {
+			gap: 0.125rem;
+		}
+
+		[data-hub-skin] .navigation :is(.hubLink, .backToChat) {
+			min-block-size: 2rem;
+			padding-block: 0;
+			font: var(--semantic-typography-ui-secondary);
+		}
+
+		[data-hub-skin] .navigation svg {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+
+		[data-hub-skin] .content {
+			padding: 0.75rem 1rem;
+		}
+
+		[data-hub-skin] .content :is(h1, h2) {
+			font: 600 1rem / 1.5rem var(--wh-font-ui);
+		}
+
+		[data-hub-skin] .content h3 {
+			font: 600 0.875rem / 1.25rem var(--wh-font-ui);
+		}
+
+		[data-hub-skin] .toolbar > button {
+			min-block-size: 2rem;
+		}
+	}
+
+	[data-hub-skin] .board {
+		gap: 0.75rem;
+	}
+
+	@media (width >= 90rem) {
+		[data-hub-skin] .board {
+			gap: 1.25rem;
+		}
+	}
+
+	[data-hub-skin] .swimlane {
+		padding: 0.5rem 0 0;
+		border: none;
+		border-block-start: 1px solid var(--wh-line);
+		border-radius: 0;
+		background: transparent;
+	}
+
+	[data-hub-skin] .swimlane > .line {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: var(--semantic-number-layer-raised);
+		min-block-size: 2rem;
+		background: var(--wh-canvas);
+	}
+
+	[data-hub-skin] .column {
+		gap: 0.5rem;
+		padding: 0;
+		border: 1px solid transparent;
+		background: transparent;
+	}
+
+	[data-hub-skin] .column > h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	@media (width >= 48rem) {
+		[data-hub-skin] .content .column > h2 {
+			font: 500 0.8125rem / 1.25rem var(--wh-font-ui);
+		}
+	}
+
+	[data-hub-skin] .columnMark {
+		display: inline-block;
+		box-sizing: border-box;
+		inline-size: 0.75rem;
+		block-size: 0.75rem;
+		flex: none;
+		border: 1.5px solid var(--wh-muted);
+		border-radius: var(--semantic-dimension-radius-full);
+	}
+
+	[data-hub-skin] [data-hub-column="in_progress"] .columnMark {
+		--wh-half: linear-gradient(to right, var(--wh-link) 50%, transparent 50%);
+		border-color: var(--wh-link);
+		background: var(--wh-half);
+	}
+
+	[data-hub-skin] [data-hub-column="review"] .columnMark {
+		--wh-review: conic-gradient(var(--wh-warning) 75%, transparent 75%);
+		border-color: var(--wh-warning);
+		background: var(--wh-review);
+	}
+
+	[data-hub-skin] [data-hub-column="done"] .columnMark {
+		border-color: var(--wh-positive);
+		background: var(--wh-positive);
+	}
+
+	[data-hub-skin] .taskCard {
+		--semantic-color-background-surface: var(--wh-card);
+		gap: 0.375rem;
+		padding: 0.625rem 0.75rem;
+		border: 1px solid var(--wh-line);
+		border-radius: 0.5rem;
+		background: var(--wh-card);
+		box-shadow: none;
+	}
+
+	@media (hover: hover) {
+		[data-hub-skin] .taskCard:hover {
+			border-color: var(--wh-line-strong);
+			background: var(--wh-card-hover);
+		}
+	}
+
+	[data-hub-skin] .taskCard:focus-within {
+		outline: 2px solid var(--wh-focus);
+		outline-offset: -1px;
+	}
+
+	[data-hub-skin] .taskCard .line > [data-variant] {
+		block-size: 1.25rem;
+		border-radius: 0.25rem;
+		margin-block: 0;
+	}
+
+	[data-hub-skin] .taskMoves button {
+		min-inline-size: 1.5rem;
+		min-block-size: 1.5rem;
+	}
+
+	@media (width >= 48rem) {
+		[data-hub-skin] .taskCard .cardTitle {
+			font: 500 0.875rem / 1.25rem var(--wh-font-ui);
+		}
+
+		[data-hub-skin] .issueKey,
+		[data-hub-skin] .taskMeta,
+		[data-hub-skin] .taskCard > .line,
+		[data-hub-skin] [data-hub-approvals] {
+			font-size: 0.75rem;
+			line-height: 1rem;
+		}
+	}
+}
