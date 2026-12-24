@@ -14,6 +14,7 @@ import {
 	type GateDecisionDraft,
 	WorkHubRemote,
 } from "../own.ts";
+import { hubSkin, useAppearance } from "./appearance.tsx";
 import { Gate } from "./gate-form.tsx";
 import { HubContext, HubLink, useHub, useOwnedHub, useTexts } from "./hub-kit.tsx";
 import styles from "./work-hub.module.css";
@@ -34,10 +35,11 @@ export function GateApprovalDescription({ input }: { readonly input: GateApprova
 }
 
 export function GateApprovalForm(props: GateApprovalFormProps) {
+	const [mode] = useAppearance();
 	const text = useTexts();
 	const { input, status } = props;
 	return (
-		<div className={styles.gateRequest} data-hub-gate-request={status}>
+		<div className={styles.gateRequest} data-hub-gate-request={status} data-hub-skin={hubSkin(mode)}>
 			<div className={styles.line}>
 				<strong>
 					<GateApprovalDescription input={input} />

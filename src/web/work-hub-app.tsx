@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useEffect } from "react";
+import { AppearanceSwitch, hubSkin, useAppearance } from "./appearance.tsx";
 import { BoardView } from "./board-view.tsx";
 import { DevflowView } from "./devflow-view.tsx";
 import { HandoffDrawer } from "./handoff-drawer.tsx";
@@ -49,6 +50,7 @@ export function WorkHubAppView({ route, focus }: AppProps<WorkHubRoute>) {
 }
 
 function Shell({ route }: { readonly route: WorkHubRoute }) {
+	const [mode] = useAppearance();
 	const text = useTexts();
 	const { open, onOpenChange } = usePopup();
 	const isAtHandoff = route.view === "board" && route.handoff === true;
@@ -58,7 +60,7 @@ function Shell({ route }: { readonly route: WorkHubRoute }) {
 	};
 	return (
 		<HandoffContext value={() => onOpenChange(true)}>
-			<div className={styles.app}>
+			<div className={styles.app} data-hub-skin={hubSkin(mode)}>
 				<TitleBarTitle icon={<ViewColumn2Icon />} title={text("title")} />
 				<Navigation route={route} />
 				<main className={styles.content}>
@@ -107,6 +109,7 @@ function Navigation({ route }: { readonly route: WorkHubRoute }) {
 					/>
 				)}
 			</div>
+			<AppearanceSwitch />
 		</nav>
 	);
 }

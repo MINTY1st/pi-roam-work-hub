@@ -227,7 +227,7 @@ it("T072 other plugins import the contract at the same name, and the package is 
 	assert.equal(contract.WORK_HUB_SWITCHES.length, 6);
 	assert.deepEqual(manifest.files, ["src", ...PUBLISHED_BESIDE]);
 	const published = packed();
-	assert.equal(published.filter((path) => path.startsWith("src/")).length, 57);
+	assert.equal(published.filter((path) => path.startsWith("src/")).length, 59);
 	assert.deepEqual(published.toSorted(), everythingPublished());
 	assert.deepEqual(
 		published.filter((path) => /^(?:docs|test|scripts|\.github)\//.test(path)),
@@ -254,7 +254,7 @@ it("T138 the README names every setting and the providers' contract, and no view
 });
 
 it("T156 the README tells of the hub beside the chat, Pi Roam's inbox and the column that follows a run", () => {
-	assert.equal(manifest.version, "0.4.0");
+	assert.equal(manifest.version, "0.5.0");
 	const [, has = ""] = read("README.md").split("\n## What it has\n");
 	const [features = ""] = has.split("\n## ");
 	assert.match(features, /\n- \*\*Beside the chat\.\*\* [^\n]*Add a view/);
@@ -323,7 +323,7 @@ it("T074 no layer imports what is not its own to: the rules nothing else, and no
 	] as const;
 	for (const [path, text] of wrong) assert.equal(trespasses(path, text).length, 1, `${path}: ${text}`);
 	const sources = filesUnder("src").filter((path) => /\.tsx?$/.test(path));
-	assert.equal(sources.length, 56);
+	assert.equal(sources.length, 57);
 	assert.deepEqual(
 		sources.flatMap((path) => trespasses(path, read(path))),
 		[],
@@ -340,4 +340,56 @@ it("T113 the hub's styles name no color of their own, only the design system's",
 		colors.filter((value) => !/^(?:var\(--|none$|inherit$|transparent$)/.test(value ?? "")),
 		[],
 	);
+});
+
+const paletteSheet = "src/web/appearance.module.css";
+const skinSheet = read(paletteSheet);
+
+function luminance(hex: string) {
+	const linear = (start: number) => {
+		const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+		return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * linear(0) + 0.7152 * linear(2) + 0.0722 * linear(4);
+}
+
+it("T170 the palette meets text and input contrast in both schemes", () => {
+	const palette = new Map(
+		[...skinSheet.matchAll(/--wh-([\w-]+):\s*light-dark\(#([\da-f]{6}),\s*#([\da-f]{6})\)/gi)].map(
+			([, name, light, dark]) => [name, [light, dark]],
+		),
+	);
+	function contrasts(foregrounds: string[], backgrounds: string[], minimum = 4.5) {
+		for (const index of [0, 1])
+			for (const foreground of foregrounds)
+				for (const background of backgrounds) {
+					const text = palette.get(foreground)?.[index];
+					const surface = palette.get(background)?.[index];
+					assert.ok(text && surface, `${foreground} on ${background}`);
+					const first = luminance(text) + 0.05;
+					const second = luminance(surface) + 0.05;
+					const ratio = Math.max(first, second) / Math.min(first, second);
+					assert.ok(ratio >= minimum, `${foreground} #${text} on ${background} #${surface}: ${ratio}`);
+				}
+	}
+	const surfaces = ["card", "raised", "canvas"];
+	contrasts(["text", "secondary", "muted", "link"], [...surfaces, "shell"]);
+	contrasts(["on-action"], ["action", "action-hover", "action-active"]);
+	contrasts(["positive", "warning", "negative"], surfaces);
+	contrasts(["line-input"], ["raised", "canvas"], 3);
+});
+
+it("T169 release 0.5.0 adds just the appearance module and stylesheet to the published sources", () => {
+	const lock = JSON.parse(read("package-lock.json"));
+	assert.deepEqual(
+		[manifest.version, lock.version, lock.packages[""].version, JSON.parse(read("plugin.json")).version],
+		Array(4).fill("0.5.0"),
+	);
+	assert.match(read("CHANGELOG.md"), /^## \[0\.5\.0\]/m);
+	const sources = filesUnder("src");
+	assert.deepEqual(sources.filter((path) => path.includes("/appearance.")).sort(), [
+		paletteSheet,
+		"src/web/appearance.tsx",
+	]);
+	assert.deepEqual([sources.length, sources.filter((path) => /\.tsx?$/.test(path)).length], [59, 57]);
 });

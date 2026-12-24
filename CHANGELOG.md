@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0] - 2026-12-25
+
+### Added
+
+- A light and dark skin for Pi Roam and Work Hub, with a quieter rail and tab strip, rounded composer, compact board, detail drawers and approval cards. Choose **All of Pi Roam**, **Work Hub only** or **Standard** from the hub's navigation, or cycle through them with **Work Hub: Switch appearance**.
+
+### Changed
+
+- Owners start with **All of Pi Roam**, including after an upgrade. Choose **Standard** to restore the old look. Other people's pages are unchanged. There is no server data migration.
+
+### Limitations
+
+- The choice is per person on this device. If browser storage is unavailable, it lasts for the page only. In **Work Hub only**, menus outside the hub keep Pi Roam's styling. The plugin registers the answer footer replacement in every mode, delegating to Pi Roam outside **All of Pi Roam**.
+
 ## [0.4.0] - 2026-12-24
 
 **Back up Pi Roam's data directory before you update.** This version adds a table to the hub's store, for the requests it raises in Pi Roam's Inbox, and Pi Roam has no rollback for a plugin's data.

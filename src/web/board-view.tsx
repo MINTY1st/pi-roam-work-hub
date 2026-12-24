@@ -306,6 +306,7 @@ export function Column({ column, tasks, cardOf }: ColumnProps) {
 	return (
 		<section aria-label={text("column", column)} className={styles.column} data-hub-column={column}>
 			<Heading level={2} size={5}>
+				<span aria-hidden="true" className={styles.columnMark} />
 				{text("columnCount", column, tasks.length)}
 			</Heading>
 			{tasks.length === 0 ? <Text className={styles.muted}>{text("noTasks")}</Text> : null}
