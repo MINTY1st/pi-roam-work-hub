@@ -8,7 +8,9 @@ import {
 	type PointerEvent,
 	type ReactNode,
 	type RefObject,
+	useCallback,
 	useContext,
+	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -59,10 +61,48 @@ function dropTarget(root: BoardRoot, task: Task, event: PointerEvent) {
 	if (column) return dropColumnOf(task, { column, lane: laneOf(hit) });
 }
 
+function useCancelDrag(root: BoardRoot, candidate: RefObject<Candidate | null>, clear: (value: null) => void) {
+	const cancel = useCallback(() => {
+		const active = candidate.current;
+		if (!active) return false;
+		candidate.current = null;
+		if (root.current?.hasPointerCapture(active.pointerId)) root.current.releasePointerCapture(active.pointerId);
+		clear(null);
+		return true;
+	}, [candidate, clear, root]);
+	useEffect(() => {
+		window.addEventListener("blur", cancel);
+		return () => window.removeEventListener("blur", cancel);
+	}, [cancel]);
+	return cancel;
+}
+
+/** A browser can synthesize a click on release. Do not mask a later click when it doesn't. */
+function useTrailingClick() {
+	const skipClick = useRef(false);
+	const suppress = () => {
+		skipClick.current = true;
+		window.setTimeout(() => {
+			skipClick.current = false;
+		}, 0);
+	};
+	const onClickCapture = (event: MouseEvent) => {
+		if (!skipClick.current) return;
+		skipClick.current = false;
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	return { suppress, onClickCapture };
+}
+
 function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges>) {
 	const candidate = useRef<Candidate | null>(null);
-	const skipClick = useRef(false);
+	const { suppress, onClickCapture } = useTrailingClick();
 	const [dragging, setDragging] = useState<Drag | null>(null);
+	const cancel = useCancelDrag(root, candidate, setDragging);
+	const abandon = (event: PointerEvent) => {
+		if (candidate.current?.pointerId === event.pointerId) cancel();
+	};
 	const start = (task: Task, event: PointerEvent) => {
 		const { currentTarget, pointerId, clientX: startX, clientY: startY } = event;
 		const issue = currentTarget.querySelector("[data-hub-issue-key]")?.textContent ?? "";
@@ -84,21 +124,19 @@ function useCardDrag(root: BoardRoot, changes: ReturnType<typeof useBoardChanges
 		candidate.current = null;
 		if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
 		setDragging(null);
-		skipClick.current = true;
-		window.setTimeout(() => {
-			skipClick.current = false;
-		}, 0);
+		suppress();
 		const column = dropTarget(root, active.task, event);
 		if (column) void changes.send(active.task, { column });
 	};
-	const onClickCapture = (event: MouseEvent) => {
-		if (!skipClick.current) return;
-		skipClick.current = false;
-		event.preventDefault();
-		event.stopPropagation();
-	};
 	const moves = { start, dragging, pendingId: changes.pendingId };
-	return { moves, events: { onPointerMove, onPointerUp, onClickCapture } };
+	const events = {
+		onPointerMove,
+		onPointerUp,
+		onClickCapture,
+		onLostPointerCapture: abandon,
+		onPointerCancel: abandon,
+	};
+	return { moves, events, cancel };
 }
 
 function DragChip({ drag }: { readonly drag: Drag }) {
@@ -232,13 +270,17 @@ export function BoardMoves({ children }: { readonly children: ReactNode }) {
 	const { tasks } = useHub();
 	const changes = useBoardChanges(root);
 	const focus = useMoveKeys(changes);
-	const { moves, events } = useCardDrag(root, changes);
+	const { moves, events, cancel } = useCardDrag(root, changes);
 	const step = (direction: Step) => {
 		const shown = targetsOf(root.current, tasks);
 		const from = shown.find((row) => row.button === document.activeElement)?.taskId ?? null;
 		focusTask(shown, neighbourOf(shown, from, direction));
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
+		if (event.key === "Escape" && cancel()) {
+			event.preventDefault();
+			return;
+		}
 		const direction = arrowOf(event);
 		if (!direction) return;
 		event.preventDefault();

@@ -88,3 +88,22 @@ test("T219 same-column, outside and foreign-lane drops change nothing", async ()
 		assert.deepEqual(hubCalls(page), []);
 	}
 });
+
+test("T220 Escape, pointer cancellation, capture loss and blur abandon only the current gesture", async () => {
+	const page = await board();
+	for (const cancel of [
+		() => fireEvent.keyDown(element(title), { key: "Escape", code: "Escape" }),
+		() => fireEvent.pointerCancel(element(title), mouse),
+		() => fireEvent.lostPointerCapture(element(title), mouse),
+		() => fireEvent.blur(window),
+	]) {
+		lift(column("review"));
+		await settled(() => assert.ok(has(gesture)));
+		cancel();
+		await settled(() => assert.equal(has(gesture), false));
+		drop();
+		assert.deepEqual(hubCalls(page), []);
+	}
+	await page.user.click(element(title));
+	await settled(() => assert.ok(openedDrawer()));
+});
