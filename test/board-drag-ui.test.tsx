@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import type { ProjectId } from "../src/contract.ts";
 import { aHub, aProject, aTask, closed, has, hubCalls, opened } from "./web-kit.tsx";
 
 afterEach(closed);
@@ -68,4 +69,22 @@ test("T218 drop writes only task and column, clears the preview and consumes one
 	await settled(() => assert.match(element("[data-hub-board-status]").textContent, /Task one.*Review/));
 	fireEvent.click(element(title));
 	await settled(() => assert.ok(openedDrawer()));
+});
+
+test("T219 same-column, outside and foreign-lane drops change nothing", async () => {
+	const projectId = "second" as ProjectId;
+	const page = await board(
+		aHub({
+			projects: [aProject(), aProject({ projectId, title: "Second" })],
+			tasks: [aTask("one"), aTask("two", { projectId })],
+		}),
+	);
+	for (const destination of [column("backlog"), null, `[data-hub-swimlane="second"] ${column("review")}`]) {
+		lift(destination);
+		await settled(() => assert.ok(has(gesture)));
+		assert.equal(has('[data-hub-drop="over"]'), false);
+		drop();
+		await settled(() => assert.equal(has(gesture), false));
+		assert.deepEqual(hubCalls(page), []);
+	}
 });
