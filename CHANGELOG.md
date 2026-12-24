@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.3.0] - 2026-12-24
+
+**Back up Pi Roam's data directory before you update.** This version adds fields to the stored pipeline runs, and 0.2 can't open them after that.
+
+### Added
+
+- Managed pipelines: an owner starts one from a Backlog task, then approves its design or plan, requests changes, or stops it. Only an owner can. Agents can't change or delete a managed run, or its task while the run is at work. An execution provider does the work, and Work Hub ships none.
+- Provider plugins register in `WorkHubExecutionProviders`, from the new export `@minty1st/pi-roam-work-hub/contract/server`.
+- An optional Markdown mirror: set `PI_ROAM_WORK_HUB_MIRROR_ROOT`, and the hub keeps a copy of itself in `.pi-roam/work-hub/` below that folder. The hub never reads it back.
+- A run with a GitHub pull request shows its state, its checks and whether it conflicts. The host's `gh` reads them in the background, and the hub works without it. `PI_ROAM_WORK_HUB_DISABLE_GH_SYNC=1` turns this off, and `PI_ROAM_WORK_HUB_GH_HOSTS` allows more hosts than `github.com`.
+- The board groups tasks in a lane per project, and each task has a short key.
+
+### Changed
+
+- Three screens instead of six: Board, Projects and Approvals. The hub opens on the board, and brief intake is a drawer on the Board and on Projects.
+- Tasks and specs open their details in a drawer on the right. Cards are thinner, and their surfaces and status colors come from Pi Roam's design tokens.
+- Projects are a list with progress, search and a status filter.
+- Approvals show one stage's record at a time, below the run's steps.
+
+### Removed
+
+- The Overview, the timeline and the diagram view. Diagrams stay stored, and agents can still read and write them.
+
 ## [0.2.1] - 2026-12-24
 
 ### Added
