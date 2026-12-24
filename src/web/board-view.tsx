@@ -221,7 +221,7 @@ type ColumnsProps = {
 	readonly cardOf: CardOf;
 };
 
-const inColumn = (tasks: readonly Task[], column: TaskColumn) =>
+export const inColumn = (tasks: readonly Task[], column: TaskColumn) =>
 	tasks.filter((task) => task.column === column).toSorted((left, right) => left.order - right.order);
 
 function Columns({ tasks, columns, cardOf }: ColumnsProps) {
@@ -277,8 +277,8 @@ type ColumnSwitchProps = {
 	readonly onChoose: (column: TaskColumn) => void;
 };
 
-/** Picks the one column that a phone shows. */
-function ColumnSwitch({ tasks, chosen, onChoose }: ColumnSwitchProps) {
+/** Picks the one column that a narrow place shows. */
+export function ColumnSwitch({ tasks, chosen, onChoose }: ColumnSwitchProps) {
 	const text = useTexts();
 	return (
 		<div className={styles.scrollRow}>
@@ -301,7 +301,7 @@ function ColumnSwitch({ tasks, chosen, onChoose }: ColumnSwitchProps) {
 
 type ColumnProps = { readonly tasks: readonly Task[]; readonly column: TaskColumn; readonly cardOf: CardOf };
 
-function Column({ column, tasks, cardOf }: ColumnProps) {
+export function Column({ column, tasks, cardOf }: ColumnProps) {
 	const text = useTexts();
 	return (
 		<section aria-label={text("column", column)} className={styles.column} data-hub-column={column}>

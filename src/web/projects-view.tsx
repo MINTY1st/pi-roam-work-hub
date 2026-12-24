@@ -15,7 +15,7 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import { type Action, AddIcon, EditIcon, ErrorLine, navigate, useAction } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { projectProgressOf, projectsByStatus } from "../domain/board-logic.ts";
 import { projectBrief } from "../domain/domain.ts";
@@ -53,8 +53,14 @@ function ProjectChip({ status }: { readonly status: ProjectStatus }) {
 	);
 }
 
+type ProjectCardProps = {
+	readonly project: Project;
+	/** What the place adds at its end. */
+	readonly children?: ReactNode;
+};
+
 /** A project's row: what it is, how far it is, and where to go on. Its first link is its own page. */
-function ProjectCard({ project }: { readonly project: Project }) {
+export function ProjectCard({ project, children }: ProjectCardProps) {
 	const text = useTexts();
 	const { projectId, briefId, summary, status, updatedAtMs } = project;
 	return (
@@ -82,6 +88,7 @@ function ProjectCard({ project }: { readonly project: Project }) {
 					))}
 				</div>
 			</div>
+			{children}
 		</Card>
 	);
 }

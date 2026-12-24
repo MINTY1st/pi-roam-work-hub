@@ -149,6 +149,12 @@ export const japanese: WorkHubMessages = {
 			.filter((part) => part !== "")
 			.join("・"),
 	openApprovals: "承認待ちを開く",
+	openFullHub: "Work Hub を全画面で開く",
+	sideScopeField: "表示範囲",
+	sideScope: (scope) => (scope === "session" ? "このセッション" : "すべて"),
+	otherApprovals: (count) => `他の案件に承認待ち ${formatNumber(count)} 件`,
+	showAllApprovals: "すべての承認待ちを表示",
+	settledSpecs: (count) => `確定仕様（${formatNumber(count)}）`,
 	welcomeTitle: "Work Hub へようこそ",
 	welcomeBody: "サンプル案件で全画面の使い方を確かめるか、ブリーフから自分の案件を始められます。",
 	loadSample: "サンプル案件を読み込む",

@@ -78,8 +78,8 @@ export function SideParts() {
 export const SESSION = ids.session("session-1");
 
 /** The hub's pane beside the chat of `SESSION`, though nothing offered it. */
-export function SidePaneAlone() {
-	const [value, setValue] = useState<SidePaneRoute>({ tab: "board" });
+export function SidePaneAlone({ start = { tab: "board" } }: { readonly start?: SidePaneRoute }) {
+	const [value, setValue] = useState(start);
 	const route = { value, inner: [], go: setValue, replace: setValue };
 	return <WorkHubSidePaneView conversation={ROOT_CONVERSATION} route={route} session={SESSION} />;
 }
