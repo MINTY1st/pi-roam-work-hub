@@ -158,6 +158,7 @@ it("T228 sorting changes each group locally, leaving the hub and the side pane o
 async function toggle(menu: HTMLElement, name: string) {
 	const control = within(menu).queryByRole("switch", { name });
 	assert.ok(control, name);
+	assert.equal(control.getAttribute("aria-label"), name);
 	const expected = control.getAttribute("aria-checked") !== "true";
 	fireEvent.click(control);
 	await waitFor(() => assert.equal(control.getAttribute("aria-checked"), String(expected)));

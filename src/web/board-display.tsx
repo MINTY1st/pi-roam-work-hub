@@ -68,6 +68,7 @@ function DisplaySwitches({ display, onChange }: DisplayProps) {
 		<label key={field} htmlFor={id + field}>
 			{text(label)}
 			<Switch.Root
+				aria-label={text(label)}
 				checked={display[field]}
 				id={id + field}
 				onCheckedChange={(checked) => onChange({ ...display, [field]: checked })}
