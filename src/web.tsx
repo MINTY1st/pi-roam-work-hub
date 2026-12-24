@@ -1,10 +1,18 @@
 // The work hub on the page: its app, the ways into it, the agents' tools in Settings and their cards.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { appView, CheckRow, pageHold, requestForm, ViewColumn2Icon } from "@earendil-works/pi-roam/v1/web";
+import {
+	appView,
+	CheckRow,
+	Components,
+	componentOf,
+	pageHold,
+	requestForm,
+	ViewColumn2Icon,
+} from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
-import { toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { AnswerFoot, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	HANDOFF_TOOL,
 	MANAGE_TASKS_TOOL,
@@ -19,6 +27,7 @@ import {
 import { messages } from "./i18n/messages.ts";
 import { GateApprovalRequest } from "./own.ts";
 import { workHubPlugin } from "./plugin.ts";
+import { AppearanceHold, SkinAnswerFoot } from "./web/appearance.tsx";
 import { hubCommands, RailEntry, WorkHubPageHold } from "./web/hub-chrome.tsx";
 import { GateApprovalDescription, GateApprovalForm } from "./web/inbox-request-form.tsx";
 import { hubBeside } from "./web/side-pane-entry.tsx";
@@ -46,6 +55,8 @@ export default defineFacet((host, self) => {
 		component: WorkHubAppView,
 	});
 	pageHold(self, WorkHubPageHold);
+	pageHold(self, AppearanceHold);
+	self.contribute(Components, [componentOf(AnswerFoot, SkinAnswerFoot, { replaces: true })]);
 	hubCommands(self);
 	hubBeside(host, self);
 	requestForm(self, GateApprovalRequest, GateApprovalForm, {

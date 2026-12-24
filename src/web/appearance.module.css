@@ -1,0 +1,314 @@
+@supports (color: light-dark(#000, #fff)) {
+	:root.full,
+	[data-hub-skin] {
+		--wh-shell: light-dark(#f4f5f7, #0a0b0d);
+		--wh-canvas: light-dark(#fbfbfb, #111215);
+		--wh-raised: light-dark(#ffffff, #16171a);
+		--wh-card: light-dark(#eeeff1, #1c1f22);
+		--wh-card-hover: light-dark(#e6e7ea, #22262a);
+		--wh-line-soft: light-dark(rgb(22 23 26 / 6%), rgb(255 255 255 / 6%));
+		--wh-line: light-dark(rgb(22 23 26 / 9%), rgb(255 255 255 / 8%));
+		--wh-line-strong: light-dark(rgb(22 23 26 / 13%), rgb(255 255 255 / 10%));
+		--wh-line-input: light-dark(#8c8f96, #6b6f76);
+		--wh-text: light-dark(#282a30, #f7f8f8);
+		--wh-secondary: light-dark(#3c4149, #d0d6e0);
+		--wh-muted: light-dark(#62666d, #96989a);
+		--wh-action: light-dark(#515fca, #5e6ad2);
+		--wh-action-hover: light-dark(#4755bd, #5560c4);
+		--wh-action-active: light-dark(#3f4cae, #4c56b3);
+		--wh-on-action: light-dark(#ffffff, #ffffff);
+		--wh-link: light-dark(#4b56b8, #939fff);
+		--wh-focus: light-dark(#4b56b8, #939fff);
+		--wh-focus-halo: light-dark(rgb(75 86 184 / 35%), rgb(147 159 255 / 40%));
+		--wh-hover: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 5%));
+		--wh-selected: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
+		--wh-pressed: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 11%));
+		--wh-positive: light-dark(#13734c, #65d6a3);
+		--wh-warning: light-dark(#875300, #f0b864);
+		--wh-negative: light-dark(#b02d43, #ff8892);
+		--wh-info-surface: light-dark(rgb(81 95 202 / 10%), rgb(94 106 210 / 16%));
+		--wh-positive-surface: light-dark(rgb(19 115 76 / 10%), rgb(101 214 163 / 12%));
+		--wh-warning-surface: light-dark(rgb(135 83 0 / 10%), rgb(240 184 100 / 12%));
+		--wh-negative-surface: light-dark(rgb(176 45 67 / 10%), rgb(255 136 146 / 12%));
+		--wh-diff-add-word: light-dark(rgb(19 115 76 / 22%), rgb(101 214 163 / 24%));
+		--wh-diff-remove-word: light-dark(rgb(176 45 67 / 22%), rgb(255 136 146 / 24%));
+		--wh-shadow-soft: light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 0%));
+		--wh-font-ui:
+			"Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic UI",
+			"Noto Sans JP", system-ui, sans-serif;
+		--wh-font-code: "SFMono-Regular", Menlo, Consolas, "Niphra Mono", ui-monospace, monospace;
+		font-variant-numeric: tabular-nums;
+		--semantic-color-background-canvas: var(--wh-canvas);
+		--semantic-color-background-surface: var(--wh-raised);
+		--semantic-color-background-fill-secondary: var(--wh-card);
+		--semantic-color-background-fill-secondary-hover: var(--wh-card-hover);
+		--semantic-color-background-fill-secondary-active: var(--wh-card-hover);
+		--semantic-color-background-fill-primary: var(--wh-action);
+		--semantic-color-background-fill-primary-hover: var(--wh-action-hover);
+		--semantic-color-background-fill-primary-active: var(--wh-action-active);
+		--semantic-color-background-fill-primary-information: var(--wh-action);
+		--semantic-color-background-fill-primary-information-hover: var(--wh-action-hover);
+		--semantic-color-background-fill-primary-information-active: var(--wh-action-active);
+		--semantic-color-background-fill-selected: var(--wh-action);
+		--semantic-color-background-fill-selected-hover: var(--wh-action-hover);
+		--semantic-color-background-fill-selected-active: var(--wh-action-active);
+		--semantic-color-background-fill-ghost-hover: var(--wh-hover);
+		--semantic-color-background-fill-ghost-active: var(--wh-pressed);
+		--semantic-color-background-fill-ghost-neutral-hover: var(--wh-hover);
+		--semantic-color-background-fill-ghost-neutral-active: var(--wh-selected);
+		--semantic-color-icon-primary: var(--wh-text);
+		--semantic-color-icon-secondary: var(--wh-muted);
+		--semantic-color-icon-link: var(--wh-link);
+		--semantic-color-icon-on-primary-fill: var(--wh-on-action);
+		--semantic-color-icon-on-secondary-fill: var(--wh-text);
+		--semantic-color-text-primary: var(--wh-text);
+		--semantic-color-text-secondary: var(--wh-muted);
+		--semantic-color-text-link: var(--wh-link);
+		--semantic-color-text-on-primary-fill: var(--wh-on-action);
+		--semantic-color-text-on-secondary-fill: var(--wh-text);
+		--semantic-color-icon-on-selected-fill: var(--wh-on-action);
+		--semantic-color-text-information: var(--wh-link);
+		--semantic-color-icon-information: var(--wh-link);
+		--semantic-color-border-information: var(--wh-link);
+		--semantic-color-text-on-secondary-fill-information: var(--wh-link);
+		--semantic-color-background-fill-secondary-information: var(--wh-info-surface);
+		--semantic-color-text-positive: var(--wh-positive);
+		--semantic-color-icon-positive: var(--wh-positive);
+		--semantic-color-border-positive: var(--wh-positive);
+		--semantic-color-text-on-secondary-fill-positive: var(--wh-positive);
+		--semantic-color-background-fill-secondary-positive: var(--wh-positive-surface);
+		--semantic-color-text-warning: var(--wh-warning);
+		--semantic-color-icon-warning: var(--wh-warning);
+		--semantic-color-border-warning: var(--wh-warning);
+		--semantic-color-text-on-secondary-fill-warning: var(--wh-warning);
+		--semantic-color-background-fill-secondary-warning: var(--wh-warning-surface);
+		--semantic-color-text-negative: var(--wh-negative);
+		--semantic-color-icon-negative: var(--wh-negative);
+		--semantic-color-border-negative: var(--wh-negative);
+		--semantic-color-text-on-secondary-fill-negative: var(--wh-negative);
+		--semantic-color-background-fill-secondary-negative: var(--wh-negative-surface);
+		--semantic-color-border-edge: var(--wh-line-strong);
+		--semantic-color-border-secondary: var(--wh-line);
+		--semantic-color-border-primary: var(--wh-line-input);
+		--semantic-color-focus-ring: var(--wh-focus);
+		--semantic-color-focus-halo: var(--wh-focus-halo);
+		--semantic-dimension-radius-small: 4px;
+		--semantic-dimension-radius-medium: 8px;
+		--semantic-dimension-radius-default: 6px;
+		--semantic-dimension-radius-large: 12px;
+		--semantic-font-family-ui: var(--wh-font-ui);
+		--semantic-font-family-prose: var(--wh-font-ui);
+		--semantic-font-family-code: var(--wh-font-code);
+		--semantic-color-background-checkbox: var(--semantic-color-background-fill-ghost-neutral);
+		--semantic-color-background-checkbox-active: var(--semantic-color-background-fill-ghost-neutral-active);
+		--semantic-color-background-checkbox-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+		--semantic-color-background-checkbox-selected: var(--semantic-color-background-fill-selected);
+		--semantic-typography-code-primary:
+			var(--semantic-typography-code-primary-font-weight) var(--semantic-typography-code-primary-font-size) /
+			var(--semantic-typography-code-primary-line-height) var(--semantic-typography-code-primary-font-family);
+		--semantic-typography-code-primary-font-family: var(--semantic-font-family-code);
+		--semantic-typography-primary:
+			var(--semantic-typography-primary-font-weight) var(--semantic-typography-primary-font-size) /
+			var(--semantic-typography-primary-line-height) var(--semantic-typography-primary-font-family);
+		--semantic-typography-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+		--semantic-typography-primary-font-size: var(--semantic-typography-ui-primary-font-size);
+		--semantic-typography-primary-font-weight: var(--semantic-typography-ui-primary-font-weight);
+		--semantic-typography-primary-line-height: var(--semantic-typography-ui-primary-line-height);
+		--semantic-typography-prose-primary:
+			var(--semantic-typography-prose-primary-font-weight) var(--semantic-typography-prose-primary-font-size) /
+			var(--semantic-typography-prose-primary-line-height) var(--semantic-typography-prose-primary-font-family);
+		--semantic-typography-prose-primary-font-family: var(--semantic-font-family-prose);
+		--semantic-typography-secondary:
+			var(--semantic-typography-secondary-font-weight) var(--semantic-typography-secondary-font-size) /
+			var(--semantic-typography-secondary-line-height) var(--semantic-typography-secondary-font-family);
+		--semantic-typography-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+		--semantic-typography-secondary-font-size: var(--semantic-typography-ui-secondary-font-size);
+		--semantic-typography-secondary-font-weight: var(--semantic-typography-ui-secondary-font-weight);
+		--semantic-typography-secondary-line-height: var(--semantic-typography-ui-secondary-line-height);
+		--semantic-typography-ui-label:
+			var(--semantic-typography-ui-label-font-weight) var(--semantic-typography-ui-label-font-size) /
+			var(--semantic-typography-ui-label-line-height) var(--semantic-typography-ui-label-font-family);
+		--semantic-typography-ui-label-font-family: var(--semantic-font-family-ui);
+		--semantic-typography-ui-primary:
+			var(--semantic-typography-ui-primary-font-weight) var(--semantic-typography-ui-primary-font-size) /
+			var(--semantic-typography-ui-primary-line-height) var(--semantic-typography-ui-primary-font-family);
+		--semantic-typography-ui-primary-font-family: var(--semantic-font-family-ui);
+		--semantic-typography-ui-secondary:
+			var(--semantic-typography-ui-secondary-font-weight) var(--semantic-typography-ui-secondary-font-size) /
+			var(--semantic-typography-ui-secondary-line-height) var(--semantic-typography-ui-secondary-font-family);
+		--semantic-typography-ui-secondary-font-family: var(--semantic-font-family-ui);
+		--semantic-typography-ui-tertiary:
+			var(--semantic-typography-ui-tertiary-font-weight) var(--semantic-typography-ui-tertiary-font-size) /
+			var(--semantic-typography-ui-tertiary-line-height) var(--semantic-typography-ui-tertiary-font-family);
+		--semantic-typography-ui-tertiary-font-family: var(--semantic-font-family-ui);
+		font-family: var(--wh-font-ui);
+	}
+
+	@media (width >= 48rem) {
+		:root.full,
+		[data-hub-skin] {
+			--semantic-typography-ui-primary-font-size: 0.875rem;
+			--semantic-typography-ui-primary-line-height: 1.25rem;
+			--semantic-typography-ui-label-font-size: 0.875rem;
+			--semantic-typography-ui-label-line-height: 1.25rem;
+			--semantic-typography-ui-secondary-font-size: 0.8125rem;
+			--semantic-typography-ui-secondary-line-height: 1.25rem;
+			--semantic-typography-prose-primary-font-size: 0.875rem;
+			--semantic-typography-prose-primary-line-height: 1.4375rem;
+			--semantic-typography-code-primary-font-size: 0.8125rem;
+			--semantic-typography-code-primary-line-height: 1.25rem;
+		}
+	}
+
+	/* The chrome floats over the tabs when it shares their row. Its empty area must stay clear. */
+	:root.full [data-title-bar],
+	:root.full [data-coding-sidebar] {
+		--semantic-color-background-canvas: var(--wh-shell);
+		--semantic-color-background-surface: var(--wh-shell);
+	}
+	:root.full:has([data-title-row="down"]) [data-title-bar],
+	:root.full [data-title-bar]:not([data-top-bar="row"]) {
+		background: var(--wh-shell);
+		box-shadow: inset 0 -1px 0 var(--wh-line);
+	}
+	:root.full [data-title-bar][data-top-bar="row"] > [data-title-bar-slot]:not([data-title-bar-slot="title"]) {
+		background: var(--wh-shell);
+	}
+	:root.full [data-coding-rail] {
+		--semantic-dimension-radius-small: 6px;
+	}
+	:root.full [data-coding-rail] [data-coding-row]:not([aria-current="page"]) {
+		color: var(--wh-secondary);
+	}
+	:root.full [data-coding-rail] [data-coding-row]:not([aria-current="page"]):hover {
+		color: var(--wh-text);
+	}
+	:root.full [data-coding-session-time] {
+		color: var(--wh-muted);
+	}
+	:root.full [data-coding-rail-foot] {
+		box-shadow: inset 0 1px 0 var(--wh-line);
+	}
+	:root.full [data-pane-tabs] {
+		--tab-edge: var(--wh-line);
+		--semantic-color-background-surface: var(--wh-shell);
+	}
+	:root.full [data-pane-tab] {
+		max-inline-size: 12.5rem;
+	}
+	@media (width >= 48rem) {
+		:root.full [data-transcript-markdown] pre code {
+			font-size: var(--semantic-typography-code-primary-font-size);
+		}
+		:root.full [data-pane-tab] [data-pane-title] {
+			font-size: 0.75rem;
+		}
+	}
+	@media (forced-colors: none) {
+		:root.full [data-pane-tab][data-active] {
+			background: transparent;
+		}
+		:root.full [data-pane-tab]::before {
+			border: 0;
+			inset: 6px 2px;
+			border-radius: 6px;
+			z-index: -1;
+		}
+		:root.full [data-pane-tab][data-active]::before {
+			background: var(--wh-selected);
+		}
+		:root.full [data-pane-tabs][data-focused] [data-pane-tab][data-active]::before {
+			box-shadow: inset 0 0 0 1px var(--wh-line-strong);
+		}
+		@media (hover: hover) {
+			:root.full [data-pane-tab]:not([data-active]):hover::before {
+				background: var(--wh-hover);
+			}
+		}
+	}
+
+	/* The coding app hosts its own conversation, not the standalone session view. */
+	:root.full [data-coding-session],
+	:root.full [data-transcript-session] {
+		--semantic-dimension-size-max-width-content-medium: 46rem;
+	}
+	:root.full [data-transcript-user="own"] {
+		--semantic-color-background-fill-secondary: var(--wh-card);
+		--semantic-dimension-radius-small: 16px;
+	}
+	:root.full [data-transcript-steps] {
+		--semantic-color-text-secondary: var(--wh-muted);
+	}
+	:root.full [data-step-code] {
+		border: 1px solid var(--wh-line);
+		border-radius: 8px;
+		background: var(--wh-raised);
+	}
+	:root.full [data-composer-field] {
+		--composer-radius: 1rem;
+		--semantic-color-background-fill-secondary: var(--wh-raised);
+		--semantic-color-background-fill-secondary-hover: var(--wh-raised);
+		--semantic-color-border-edge: var(--wh-line-strong);
+		box-shadow: 0 1px 2px var(--wh-shadow-soft);
+	}
+	:root.full [data-composer-send] {
+		border-radius: 100rem;
+	}
+	:root.full [data-vcs-diff] {
+		--semantic-color-background-fill-secondary-positive: var(--wh-positive-surface);
+		--semantic-color-background-fill-secondary-negative: var(--wh-negative-surface);
+		--semantic-color-background-fill-secondary-positive-active: var(--wh-diff-add-word);
+		--semantic-color-background-fill-secondary-negative-active: var(--wh-diff-remove-word);
+	}
+	:root.full [data-composer-send]:not(:disabled):not([data-disabled]) {
+		--semantic-color-icon-information: var(--wh-on-action);
+		background: var(--wh-action);
+		color: var(--wh-on-action);
+	}
+	:root.full [data-composer-send]:not(:disabled):not([data-disabled]):hover {
+		background: var(--wh-action-hover);
+	}
+	:root.full [data-composer-send]:not(:disabled):not([data-disabled]):active {
+		background: var(--wh-action-active);
+	}
+	.answerFoot,
+	.answerActions {
+		display: flex;
+		align-items: center;
+		min-block-size: 1.5rem;
+	}
+	.answerFoot {
+		color: var(--wh-muted);
+		font: var(--semantic-typography-ui-tertiary);
+		gap: 0.5rem;
+	}
+	@media (hover: hover) {
+		.answerActions {
+			opacity: 0;
+		}
+		:root.full [data-transcript-answer]:is(:hover, :focus-within) .answerActions {
+			opacity: 1;
+		}
+	}
+	@media (hover: none) {
+		.answerActions {
+			gap: 0.5rem;
+		}
+		.answerFoot {
+			padding-block: 0.5rem;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.answerFoot[data-arrived] {
+			animation: arrive 110ms ease-out;
+		}
+		@keyframes arrive {
+			from {
+				opacity: 0;
+			}
+			to {
+				opacity: 1;
+			}
+		}
+	}
+}

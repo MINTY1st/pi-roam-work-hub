@@ -1,4 +1,4 @@
-// The ways into the hub: the title bar's entry, the coding rail's, and two commands. The owner's only: anyone else's
+// The ways into the hub: the title bar's entry, the coding rail's, and commands. The owner's only: anyone else's
 // page never asks for the hub.
 
 import { ButtonLink, Chip } from "@earendil-works/elanor-react";
@@ -16,6 +16,7 @@ import {
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { messages } from "../i18n/messages.ts";
 import { workHubPlugin } from "../plugin.ts";
+import { SwitchAppearance } from "./appearance.tsx";
 import { hubPath, useOwnedHub, useTexts } from "./hub-kit.tsx";
 import { InboxRequestSettler } from "./inbox-request-form.tsx";
 import styles from "./work-hub.module.css";
@@ -37,6 +38,7 @@ export const OpenHandoff: Command = {
 export function hubCommands(self: FacetSelf): void {
 	command(self, OpenWorkHub);
 	command(self, OpenHandoff);
+	command(self, SwitchAppearance);
 }
 
 /** The approvals waiting for the owner, or undefined where there is no hub to enter. */

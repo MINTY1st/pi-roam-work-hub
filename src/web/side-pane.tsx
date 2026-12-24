@@ -15,6 +15,7 @@ import {
 	type SidePaneTab,
 	sessionLinksOf,
 } from "../domain/side-pane-logic.ts";
+import { hubSkin, useAppearance } from "./appearance.tsx";
 import { HandoffDrawer } from "./handoff-drawer.tsx";
 import { ApprovalCount } from "./hub-chrome.tsx";
 import { EmptyHub, HandoffContext, HubContext, hubPath, useHub, useOwnedHub, useTexts } from "./hub-kit.tsx";
@@ -61,6 +62,7 @@ function useShown(session: SessionId, { scope: chosen }: SidePaneRoute) {
 }
 
 function Pane({ session, route }: PaneProps) {
+	const [mode] = useAppearance();
 	const text = useTexts();
 	const intake = usePopup();
 	const { tab } = route.value;
@@ -76,7 +78,12 @@ function Pane({ session, route }: PaneProps) {
 	};
 	return (
 		<HandoffContext value={() => intake.onOpenChange(true)}>
-			<section aria-label={text("title")} className={styles.sidePane} data-hub-side-pane="">
+			<section
+				aria-label={text("title")}
+				className={styles.sidePane}
+				data-hub-side-pane=""
+				data-hub-skin={hubSkin(mode)}
+			>
 				<div className={styles.sidePaneHead}>
 					<Tabs
 						fullPath={hubPath(fullRouteForSideTab(tab, projectId))}

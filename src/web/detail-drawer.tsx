@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { ProjectId } from "../contract.ts";
 import { isTaskOverdue, localDay } from "../domain/timeline-logic.ts";
 import { LIMITS, type Project, type Spec, TASK_COLUMNS, type Task } from "../own.ts";
+import { hubSkin, useAppearance } from "./appearance.tsx";
 import { ExecutionPanel } from "./execution-controls.tsx";
 import {
 	Choice,
@@ -49,6 +50,7 @@ type DetailDrawerProps = {
 };
 
 export function DetailDrawer({ kind, detail, children }: DetailDrawerProps) {
+	const [mode] = useAppearance();
 	const narrow = useNarrowViewport();
 	const { isOpen, onOpenChange } = detail;
 	const isGone = isOpen && children === null;
@@ -63,6 +65,7 @@ export function DetailDrawer({ kind, detail, children }: DetailDrawerProps) {
 					<Drawer.Popup
 						className={`${styles.drawer} ${kind === "handoff" ? styles.drawerWide : ""}`}
 						data-hub-drawer={kind}
+						data-hub-skin={hubSkin(mode)}
 					>
 						<Drawer.Content className={styles.drawerContent}>{children}</Drawer.Content>
 					</Drawer.Popup>

@@ -65,7 +65,7 @@ export function Gate({ run, disabled = false, decideWith }: GateProps) {
 				value={note}
 			/>
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
-			<Stack direction="row" gap="small" wrap="wrap">
+			<Stack className={styles.gateActions} direction="row" gap="small" wrap="wrap">
 				<Button disabled={disabled || (hasFindings && !override)} pending={action.pending} type="submit">
 					{text("approve")}
 				</Button>

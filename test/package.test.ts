@@ -1,6 +1,7 @@
 // The published package and the workflows that check and publish it, as their files say.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix, relative } from "node:path";
 import { it } from "node:test";
@@ -227,7 +228,7 @@ it("T072 other plugins import the contract at the same name, and the package is 
 	assert.equal(contract.WORK_HUB_SWITCHES.length, 6);
 	assert.deepEqual(manifest.files, ["src", ...PUBLISHED_BESIDE]);
 	const published = packed();
-	assert.equal(published.filter((path) => path.startsWith("src/")).length, 57);
+	assert.equal(published.filter((path) => path.startsWith("src/")).length, 59);
 	assert.deepEqual(published.toSorted(), everythingPublished());
 	assert.deepEqual(
 		published.filter((path) => /^(?:docs|test|scripts|\.github)\//.test(path)),
@@ -254,7 +255,7 @@ it("T138 the README names every setting and the providers' contract, and no view
 });
 
 it("T156 the README tells of the hub beside the chat, Pi Roam's inbox and the column that follows a run", () => {
-	assert.equal(manifest.version, "0.4.0");
+	assert.equal(manifest.version, "0.5.0");
 	const [, has = ""] = read("README.md").split("\n## What it has\n");
 	const [features = ""] = has.split("\n## ");
 	assert.match(features, /\n- \*\*Beside the chat\.\*\* [^\n]*Add a view/);
@@ -323,7 +324,7 @@ it("T074 no layer imports what is not its own to: the rules nothing else, and no
 	] as const;
 	for (const [path, text] of wrong) assert.equal(trespasses(path, text).length, 1, `${path}: ${text}`);
 	const sources = filesUnder("src").filter((path) => /\.tsx?$/.test(path));
-	assert.equal(sources.length, 56);
+	assert.equal(sources.length, 57);
 	assert.deepEqual(
 		sources.flatMap((path) => trespasses(path, read(path))),
 		[],
@@ -340,4 +341,157 @@ it("T113 the hub's styles name no color of their own, only the design system's",
 		colors.filter((value) => !/^(?:var\(--|none$|inherit$|transparent$)/.test(value ?? "")),
 		[],
 	);
+});
+
+const paletteSheet = "src/web/appearance.module.css";
+const skinSheet = read(paletteSheet);
+
+function luminance(hex: string) {
+	const linear = (start: number) => {
+		const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
+		return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * linear(0) + 0.7152 * linear(2) + 0.0722 * linear(4);
+}
+
+it("T170 the palette meets text and input contrast in both schemes", () => {
+	const palette = new Map(
+		[...skinSheet.matchAll(/--wh-([\w-]+):\s*light-dark\(#([\da-f]{6}),\s*#([\da-f]{6})\)/gi)].map(
+			([, name, light, dark]) => [name, [light, dark]],
+		),
+	);
+	function contrasts(foregrounds: string[], backgrounds: string[], minimum = 4.5) {
+		for (const index of [0, 1])
+			for (const foreground of foregrounds)
+				for (const background of backgrounds) {
+					const text = palette.get(foreground)?.[index];
+					const surface = palette.get(background)?.[index];
+					assert.ok(text && surface, `${foreground} on ${background}`);
+					const first = luminance(text) + 0.05;
+					const second = luminance(surface) + 0.05;
+					const ratio = Math.max(first, second) / Math.min(first, second);
+					assert.ok(ratio >= minimum, `${foreground} #${text} on ${background} #${surface}: ${ratio}`);
+				}
+	}
+	const surfaces = ["card", "raised", "canvas"];
+	contrasts(["text", "secondary", "muted", "link"], [...surfaces, "shell"]);
+	contrasts(["on-action"], ["action", "action-hover", "action-active"]);
+	contrasts(["positive", "warning", "negative"], surfaces);
+	contrasts(["line-input"], ["raised", "canvas"], 3);
+});
+
+it("T169 release 0.5.0 adds just the appearance module and stylesheet to the published sources", () => {
+	const lock = JSON.parse(read("package-lock.json"));
+	assert.deepEqual(
+		[manifest.version, lock.version, lock.packages[""].version, JSON.parse(read("plugin.json")).version],
+		Array(4).fill("0.5.0"),
+	);
+	assert.match(read("CHANGELOG.md"), /^## \[0\.5\.0\]/m);
+	const sources = filesUnder("src");
+	assert.deepEqual(sources.filter((path) => path.includes("/appearance.")).sort(), [
+		paletteSheet,
+		"src/web/appearance.tsx",
+	]);
+	assert.deepEqual([sources.length, sources.filter((path) => /\.tsx?$/.test(path)).length], [59, 57]);
+});
+
+it("T174 only AnswerFoot is replaced, without a testing back door", () => {
+	const entry = read("src/web.tsx");
+	assert.match(
+		entry,
+		/self\.contribute\(Components,\s*\[componentOf\(AnswerFoot, SkinAnswerFoot, \{ replaces: true \}\)\]\)/,
+	);
+	const published = filesUnder("src").map(read).join("\n");
+	assert.equal(published.match(/\bcomponentOf\s*\(/g)?.length, 1);
+	assert.doesNotMatch(published, /\btest-|\bprobe\b/i);
+});
+
+const hubSheet = read("src/web/work-hub.module.css");
+const stripComments = (styles: string) => styles.replaceAll(/\/\*[\s\S]*?\*\//g, "");
+const rawColor = /#[a-f\d]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|device-cmyk)\(/i;
+const support = "@supports (color: light-dark(#000, #fff))";
+
+function colorViolations(styles: string, palette: boolean) {
+	const source = stripComments(styles).replace(support, "");
+	const declarations = [...source.matchAll(/(?:^|[\s{;])([\w-]+)\s*:\s*([^;{}]+);/g)];
+	return declarations.flatMap(([line, name = "", value = ""]) => {
+		if (palette && name.startsWith("--wh-")) return [];
+		if (rawColor.test(value)) return [line];
+		if (
+			!/(?:^|-)(?:color|background|fill|stroke|box-shadow|outline|border(?:-(?:block|inline)(?:-start|-end)?)?)$/.test(
+				name,
+			)
+		)
+			return [];
+		const words = value.replaceAll(
+			/var\(--[\w-]+\)|-?[\d.]+(?:px|rem)?|\b(?:inset|solid|dashed|dotted|inherit|none|transparent|currentColor)\b|[\s,]/g,
+			"",
+		);
+		return words === "" ? [] : [line];
+	});
+}
+
+it("T171 only --wh- declarations in the palette may name colors", () => {
+	assert.equal(colorViolations(".card { color: crimson; background: rgb(0 0 0); }", true).length, 2);
+	assert.equal(colorViolations(".card { --wh-ink: #aabbcc; }", false).length, 1);
+	for (const file of filesUnder("src").filter((file) => file.endsWith(".css")))
+		assert.deepEqual(colorViolations(read(file), file === paletteSheet), [], file);
+});
+
+/** Split selector lists, but not an :is() or :not() argument list. */
+function selectors(styles: string) {
+	return [...stripComments(styles).matchAll(/([^{}]+)\{/g)].flatMap(([, head = ""]) => {
+		const rule = head.trim();
+		if (/^@(?:media|supports|keyframes)\b|^(?:from|to)$/.test(rule)) return [];
+		return rule.replaceAll(/\([^()]*\)/g, "()").split(/\s*,\s*/);
+	});
+}
+
+it("T172 the whole shell stylesheet is feature gated and reaches only scoped elements", () => {
+	const source = stripComments(skinSheet).trim();
+	assert.ok(source.startsWith(`${support} {`));
+	let depth = 0;
+	for (const part of source.matchAll(/[{}]/g)) {
+		depth += part[0] === "{" ? 1 : -1;
+		if (depth === 0) assert.equal(part.index, source.length - 1);
+	}
+	assert.equal(depth, 0);
+	assert.doesNotMatch(source, /!\s*important|chord_|-module_|url\s*\(|@import/i);
+	const rules = selectors(source);
+	assert.ok(rules.length > 20);
+	for (const rule of rules) assert.match(rule, /^(?::root\.full\b|\[data-hub-skin\]|\.answer(?:Foot|Actions)\b)/);
+});
+
+it("T173 the stock 0.4.0 styles are byte-for-byte intact and only the switch and hidden mark are unscoped", () => {
+	const [standard = "", skin = ""] = hubSheet.split("\n/* The skin */");
+	assert.equal(standard.split("\n").length, 751);
+	assert.equal(
+		createHash("sha256").update(standard).digest("hex"),
+		"6e0a642b97b3333587669173fe001d2d47878cedc6a668e4a9ab392d5db5a91e",
+	);
+	const rules = selectors(skin);
+	assert.ok(rules.length > 20);
+	for (const rule of rules) assert.match(rule, /^(?:(?:\.\w+)?\[data-hub-skin\]|\.appearance\w*\b|\.columnMark\b)/);
+});
+
+it("T192 owners can find the default, how to restore standard styling and the two limits", () => {
+	const readme = read("README.md");
+	const section = (name: string) => readme.split(`\n## ${name}\n`)[1]?.split("\n## ")[0] ?? "";
+	const description = section("What it has")
+		.split("\n")
+		.find((line) => line.startsWith("- **Appearance.** "));
+	assert.ok(description, "An owner needs to know the new default before installing");
+	for (const phrase of [
+		"All of Pi Roam",
+		"default",
+		"Work Hub only",
+		"Standard",
+		"navigation",
+		"Work Hub: Switch appearance",
+		"device",
+	])
+		assert.ok(description.includes(phrase), phrase);
+	const limitations = section("Limitations");
+	assert.match(limitations, /Work Hub only[^\n]*menus[^\n]*standard/);
+	assert.match(limitations, /AnswerFoot[^\n]*replacement/);
 });
