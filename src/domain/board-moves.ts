@@ -40,9 +40,11 @@ export function steppedPriority(priority: TaskPriority, by: -1 | 1): TaskPriorit
 	return TASK_PRIORITIES.at((TASK_PRIORITIES.indexOf(priority) + by) % TASK_PRIORITIES.length) ?? priority;
 }
 
+/** Where a drop takes the task, or undefined for a place that would change nothing or belongs to another project. */
 export function dropColumnOf(
-	_task: Pick<Task, "column" | "projectId">,
-	_over: DropPlace | null,
+	{ column, projectId }: Pick<Task, "column" | "projectId">,
+	over: DropPlace | null,
 ): TaskColumn | undefined {
-	return undefined;
+	if (over === null || over.column === column) return undefined;
+	return over.lane === null || over.lane === projectId ? over.column : undefined;
 }

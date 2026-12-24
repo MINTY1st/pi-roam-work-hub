@@ -1,7 +1,8 @@
 // What the board shows of its tasks, and in which order.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { sortedTasks } from "../src/domain/board-display.ts";
+import { DEFAULT_DISPLAY, shownColumns, sortedTasks } from "../src/domain/board-display.ts";
+import { TASK_COLUMNS } from "../src/own.ts";
 import { aTask } from "./hub-data.ts";
 
 it("T197 tasks stand in the board's order, by priority or by due date, and the board's order decides a tie", () => {
@@ -25,4 +26,18 @@ it("T197 tasks stand in the board's order, by priority or by due date, and the b
 			sort,
 		);
 	assert.deepEqual(tasks, given);
+});
+
+it("T198 empty columns are hidden only when asked, and never while a card is dragged", () => {
+	const tasks = [aTask("a", { column: "done" }), aTask("b", { column: "in_progress" })];
+	assert.deepEqual(shownColumns(TASK_COLUMNS, tasks, false, false), TASK_COLUMNS);
+	assert.deepEqual(shownColumns(TASK_COLUMNS, tasks, true, false), ["in_progress", "done"]);
+	assert.deepEqual(shownColumns(TASK_COLUMNS, tasks, true, true), TASK_COLUMNS);
+	assert.deepEqual(DEFAULT_DISPLAY, {
+		sort: "manual",
+		showsPriority: true,
+		showsDue: true,
+		showsTags: false,
+		hidesEmptyColumns: false,
+	});
 });

@@ -1,9 +1,16 @@
 // Where the board's keys and drops lead.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { adjacentColumn, neighbourOf, type Position, type Step, steppedPriority } from "../src/domain/board-moves.ts";
+import {
+	adjacentColumn,
+	dropColumnOf,
+	neighbourOf,
+	type Position,
+	type Step,
+	steppedPriority,
+} from "../src/domain/board-moves.ts";
 import { TASK_COLUMNS, type TaskColumn } from "../src/own.ts";
-import { task } from "./hub-data.ts";
+import { PROJECT, task } from "./hub-data.ts";
 
 const at = (id: string, column: TaskColumn, lane = ""): Position => ({ taskId: task(id), column, lane });
 
@@ -70,4 +77,17 @@ it("T195 the columns end at both sides, the priorities go round", () => {
 		priorities.map((priority) => steppedPriority(priority, -1)),
 		["urgent", "low", "medium", "high"],
 	);
+});
+
+it("T196 a drop moves a task to another column of its own lane only", () => {
+	const dragged = { column: "backlog", projectId: PROJECT } as const;
+	const cases = [
+		[{ column: "review", lane: PROJECT }, "review"],
+		[{ column: "review", lane: null }, "review"],
+		[{ column: "backlog", lane: PROJECT }, undefined],
+		[{ column: "backlog", lane: null }, undefined],
+		[{ column: "review", lane: "project-2" }, undefined],
+		[null, undefined],
+	] as const;
+	for (const [over, column] of cases) assert.equal(dropColumnOf(dragged, over), column, JSON.stringify(over));
 });
