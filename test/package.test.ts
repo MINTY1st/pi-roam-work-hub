@@ -300,3 +300,15 @@ it("T074 no layer imports what is not its own to: the rules nothing else, and no
 		[],
 	);
 });
+
+it("T113 the hub's styles name no color of their own, only the design system's", () => {
+	const styles = read("src/web/work-hub.module.css");
+	const own = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi;
+	assert.deepEqual(styles.match(own) ?? [], []);
+	const colors = [...styles.matchAll(/(?:^|[\s-])(?:color|background):\s*([^;]+);/g)].map(([, value]) => value);
+	assert.ok(colors.length > 0);
+	assert.deepEqual(
+		colors.filter((value) => !/^(?:var\(--|none$|inherit$|transparent$)/.test(value ?? "")),
+		[],
+	);
+});
