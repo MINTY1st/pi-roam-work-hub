@@ -9,22 +9,15 @@ import {
 	RefreshIcon,
 	StopCircleIcon,
 	useAction,
-	WarningIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { useId, useState } from "react";
 import type { RepoKey } from "../contract.ts";
 import { latestRunForTask } from "../domain/board-logic.ts";
 import { isActiveManagedRun } from "../domain/devflow-logic.ts";
-import {
-	DEFAULT_PIPELINE_PRESET,
-	type DevflowRun,
-	type GateStatus,
-	LIMITS,
-	type PrSyncSnapshot,
-	type Task,
-} from "../own.ts";
+import { DEFAULT_PIPELINE_PRESET, type DevflowRun, type GateStatus, LIMITS, type Task } from "../own.ts";
 import { Gate } from "./gate-form.tsx";
 import { FormFoot, HubLink, newOperationId, PresetChoice, TextField, useHub, useTexts } from "./hub-kit.tsx";
+import { PrFacts } from "./run-facts.tsx";
 import styles from "./work-hub.module.css";
 
 const GATE_TONES = {
@@ -47,14 +40,6 @@ const EXECUTION_TONES = {
 	stopped: "neutral",
 	completed: "positive",
 	failed: "negative",
-} as const;
-
-const CI_TONES = {
-	passing: "positive",
-	failing: "negative",
-	pending: "warning",
-	none: "neutral",
-	unknown: "neutral",
 } as const;
 
 const REPO_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/;
@@ -313,35 +298,5 @@ function PrSyncRow({ run: { runId, prUrl, prSync } }: { readonly run: DevflowRun
 			</div>
 			{action.error === undefined ? null : <ErrorLine text={action.error} />}
 		</Stack>
-	);
-}
-
-type Fact = { readonly label: string; readonly tone: "neutral" | "positive" | "warning" | "negative" };
-
-function PrFacts({ prSync }: { readonly prSync: PrSyncSnapshot }) {
-	const text = useTexts();
-	const { status, prState, isDraft, ciStatus, mergeConflict } = prSync;
-	const facts: Fact[] = [];
-	if (status === "synced") {
-		const state = prState === "open" && isDraft ? "draft" : prState;
-		if (state !== undefined)
-			facts.push({ label: text("prStateLabel", state), tone: state === "merged" ? "positive" : "neutral" });
-		facts.push({ label: text("ciStatusLabel", ciStatus), tone: CI_TONES[ciStatus] });
-	} else facts.push({ label: text("prSyncFallback", status), tone: "warning" });
-	const hasConflict = status === "synced" && mergeConflict === "conflicting";
-	return (
-		<span className={styles.prSyncRow} data-hub-pr={status}>
-			{facts.map(({ label, tone }) => (
-				<Chip.Root data-hub-pr-fact="" density="compact" key={label} semantic={tone} variant="soft">
-					<Chip.Label>{label}</Chip.Label>
-				</Chip.Root>
-			))}
-			{hasConflict ? (
-				<Chip.Root data-hub-pr-fact="" density="compact" semantic="negative" variant="soft">
-					<WarningIcon />
-					<Chip.Label>{text("mergeConflictLabel")}</Chip.Label>
-				</Chip.Root>
-			) : null}
-		</span>
 	);
 }

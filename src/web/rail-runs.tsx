@@ -1,10 +1,13 @@
 import { SideNavigation } from "@earendil-works/elanor-react";
-import { useLinkHref } from "@earendil-works/pi-roam/v1/web";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { CodeIcon, OpenInNewIcon, useLinkHref, useLinks } from "@earendil-works/pi-roam/v1/web";
 import { useId } from "react";
 import { type RailRun, railRunsOf } from "../domain/rail-logic.ts";
 import { RunStateChip, urgentTone } from "./execution-controls.tsx";
 import { hubPath, useOwnedHub, useTexts } from "./hub-kit.tsx";
 import styles from "./run-facts.module.css";
+import { CopyFact, RunFactsLine, safePrUrl } from "./run-facts.tsx";
 
 /** A separate group, leaving the host's session rows and their menus intact. */
 export function RailRuns() {
@@ -28,7 +31,7 @@ export function RailRuns() {
 	);
 }
 
-function RunRow({ run }: RailRun) {
+function RunRow({ run, sessionId }: RailRun) {
 	const text = useTexts();
 	const linkHref = useLinkHref();
 	const { runId, title, managed, executionState, gateStatus } = run;
@@ -46,6 +49,39 @@ function RunRow({ run }: RailRun) {
 				</a>
 				<RunStateChip run={run} density="compact" />
 			</div>
+			<RailDetails run={run} sessionId={sessionId} />
 		</SideNavigation.Item>
+	);
+}
+
+function RailDetails({ run, sessionId }: RailRun) {
+	const text = useTexts();
+	const links = useLinks();
+	const { branch, prSync } = run;
+	const pull = safePrUrl(run.prUrl);
+	if (branch === "" && prSync === null && pull === null && sessionId === null) return null;
+	return (
+		<div className={`${styles.line} ${styles.details}`}>
+			{branch === "" ? null : <code title={branch}>{branch}</code>}
+			{prSync === null ? null : <RunFactsLine prSync={prSync} />}
+			{branch === "" ? null : <CopyFact value={branch} label={text("copyBranch")} />}
+			{pull === null ? null : (
+				<a href={pull} aria-label={text("openPr")} title={text("openPr")} rel="noopener noreferrer" target="_blank">
+					<OpenInNewIcon />
+				</a>
+			)}
+			{sessionId === null ? null : (
+				<a
+					href={links.href(
+						{ kind: "workspace", workspace: sessionId as WorkspaceId },
+						{ kind: "app", app: CodingApp },
+					)}
+					aria-label={text("openSession")}
+					title={text("openSession")}
+				>
+					<CodeIcon />
+				</a>
+			)}
+		</div>
 	);
 }

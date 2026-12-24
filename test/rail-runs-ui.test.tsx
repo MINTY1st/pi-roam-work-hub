@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
 import type { DevflowRunId } from "../src/contract.ts";
-import type { DevflowRun } from "../src/own.ts";
+import type { DevflowRun, PrSyncSnapshot } from "../src/own.ts";
 import { hubPath } from "../src/web/hub-kit.tsx";
 import { aHub, aRun, closed, opened, Rail } from "./web-kit.tsx";
 
@@ -38,4 +38,47 @@ it("T232 the rail body orders active runs by urgency and names each destination 
 		assert.equal(row.querySelector("a")?.getAttribute("aria-label"), `${run.title}, ${statuses[index]}`);
 		assert.equal(row.querySelector('[data-density="compact"]')?.textContent, statuses[index]);
 	}
+});
+
+const prUrl = "https://github.com/o/r/pull/12";
+const prSync: PrSyncSnapshot = {
+	status: "synced",
+	prState: "open",
+	ciStatus: "failing",
+	checksPassed: 5,
+	checksTotal: 6,
+	checksPending: 0,
+	checksFailed: 1,
+	mergeConflict: "conflicting",
+	checkedAtMs: 1,
+};
+const active = runNamed("Index", { sessionId: "linked-session", prUrl, prSync });
+it("T233 the rail shows only real branch, pull request, checks and session facts", async () => {
+	const devflows = [
+		active,
+		runNamed("Empty", { branch: "", prUrl: "http://example.org", sessionId: "../bad" }),
+		runNamed("Pending", { branch: "", prSync: { ...prSync, checksTotal: 0, ciStatus: "pending", isDraft: true } }),
+		runNamed("Unsynced", { branch: "", prUrl }),
+	];
+	await opened(aHub({ devflows }), rail);
+	await expectRows(4);
+	const [full, empty, pending, unsynced] = rows();
+	assert.ok(full && empty && pending && unsynced);
+	assert.equal(full.querySelector("code")?.textContent, active.branch);
+	assert.equal(full.querySelector("code")?.title, active.branch);
+	assert.ok(within(full).getByRole("button", { name: "Copy branch name" }));
+	assert.match(full.textContent ?? "", /PR Open.*CI 5\/6/);
+	assert.ok(within(full).getByLabelText("Merge conflict"));
+	const link = within(full).getByRole("link", { name: "Open pull request" });
+	assert.equal(link.getAttribute("href"), prUrl);
+	assert.equal(link.getAttribute("target"), "_blank");
+	assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+	assert.match(within(full).getByRole("link", { name: "Open session" }).getAttribute("href") ?? "", /linked-session/);
+	assert.equal(empty.children.length, 1);
+	assert.equal(empty.querySelectorAll("a,button").length, 1);
+	assert.match(pending.textContent ?? "", /PR Draft.*CI Running/);
+	assert.equal(pending.querySelectorAll("a,button,code").length, 1);
+	assert.equal(unsynced.querySelectorAll("a").length, 2);
+	assert.doesNotMatch(unsynced.textContent ?? "", /PR|CI/);
+	assert.doesNotMatch(document.querySelector(GROUP)?.textContent ?? "", /—|不明|N\/A/);
 });
