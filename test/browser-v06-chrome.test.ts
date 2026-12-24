@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage } from "@earendil-works/pi-roam/v1/testing";
-import { appearance, assertQuiet, closed, opened, styleOf } from "./browser-kit.ts";
+import { appearance, assertFits, assertQuiet, chatOn, closed, opened, styleOf } from "./browser-kit.ts";
 
 afterEach(closed);
 
@@ -103,6 +103,60 @@ it(
 			await assertRings(started, true);
 			await browser.call("Emulation.setEmulatedMedia", { features: [] });
 		}
+		await assertQuiet(started);
+	},
+);
+
+async function runCommand({ browser }: OpenedPage, name: string) {
+	await browser.click("[data-command-menu-button]");
+	await browser.type('[data-command-menu] [role="combobox"]', name);
+	await browser.wait(`document.querySelector('[data-command-menu]').innerText.includes('Work Hub: ${name}')`);
+	await browser.enter();
+	await browser.wait(`!document.querySelector('[data-command-menu]')`);
+}
+
+async function checkColumn(started: OpenedPage, width: number | "full") {
+	const { browser } = started;
+	await browser.wait(`document.querySelector('[data-transcript-answer] pre')`);
+	await assertFits(started, `chat ${width}`);
+	const answer = await browser.box("[data-transcript-answer]");
+	const view = await browser.box("[data-transcript]");
+	const composer = await browser.box("[data-composer-field]");
+	const expected = width === "full" ? view.width - 64 : width;
+	assert.ok(Math.abs(answer.width - expected) <= 1, `content ${answer.width}, expected ${expected}`);
+	assert.ok(Math.abs(answer.x + answer.width / 2 - view.x - view.width / 2) <= 1, "centred");
+	assert.ok(Math.abs(answer.x - composer.x - 16) <= 1, "the field hangs 16px left of the text");
+	assert.ok(Math.abs(answer.x + answer.width - composer.x - composer.width + 16) <= 1, "the same hang on the right");
+	assert.equal(
+		await browser.evaluate(
+			`document.querySelector('[data-transcript-scroller]').scrollWidth <= document.querySelector('[data-transcript-scroller]').clientWidth`,
+		),
+		true,
+	);
+}
+
+it(
+	"T262 the conversation and composer widen together, keeping a live draft and scroll position",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const started = await opened({ ...DESKTOP, width: 1920, height: 470 }, { withChat: true });
+		const { browser } = started;
+		await chatOn(started);
+		await browser.type("[data-message]", "A draft for later");
+		await browser.wait(`document.querySelector('[data-transcript-scroller]').scrollTop > 100`);
+		await browser.evaluate(`document.querySelector('[data-transcript-scroller]').scrollTop = 42`);
+		for (const width of [736, 1152, "full"] as const) {
+			if (width !== 736) await runCommand(started, "Switch chat width");
+			await checkColumn(started, width);
+			assert.equal(await browser.text("[data-message]"), "A draft for later");
+			assert.equal(await browser.evaluate(`document.querySelector('[data-transcript-scroller]').scrollTop`), 42);
+		}
+		await browser.reload();
+		await checkColumn(started, "full");
+		await runCommand(started, "Switch appearance");
+		await runCommand(started, "Switch appearance");
+		// The host's 832px column includes both 32px gutters.
+		await checkColumn(started, 832 - 64);
 		await assertQuiet(started);
 	},
 );
