@@ -1,7 +1,7 @@
 // How the board tells projects and their tasks apart: colours, keys, lanes and progress. All pure.
 
 import type { ProjectId, TaskId } from "../contract.ts";
-import { PROJECT_STATUSES, type Project, type Task } from "../own.ts";
+import { type DevflowRun, PROJECT_STATUSES, type Project, type StageKey, type Task } from "../own.ts";
 
 const PROJECT_TONES = [1, 2, 3, 4, 5, 6] as const;
 export type ProjectTone = (typeof PROJECT_TONES)[number];
@@ -51,4 +51,28 @@ export function groupTasksByProject(tasks: readonly Task[], projects: readonly P
 		const own = byProject.get(project.projectId);
 		return own === undefined ? [] : [{ project, tasks: own.toSorted((left, right) => left.order - right.order) }];
 	});
+}
+
+export type ProjectProgress = {
+	readonly done: number;
+	readonly open: number;
+	readonly total: number;
+	/** How much is done, from 0 to 100; 0 without tasks. */
+	readonly percent: number;
+};
+
+export function projectProgressOf(
+	tasks: readonly Pick<Task, "projectId" | "column">[],
+	projectId: ProjectId,
+): ProjectProgress {
+	const own = tasks.filter((task) => task.projectId === projectId);
+	const total = own.length;
+	const done = own.filter(({ column }) => column === "done").length;
+	return { done, open: total - done, total, percent: total === 0 ? 0 : Math.round((done / total) * 100) };
+}
+
+/** The stage a run's card shows first: the current one, or the first of a run whose stages lack it. */
+export function defaultSelectedStage({ currentStage, stages }: Pick<DevflowRun, "currentStage" | "stages">): StageKey {
+	const isListed = stages.some(({ stage }) => stage === currentStage);
+	return isListed ? currentStage : (stages[0]?.stage ?? currentStage);
 }

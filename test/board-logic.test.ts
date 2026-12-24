@@ -2,8 +2,14 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ProjectId } from "../src/contract.ts";
-import { groupTasksByProject, issueKeysOf, projectTone } from "../src/domain/board-logic.ts";
-import { aProject, aTask, task } from "./hub-data.ts";
+import {
+	defaultSelectedStage,
+	groupTasksByProject,
+	issueKeysOf,
+	projectProgressOf,
+	projectTone,
+} from "../src/domain/board-logic.ts";
+import { aProject, aRun, aTask, task } from "./hub-data.ts";
 
 const project = (id: string) => id as ProjectId;
 
@@ -65,4 +71,22 @@ it("T097 the lanes: projects by status, none without tasks, and each lane's task
 		],
 	);
 	assert.deepEqual(groupTasksByProject([], projects), []);
+});
+
+it("T098 a project's progress in numbers, 0 without tasks", () => {
+	const mine = project("mine");
+	const columns = ["done", "backlog", "review"] as const;
+	const tasks = [
+		...columns.map((column) => aTask(column, { projectId: mine, column })),
+		aTask("other", { projectId: project("other"), column: "done" }),
+	];
+	assert.deepEqual(projectProgressOf(tasks, mine), { done: 1, open: 2, total: 3, percent: 33 });
+	assert.deepEqual(projectProgressOf(tasks, project("other")), { done: 1, open: 0, total: 1, percent: 100 });
+	assert.deepEqual(projectProgressOf(tasks, project("none")), { done: 0, open: 0, total: 0, percent: 0 });
+});
+
+it("T098 a run's card starts at its current stage, or at the first when its stages lack that one", () => {
+	assert.equal(defaultSelectedStage(aRun({ currentStage: "verify" })), "verify");
+	assert.equal(defaultSelectedStage(aRun({ currentStage: "draft" })), "design");
+	assert.equal(defaultSelectedStage(aRun({ currentStage: "draft", stages: [] })), "draft");
 });
