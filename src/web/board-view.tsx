@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import type { ProjectId, TaskId } from "../contract.ts";
 import { groupTasksByProject, issueKeysOf, type ProjectSwimlane } from "../domain/board-logic.ts";
 import { TASK_COLUMNS, TASK_PRIORITIES, type Task, type TaskColumn, type TaskPriority } from "../own.ts";
+import { useBoardKeys } from "./board-moves.tsx";
 import { TaskDetailDrawer, useDetail } from "./detail-drawer.tsx";
 import {
 	BriefIdChip,
@@ -117,6 +118,7 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 	const { tasks: everyTask, projects } = useHub();
 	const detail = useDetail<TaskId>();
 	const issueKeys = issueKeysOf(everyTask, projects);
+	const keys = useBoardKeys();
 	const cardOf = (task: Task) => (
 		<TaskCard
 			issueKey={issueKeys.get(task.taskId)}
@@ -133,11 +135,15 @@ function Board({ tasks, showsProject, grouping }: BoardProps) {
 	const columns = narrow ? [chosen] : TASK_COLUMNS;
 	const Tasks = grouping === "project" ? Swimlanes : Columns;
 	return (
-		<Stack align="stretch" gap="medium">
-			{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
-			<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
+		<>
+			<div data-hub-board="" {...keys}>
+				<Stack align="stretch" gap="medium">
+					{narrow ? <ColumnSwitch chosen={chosen} onChoose={setChosen} tasks={tasks} /> : null}
+					<Tasks cardOf={cardOf} columns={columns} tasks={tasks} />
+				</Stack>
+			</div>
 			<TaskDetailDrawer detail={detail} issueKeys={issueKeys} />
-		</Stack>
+		</>
 	);
 }
 

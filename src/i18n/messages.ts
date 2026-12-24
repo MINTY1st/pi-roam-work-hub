@@ -266,6 +266,9 @@ const english = {
 	noTags: "No tags",
 	needsProject: "Create a project first.",
 	range: (start: string, due: string) => (start === due ? start : `${start} – ${due}`),
+	// The board's keys
+	commandNextTask: "Work Hub: Next task",
+	commandPreviousTask: "Work Hub: Previous task",
 	// Devflow
 	newRun: "New pipeline run",
 	noRuns: "No pipeline runs yet.",

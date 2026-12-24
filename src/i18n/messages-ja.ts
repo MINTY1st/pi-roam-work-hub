@@ -242,6 +242,8 @@ export const japanese: WorkHubMessages = {
 	noTags: "タグなし",
 	needsProject: "先に案件を作ってください。",
 	range: (start, due) => (start === due ? start : `${start} 〜 ${due}`),
+	commandNextTask: "Work Hub: 次のタスク",
+	commandPreviousTask: "Work Hub: 前のタスク",
 	newRun: "新しいパイプライン実行",
 	noRuns: "パイプライン実行はまだありません。",
 	allRuns: "すべてのパイプライン実行",

@@ -60,7 +60,13 @@ export function TaskCard({ task, issueKey, project, onOpen }: TaskCardProps) {
 				{project === undefined ? null : <ProjectBadge project={project} />}
 			</div>
 			<Heading level={3} size={6}>
-				<button aria-haspopup="dialog" className={styles.cardTitle} onClick={onOpen} type="button">
+				<button
+					aria-haspopup="dialog"
+					className={styles.cardTitle}
+					data-hub-task-open=""
+					onClick={onOpen}
+					type="button"
+				>
 					<span className={styles.clamp2}>{title}</span>
 				</button>
 			</Heading>
