@@ -1,7 +1,7 @@
 // Going through the board's cards and moving them: the card chosen is the one with the page's real focus.
 
 import { useCommand } from "@earendil-works/pi-roam/v1/web";
-import { useRef } from "react";
+import { type KeyboardEvent, useRef } from "react";
 import type { TaskId } from "../contract.ts";
 import { neighbourOf, type Position, type Step } from "../domain/board-moves.ts";
 import { TASK_COLUMNS, type TaskColumn } from "../own.ts";
@@ -36,6 +36,19 @@ function focusTask(board: HTMLElement, taskId: TaskId): void {
 	title?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
+const ARROWS: Readonly<Record<string, Step>> = {
+	ArrowDown: "down",
+	ArrowUp: "up",
+	ArrowLeft: "left",
+	ArrowRight: "right",
+};
+
+/** Where an arrow goes from a card's title; undefined for any other press, which stays the browser's. */
+function arrowStep({ key, target, ctrlKey, metaKey, altKey, shiftKey }: KeyboardEvent): Step | undefined {
+	if (ctrlKey || metaKey || altKey || shiftKey) return undefined;
+	return target instanceof Element && target.matches(TITLE) ? ARROWS[key] : undefined;
+}
+
 /** The board's keys: what its root element takes for them. */
 export function useBoardKeys() {
 	const ref = useRef<HTMLDivElement>(null);
@@ -49,5 +62,11 @@ export function useBoardKeys() {
 	};
 	useCommand(NextTask, () => go("next"));
 	useCommand(PreviousTask, () => go("previous"));
-	return { ref };
+	const onKeyDown = (event: KeyboardEvent) => {
+		const step = arrowStep(event);
+		if (step === undefined) return;
+		event.preventDefault();
+		go(step);
+	};
+	return { ref, onKeyDown };
 }

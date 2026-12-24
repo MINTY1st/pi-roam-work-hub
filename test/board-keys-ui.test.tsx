@@ -43,3 +43,21 @@ test("T202 j and k go through the cards, from the first or the last where none h
 	assert.equal(pressed("k"), "d2");
 	assert.deepEqual(hubCalls(page), []);
 });
+
+test("T203 the arrows go within a column and to the nearest one with cards, and elsewhere stay the page's", async () => {
+	const page = await openedBoard();
+	const left = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].map((key) => press(key));
+	assert.deepEqual(left, [true, true, true, true], "the browser scrolls while no card has the focus");
+	pressed("j");
+	assert.deepEqual(
+		["ArrowDown", "ArrowDown", "ArrowUp", "ArrowDown", "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft"].map(
+			pressed,
+		),
+		["a2", "a2", "a1", "a2", "c1", "d1", "c1", "a1"],
+	);
+	assert.equal(press("ArrowDown"), false, "the page doesn't scroll as well");
+	assert.equal(press("ArrowDown", { ctrlKey: true }), true);
+	document.querySelector<HTMLElement>('[data-hub-task="a1"] [aria-label="Move Task a1 to In progress"]')?.focus();
+	assert.equal(press("ArrowDown"), true, "the card's other controls keep their arrows");
+	assert.deepEqual(hubCalls(page), []);
+});
