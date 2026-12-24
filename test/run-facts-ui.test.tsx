@@ -195,3 +195,66 @@ it("T241 a past Pi Roam request has no live run facts", async () => {
 	await waitFor(() => assert.ok(has('[data-hub-gate-request="resolved"]')));
 	assert.equal(has(FACTS), false);
 });
+
+it("T242 findings still block a managed gate and require an explicit override at a manual one", async () => {
+	const managed = await approval(atGate({ mustFixCount: 1 }));
+	await beforeGate();
+	const approve = () => within(document.body).getByRole<HTMLButtonElement>("button", { name: "Approve & continue" });
+	assert.ok(approve().disabled);
+	assert.equal(managed.screen.queryAllByRole("checkbox").length, 0);
+	fireEvent.click(approve());
+	assert.deepEqual(hubCalls(managed), []);
+	await closed();
+	const manual = await approval(atGate({ managed: false, executionState: "manual", mustFixCount: 1 }));
+	await beforeGate();
+	assert.ok(approve().disabled);
+	fireEvent.click(manual.screen.getByRole("checkbox", { name: "Approve although must-fix findings are left" }));
+	await waitFor(() => assert.equal(approve().disabled, false));
+	assert.deepEqual(hubCalls(manual), []);
+});
+
+it("T242 inspecting the strip never decides a gate; only approval submits its revision and operation once", async () => {
+	const page = await approval(atGate());
+	const strip = await beforeGate();
+	const copied: string[] = [];
+	Object.defineProperty(navigator, "clipboard", {
+		configurable: true,
+		value: { writeText: async (value: string) => void copied.push(value) },
+	});
+	for (const copy of within(strip).getAllByRole("button", { name: /^Copy/ })) {
+		copy.style.setProperty("--semantic-duration-confirmation", "1s");
+		fireEvent.click(copy);
+	}
+	await waitFor(() => assert.deepEqual(copied, [atGate().branch, prUrl]));
+	for (const link of within(strip).getAllByRole("link")) {
+		link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+		fireEvent.click(link);
+	}
+	fireEvent.click(within(strip).getByRole("button", { name: "Sync PR / CI" }));
+	await waitFor(() => assert.deepEqual(hubCalls(page), [["syncPrStatus", { runId: RUN }]]));
+	fireEvent.click(page.screen.getByRole("button", { name: "Request changes" }));
+	await page.screen.findByText("Write what has to change.");
+	assert.equal(hubCalls(page).length, 1);
+	fireEvent.change(page.screen.getByLabelText(/^Note/), { target: { value: " Checked " } });
+	await waitFor(() => assert.equal(page.screen.queryAllByText("Write what has to change.").length, 0), {
+		timeout: 3000,
+	});
+	fireEvent.click(page.screen.getByRole("button", { name: "Approve & continue" }));
+	await waitFor(() => assert.equal(hubCalls(page).length, 2), { timeout: 3000 });
+	const draft = hubCalls(page)[1]?.[1];
+	assert.ok(
+		draft !== null && typeof draft === "object" && "operationId" in draft && typeof draft.operationId === "string",
+	);
+	assert.match(draft.operationId, /^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/);
+	assert.deepEqual(hubCalls(page)[1], [
+		"decideGate",
+		{
+			runId: RUN,
+			action: "approve",
+			stage: "design",
+			gateRevision: 3,
+			operationId: draft.operationId,
+			note: "Checked",
+		},
+	]);
+});
