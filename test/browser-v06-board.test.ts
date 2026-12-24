@@ -37,6 +37,8 @@ async function sample(withProvider = false) {
 	const { projectId } = await hub.loadSampleProject({}, context);
 	await started.browser.click(ENTRY);
 	await present(started, `${column("backlog")} [data-hub-task]`);
+	// The entry is in the title bar. Its focus belongs to a different Pi Roam command scope.
+	await press(started, "By project");
 	const tasks = hub.snapshot.value.tasks;
 	const first = tasks.find((task) => task.column === "backlog");
 	const second = tasks.find((task) => task.column === "in_progress");
@@ -342,8 +344,8 @@ async function changeDisplay(started: OpenedPage) {
 	const { browser } = started;
 	await press(started, "Display");
 	await browser.click('[aria-label="Sort by"] button:nth-of-type(2)');
-	for (const field of ["showsPriority", "showsDue", "showsTags", "hidesEmptyColumns"])
-		await browser.click(`[role="switch"][id$="${field}"]`);
+	for (const name of ["Show priority", "Show due date", "Show tags", "Hide empty columns"])
+		await browser.click(`[role="switch"][aria-label="${name}"]`);
 	await browser.escape();
 	await absent(started, '[aria-label="Sort by"]');
 }
