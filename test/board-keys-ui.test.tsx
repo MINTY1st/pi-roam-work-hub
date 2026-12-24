@@ -220,3 +220,53 @@ test("T214 shortcut help lists native and rebound keys and names removed binding
 		await closed();
 	}
 });
+
+const boardKeys = [
+	["j", "KeyJ"],
+	["k", "KeyK"],
+	["c", "KeyC"],
+	["/", "Slash"],
+	["[", "BracketLeft"],
+	["]", "BracketRight"],
+	["p", "KeyP"],
+	["?", "Slash"],
+] as const;
+
+function typeBoardKeys(modifiers: KeyboardEventInit = {}) {
+	for (const [key, code] of boardKeys) press(key, code, { shiftKey: key === "?", ...modifiers });
+}
+
+test("T207 search, editable text, task fields and the priority menu own their plain keys", async () => {
+	const page = await openBoard();
+	const editable = document.createElement("div");
+	editable.setAttribute("contenteditable", "true");
+	document.querySelector("[data-hub-board]")?.append(editable);
+	const search = page.screen.getByRole("searchbox", { name: "Search tasks" });
+	for (const field of [search, editable]) {
+		field.focus();
+		typeBoardKeys();
+		assert.ok(document.activeElement === field);
+		assert.equal(document.querySelectorAll("form, [data-hub-shortcuts]").length, 0);
+	}
+	await page.user.type(search, "jkc/[[ ]p?");
+	assert.equal(search.getAttribute("value"), "jkc/[ ]p?");
+	await page.user.clear(search);
+	await page.user.click(page.screen.getByRole("button", { name: "New task" }));
+	for (const field of ["Title", "Description"]) {
+		const input = page.screen.getByRole("textbox", { name: new RegExp(field) });
+		await page.user.type(input, "jkc/[[ ]p?");
+		typeBoardKeys();
+		assert.ok(document.activeElement === input);
+		assert.ok(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement);
+		assert.equal(input.value, "jkc/[ ]p?");
+	}
+	const choice = document.querySelector<HTMLElement>('form [role="combobox"][aria-label="Priority"]');
+	assert.ok(choice);
+	await page.user.click(choice);
+	await settled(() => assert.ok(document.querySelector('[role="listbox"]')));
+	typeBoardKeys();
+	assert.equal(focused(), undefined);
+	assert.ok(!document.querySelector("[data-hub-shortcuts]"));
+	assert.ok(document.querySelector('[role="listbox"]'));
+	assert.deepEqual(hubCalls(page), []);
+});
