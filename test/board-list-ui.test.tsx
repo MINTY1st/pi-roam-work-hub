@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import styles from "../src/web/work-hub.module.css";
-import { aHub, aProject, aRun, aTask, closed, has, opened, PROJECT } from "./web-kit.tsx";
+import { aHub, aProject, aRun, aTask, closed, has, hubCalls, opened, PROJECT, SidePaneAlone } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -105,4 +105,52 @@ it("T226 list rows keep the issue, deadline, moves and execution, naming project
 	await chooseView("List");
 	assert.ok(has(`${first}[data-hub-row]`));
 	assert.equal(has(`${first} [data-project-tone]`), false);
+});
+
+type Page = Awaited<ReturnType<typeof opened>>;
+async function openDisplay(page: Page) {
+	const button = page.screen.queryByRole("button", { name: /^Display/ });
+	assert.ok(button, "Display trigger");
+	fireEvent.click(button);
+	return page.screen.findByRole("dialog", { name: "Display" });
+}
+
+async function closeDisplay() {
+	fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape", code: "Escape" });
+	await waitFor(() => assert.equal(has('[role="dialog"]'), false));
+}
+
+it("T228 sorting changes each group locally, leaving the hub and the side pane order alone", async () => {
+	const tasks = [
+		aTask("none", { priority: "low", order: 1 }),
+		aTask("late", { priority: "urgent", order: 2, dueDate: "2027-01-02" }),
+		aTask("early", { priority: "high", order: 3, dueDate: "2027-01-01" }),
+	];
+	const board = aHub({ projects: [aProject()], tasks });
+	const page = await opened(board);
+	await page.screen.findByText("Task early");
+	const order = () => all("[data-hub-task]").map(({ dataset }) => dataset.hubTask);
+	const manual = ["none", "late", "early"];
+	for (const view of ["Board", "List"] as const) {
+		if (view === "List") await chooseView(view);
+		assert.deepEqual(order(), manual);
+		const menu = await openDisplay(page);
+		for (const [name, expected] of [
+			["Priority", ["late", "early", "none"]],
+			["Due date", ["early", "late", "none"]],
+			["Manual", manual],
+		] as const) {
+			fireEvent.click(within(menu).getByRole("button", { name }));
+			await waitFor(() => assert.deepEqual(order(), expected));
+		}
+		await closeDisplay();
+	}
+	const menu = await openDisplay(page);
+	fireEvent.click(within(menu).getByRole("button", { name: "Priority" }));
+	await waitFor(() => assert.equal(order()[0], "late"));
+	assert.deepEqual(hubCalls(page), []);
+	page.render(<SidePaneAlone />);
+	await waitFor(() => assert.ok(has("[data-hub-side-pane] [data-hub-task]")));
+	assert.deepEqual(order(), manual);
+	assert.equal(has("[data-hub-task-open]"), false);
 });
