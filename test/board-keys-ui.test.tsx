@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { defineFacet, invalid } from "@earendil-works/pi-roam/v1";
+import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
-import { Commands, KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
+import { Commands, commandsAt, KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import type { ProjectId } from "../src/contract.ts";
 import workHubWeb from "../src/web.tsx";
-import { aHub, aProject, aRun, aTask, closed, hub, hubCalls, opened } from "./web-kit.tsx";
+import { aHub, aProject, aRun, aTask, closed, hub, hubCalls, opened, SidePaneAlone } from "./web-kit.tsx";
 
 afterEach(closed);
 
@@ -379,4 +381,84 @@ test("T212 cycling edits and navigation on ordinary and managed tasks cannot cal
 		await settled(() => assert.deepEqual(hubCalls(page), expected));
 		await settled(() => assert.match(statusText(), /High/));
 	}
+});
+
+test("T213 j crosses visible lanes but skips folded and filtered tasks", async () => {
+	const projectId = "project-2" as ProjectId;
+	const page = await opened(
+		aHub({
+			projects: [aProject(), aProject({ projectId, title: "Second" })],
+			tasks: [aTask("one"), aTask("two", { projectId }), aTask("three", { projectId, order: 1 })],
+		}),
+	);
+	await page.screen.findByText("Task one");
+	for (const name of ["one", "two"]) {
+		press("j", "KeyJ");
+		await onTask(name);
+	}
+	await page.user.click(page.screen.getByRole("button", { name: "Collapse Search revamp" }));
+	press("j", "KeyJ");
+	await onTask("two");
+	const search = page.screen.getByRole("searchbox");
+	await page.user.type(search, "three");
+	search.blur();
+	press("j", "KeyJ");
+	await onTask("three");
+	assert.equal(document.querySelectorAll("[data-hub-task]").length, 1);
+});
+
+test("T213 on a phone a task leaving the single column yields focus to the next or previous task", async () => {
+	const tasks = ["one", "two", "three"].map((name, order) => aTask(name, { order, column: "in_progress" }));
+	const snapshot = () => aHub({ projects: [aProject()], tasks: [aTask("hidden"), ...tasks] });
+	const page = await opened(snapshot(), { viewport: PHONE });
+	await page.screen.findByText("Task one");
+	assert.equal(document.querySelectorAll("[data-hub-column]").length, 1);
+	for (const name of ["one", "two"]) {
+		press("j", "KeyJ");
+		await onTask(name);
+	}
+	for (const [index, name, next] of [
+		[1, "two", "three"],
+		[2, "three", "one"],
+	] as const) {
+		right();
+		await settled(() => assert.deepEqual(hubCalls(page).at(-1), ["updateTask", { taskId: name, column: "review" }]));
+		tasks[index] = aTask(name, { column: "review" });
+		hub.set(snapshot());
+		await onTask(next);
+		await settled(() => assert.match(statusText(), new RegExp(`Task ${name}.*Review`)));
+	}
+});
+
+const boardCommandsAtFocus = () =>
+	commandsAt(document.activeElement)
+		.map((choice) => choice.command)
+		.filter((id) => id.startsWith("minty.work-hub.board-"));
+
+test("T215 neither a side-pane board nor a non-owner handles board commands or drag gestures", async () => {
+	const page = await opened(aHub({ projects: [aProject()], tasks: [aTask("one")] }), {
+		node: <SidePaneAlone />,
+		address: "/",
+	});
+	await settled(() => assert.ok(document.querySelector("[data-hub-task]")));
+	const button = page.screen.getByRole("button", { name: "Task one" });
+	button.focus();
+	assert.deepEqual(boardCommandsAtFocus(), []);
+	typeBoardKeys();
+	assert.ok(button === document.activeElement);
+	fireEvent.pointerDown(button, { pointerType: "mouse", pointerId: 1, button: 0, buttons: 1, clientX: 5 });
+	fireEvent.pointerMove(button, { pointerType: "mouse", pointerId: 1, buttons: 1, clientX: 70 });
+	assert.equal(
+		document.querySelectorAll(
+			"[data-hub-task-open], [data-hub-board], [data-hub-dragging], [data-hub-drop], [data-hub-shortcuts], form",
+		).length,
+		0,
+	);
+	assert.deepEqual(hubCalls(page), []);
+	await closed();
+	const guest = await opened(sample(), { owner: false });
+	await settled(() => assert.match(document.body.textContent, /not available/i));
+	assert.deepEqual(boardCommandsAtFocus(), []);
+	typeBoardKeys();
+	assert.deepEqual(hubCalls(guest), []);
 });
