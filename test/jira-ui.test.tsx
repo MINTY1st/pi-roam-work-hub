@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import type { ProjectId } from "../src/contract.ts";
 import { aHub, aProject, aTask, closed, has, hub, hubCalls, opened, PROJECT, task } from "./web-kit.tsx";
 
 afterEach(closed);
@@ -130,3 +131,65 @@ it("T101 a settled spec's card opens its whole text in a drawer, which edits, de
 	fireEvent.click(drawer.getByRole("button", { name: "Close" }));
 	await isClosed(SPEC_DRAWER);
 });
+
+const lanes = () =>
+	[...document.querySelectorAll<HTMLElement>("[data-hub-swimlane]")].map((lane) => lane.dataset.hubSwimlane);
+
+for (const [language, words] of [
+	[
+		"en",
+		{ byProject: "By project", flat: "Flat", fold: "Collapse Beta", unfold: "Expand Beta", clear: "Clear filters" },
+	],
+	[
+		"ja",
+		{
+			byProject: "案件別",
+			flat: "フラット",
+			fold: "Beta を折りたたむ",
+			unfold: "Beta を展開する",
+			clear: "フィルタをクリア",
+		},
+	],
+] as const) {
+	it(`T102 the board groups by project: lanes fold, follow the filters, and none is empty (${language})`, async () => {
+		const beta = "project-2" as ProjectId;
+		const empty = "project-3" as ProjectId;
+		const projects = [
+			aProject(),
+			aProject({ projectId: beta, title: "Beta" }),
+			aProject({ projectId: empty, title: "Gamma" }),
+		];
+		const tasks = [aTask("one"), aTask("two", { projectId: beta, priority: "urgent" })];
+		const page = await opened(aHub({ projects, tasks }), { route: { view: "board" }, language });
+		const { screen } = page;
+		await screen.findByText("Task one");
+		const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+		assert.deepEqual(lanes(), []);
+		assert.equal(screen.queryByRole("button", { name: words.clear }), null);
+
+		press(words.byProject);
+		await waitFor(() => assert.deepEqual(lanes(), [PROJECT, beta]), SOON);
+		const lane = `[data-hub-swimlane="${beta}"]`;
+		assert.equal(document.querySelectorAll(`${lane} [data-hub-column]`).length, 4);
+		assert.equal(has(`${lane} [data-hub-task="two"]`), true);
+		press(words.fold);
+		await waitFor(() => assert.equal(has(`${lane} [data-hub-column]`), false), SOON);
+		press(words.unfold);
+		await waitFor(() => assert.equal(has(`${lane} [data-hub-task="two"]`), true), SOON);
+
+		fireEvent.input(screen.getByRole("searchbox"), { target: { value: "task ONE" } });
+		await waitFor(() => assert.deepEqual(lanes(), [PROJECT]), SOON);
+		press(words.clear);
+		await waitFor(() => assert.deepEqual(lanes(), [PROJECT, beta]), SOON);
+		assert.equal(screen.queryByRole("button", { name: words.clear }), null);
+		const [projectLabel, priorityLabel, urgent] =
+			language === "en" ? ["Project", "Priority", "Urgent"] : ["案件", "優先度", "緊急"];
+		await pick(page, screen, priorityLabel, urgent);
+		await waitFor(() => assert.deepEqual(lanes(), [beta]), SOON);
+		press(words.clear);
+		await pick(page, screen, projectLabel, "Search revamp");
+		await waitFor(() => assert.deepEqual(lanes(), [PROJECT]), SOON);
+		press(words.flat);
+		await waitFor(() => assert.deepEqual(lanes(), []), SOON);
+	});
+}

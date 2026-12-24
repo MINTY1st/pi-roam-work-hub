@@ -3,6 +3,7 @@
 import {
 	Button,
 	ButtonLink,
+	Chip,
 	Collapsible,
 	Dropdown,
 	EmptyState,
@@ -123,6 +124,17 @@ export function ProjectBadge({ project }: { readonly project: Pick<Project, "pro
 		<span className={styles.projectBadge} data-project-tone={projectTone(project.projectId)}>
 			<span className={styles.projectName}>{project.title}</span>
 		</span>
+	);
+}
+
+/** The ID of the brief a project came from; nothing for a project without one. */
+export function BriefIdChip({ briefId }: Pick<Project, "briefId">) {
+	const text = useTexts();
+	if (briefId === null) return null;
+	return (
+		<Chip.Root data-hub-brief-id={briefId} variant="soft">
+			<Chip.Label>{text("briefIdLabel", briefId)}</Chip.Label>
+		</Chip.Root>
 	);
 }
 

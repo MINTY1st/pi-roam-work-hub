@@ -12,6 +12,7 @@ import { BoardView } from "./board-view.tsx";
 import { RunsOf } from "./devflow-view.tsx";
 import { DiagramView } from "./diagram-view.tsx";
 import {
+	BriefIdChip,
 	Choice,
 	EmptyHub,
 	FormFoot,
@@ -34,17 +35,6 @@ function ProjectChip({ status }: { readonly status: ProjectStatus }) {
 	return (
 		<Chip.Root semantic={PROJECT_TONES[status]} variant="soft">
 			<Chip.Label>{text("projectStatus", status)}</Chip.Label>
-		</Chip.Root>
-	);
-}
-
-/** The ID of the brief a project came from; nothing for a project without one. */
-function BriefIdChip({ briefId }: Pick<Project, "briefId">) {
-	const text = useTexts();
-	if (briefId === null) return null;
-	return (
-		<Chip.Root data-hub-brief-id={briefId} variant="soft">
-			<Chip.Label>{text("briefIdLabel", briefId)}</Chip.Label>
 		</Chip.Root>
 	);
 }
