@@ -258,3 +258,27 @@ it("T242 inspecting the strip never decides a gate; only approval submits its re
 		},
 	]);
 });
+
+it("T243 the board keeps the state and compact PR chips rather than the full approval strip", async () => {
+	await opened(snapshot(atGate()));
+	const card = '[data-hub-task="one"]';
+	await waitFor(
+		() =>
+			assert.equal(one(`${card} [data-hub-execution-state="awaiting_approval"]`)?.textContent, "Awaiting approval"),
+		{ timeout: 5000 },
+	);
+	const chips = one(`${card} [data-hub-execution-state] + span[data-hub-pr="synced"]`);
+	assert.ok(chips);
+	assert.deepEqual(
+		Array.from(
+			chips.querySelectorAll(':scope > [data-hub-pr-fact][data-density="compact"][data-variant="soft"]'),
+			(chip) => [chip.textContent, chip.getAttribute("data-semantic")],
+		),
+		[
+			["PR Open", "neutral"],
+			["CI Failing", "negative"],
+			["Merge conflict", "negative"],
+		],
+	);
+	assert.equal(has(`${card} ${FACTS}`), false);
+});
