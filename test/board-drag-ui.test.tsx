@@ -186,3 +186,19 @@ test("T222 every drop, even for a managed task, is only an edit; arrows still mo
 		await closed();
 	}
 });
+
+test("T223 dragging temporarily restores all empty drop targets", async () => {
+	const page = await board();
+	await page.user.click(element("[data-hub-display]"));
+	await page.user.click(page.screen.getByRole("switch", { name: "Hide empty columns" }));
+	await page.user.keyboard("{Escape}");
+	const count = () => document.querySelectorAll("[data-hub-column]").length;
+	await settled(() => assert.equal(count(), 2));
+	lift(column("backlog"));
+	await settled(() => assert.equal(count(), 4));
+	over(column("done"));
+	await settled(() => assert.ok(has(`${column("done")}[data-hub-drop="over"]`)));
+	drop();
+	await settled(() => assert.equal(count(), 2));
+	await settled(() => assert.deepEqual(hubCalls(page), [["updateTask", { taskId: "one", column: "done" }]]));
+});
