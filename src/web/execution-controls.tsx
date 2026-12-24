@@ -68,22 +68,27 @@ export function urgentTone({ managed, executionState, gateStatus }: DevflowRun) 
 	return isUrgent ? tone : undefined;
 }
 
-export function GateChip({ status }: { readonly status: GateStatus }) {
+export function GateChip({ status, density }: { readonly status: GateStatus; readonly density?: "compact" }) {
 	const text = useTexts();
 	return (
-		<Chip.Root semantic={GATE_TONES[status]} variant="soft">
+		<Chip.Root density={density} semantic={GATE_TONES[status]} variant="soft">
 			<Chip.Label>{text("gateStatus", status)}</Chip.Label>
 		</Chip.Root>
 	);
 }
 
 /** How far a run is: what its provider said last, or for a manual one its gate. */
-export function RunStateChip({ run }: { readonly run: DevflowRun }) {
+export function RunStateChip({ run, density }: { readonly run: DevflowRun; readonly density?: "compact" }) {
 	const text = useTexts();
 	const { managed, executionState, gateStatus } = run;
-	if (!managed) return <GateChip status={gateStatus} />;
+	if (!managed) return <GateChip density={density} status={gateStatus} />;
 	return (
-		<Chip.Root data-hub-execution-state={executionState} semantic={EXECUTION_TONES[executionState]} variant="soft">
+		<Chip.Root
+			density={density}
+			data-hub-execution-state={executionState}
+			semantic={EXECUTION_TONES[executionState]}
+			variant="soft"
+		>
 			<Chip.Label>{text("executionState", executionState)}</Chip.Label>
 		</Chip.Root>
 	);
