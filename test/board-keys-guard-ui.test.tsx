@@ -1,7 +1,7 @@
 // Where the board's keys are not the board's: in text, with a modifier, under a drawer or a popover.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { drawn, focused, openedBoard, press } from "./board-page-kit.ts";
+import { drawn, focusCard, focused, openedBoard, press } from "./board-page-kit.ts";
 import { aTask, closed, has, hubCalls } from "./web-kit.tsx";
 
 afterEach(closed);
@@ -48,5 +48,17 @@ test("T207 in a text field and in an open choice the keys are typed, and the boa
 	assert.ok(!has(SHORTCUTS));
 	assert.equal(focused(), undefined);
 	assert.equal(document.querySelectorAll("form").length, 1);
+	assert.deepEqual(hubCalls(page), []);
+});
+
+test("T208 with Ctrl, Meta or Alt, or while an input method composes, the keys are not the board's", async () => {
+	const page = await openedBoard(TASKS);
+	await focusCard("b1");
+	for (const held of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }]) {
+		assert.deepEqual(taken(KEYS, held), [], JSON.stringify(held));
+	}
+	await drawn();
+	assert.equal(focused(), "b1");
+	assert.ok(!has("form"));
 	assert.deepEqual(hubCalls(page), []);
 });
