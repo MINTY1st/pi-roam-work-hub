@@ -15,8 +15,10 @@ import {
 	ENTRY,
 	hubOf,
 	opened,
+	openSession,
 	press,
 	providerCalls,
+	sessionOn,
 	shows,
 	styleOf,
 } from "./browser-kit.ts";
@@ -314,3 +316,89 @@ for (const mode of ["all", "hub"] as const)
 			await assertQuiet(started);
 		},
 	);
+
+const PANE = "[data-hub-side-pane]";
+const PANE_HEAD = `${PANE} > :first-child`;
+const SCOPE = `${PANE_HEAD} > [role="group"]`;
+const TABS = `${PANE_HEAD} [aria-label="Work Hub views"]`;
+const PANE_CONTROLS = `${PANE_HEAD} :is(button[aria-pressed],a)`;
+
+async function beside(started: OpenedPage) {
+	await started.browser.click('[aria-label="Add a view"]');
+	await started.browser.click('[data-coding-add-item="minty.work-hub.side-pane"]');
+	await visible(started, PANE);
+	await started.browser.settled(PANE);
+}
+
+async function assertPane(started: OpenedPage) {
+	const { browser } = started;
+	const over = await browser.evaluate<string[]>(`(() => {
+ const pane=document.querySelector('${PANE}');
+ const {left,right}=pane.getBoundingClientRect();
+ return [pane,...pane.querySelectorAll('*')].filter(one=>{
+ const box=one.getBoundingClientRect();
+ return one.checkVisibility() && box.width>1 && (box.left<left-1 || box.right>right+1);
+ }).map(one=>one.tagName+" "+one.textContent.slice(0,32));
+ })()`);
+	assert.deepEqual(over, []);
+	await assertFits(started, "side pane");
+}
+
+async function assertPaneHead(started: OpenedPage) {
+	const { browser } = started;
+	await expectStyle(started, PANE, { backgroundColor: CANVAS });
+	await expectStyle(started, PANE_HEAD, { backgroundColor: "rgb(244, 245, 247)" });
+	await expectStyle(started, `${TABS} button[aria-pressed="true"]`, {
+		backgroundColor: "rgba(0, 0, 0, 0.07)",
+		borderRadius: "6px",
+		fontSize: "12px",
+	});
+	await expectStyle(started, `${SCOPE} button[aria-pressed="true"]`, {
+		color: "rgb(40, 42, 48)",
+		borderBottomWidth: "1px",
+	});
+	const hits = await browser.evaluate<string[]>(`[...document.querySelectorAll('${PANE_CONTROLS}')].map(one=>{
+ const {width,height,left,top}=one.getBoundingClientRect();
+ const inside=one.contains(document.elementFromPoint(left+width/2,top+height/2));
+ return width>=32 && height>=32 && inside ? (one.ariaLabel ?? one.textContent.trim()) : 'unreachable';
+ })`);
+	assert.deepEqual(hits, ["Board", "Projects", "Approvals1", "Open full Work Hub", "This session", "All"]);
+	await assertApart(started, PANE_CONTROLS);
+	await assertPane(started);
+}
+
+for (const mode of ["all", "hub"] as const)
+	it(`T187 ${mode} keeps a two-row, operable hub beside the live chat`, { skip: BROWSER_SKIP }, async () => {
+		const started = await opened(DESKTOP, { appearance: mode });
+		const { browser } = started;
+		const hub = await hubOf(started);
+		const session = await sessionOn(started, "Shelf");
+		const { projectId } = await hub.createProject({ title: PROJECT }, context);
+		await hub.createTask({ projectId, title: TASK, sessionId: session }, context);
+		const { projectId: other } = await hub.createProject({ title: "Other" }, context);
+		await hub.createTask({ projectId: other, title: "Borrow a book" }, context);
+		const { runId } = await hub.createDevflow({ projectId, title: "Library rollout", preset: "standard" }, context);
+		await hub.updateDevflow({ runId, stageSummary: "Collect the books", gateStatus: "awaiting_approval" }, context);
+		await openSession(started, session);
+		await beside(started);
+		await visible(started, `${PANE} ${CARD}`);
+		await assertPaneHead(started);
+		assert.equal(await browser.evaluate(`document.querySelectorAll('${PANE} ${COLUMN}').length`), 1);
+		assert.ok(!(await browser.text(PANE)).includes("Borrow a book"));
+		await browser.click(`${SCOPE} button:last-child`);
+		await press(started, "Borrow a book");
+		await assertPortal(started, "task", mode);
+		await browser.escape();
+		await gone(started, DRAWER);
+		await assertApart(started, `${PANE} ${CARD}`);
+		await browser.click(`${TABS} button:nth-child(2)`);
+		await visible(started, `${PANE} [data-hub-project]`);
+		await assertPane(started);
+		await browser.click(`${TABS} button:last-child`);
+		await visible(started, `${RUN} form`);
+		await assertPane(started);
+		await press(started, "Approve & continue");
+		await until(hub.snapshot, ({ devflows }) => devflows[0]?.decisions.length === 1, within("the decision", context));
+		await visible(started, "[data-composer-field]");
+		await assertQuiet(started);
+	});
