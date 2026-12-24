@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
-import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { waitFor as eventually, fireEvent, within } from "@testing-library/dom";
 import styles from "../src/web/work-hub.module.css";
-import { aHub, aProject, aRun, aTask, closed, has, hubCalls, opened, PROJECT, SidePaneAlone } from "./web-kit.tsx";
+import { aHub, aProject, aRun, aTask, closed, has, hub, hubCalls, opened, PROJECT, SidePaneAlone } from "./web-kit.tsx";
 
 afterEach(closed);
+const waitFor = (verify: () => void) => eventually(verify, { timeout: 3000 });
 
 const detailed = aTask("one", {
 	column: "in_progress",
@@ -244,4 +245,77 @@ it("T230 a guest opening the board neither reads nor writes board preferences", 
 	}
 	assert.equal(has("[data-hub-view]"), false);
 	assert.equal(toggleCommand(), undefined);
+});
+
+const keyDown = (key: string, code: string) =>
+	fireEvent.keyDown(document.activeElement ?? document.body, { key, code });
+const onRow = (name: string) =>
+	waitFor(() =>
+		assert.ok(document.activeElement?.matches(`[data-hub-task="${name}"][data-hub-row] [data-hub-task-open]`)),
+	);
+
+it("T227 list navigation opens the shared drawer and ignores horizontal arrows and drags", async () => {
+	const page = await opened(sample);
+	await page.screen.findByText(detailed.title);
+	await chooseView("List");
+	for (const [key, id] of [
+		["j", "two"],
+		["j", "one"],
+		["k", "two"],
+	] as const) {
+		keyDown(key, `Key${key.toUpperCase()}`);
+		await onRow(id);
+	}
+	for (const direction of ["ArrowRight", "ArrowLeft"]) {
+		assert.equal(keyDown(direction, direction), true);
+		await onRow("two");
+	}
+	for (const action of ["{Enter}", " ", "click"]) {
+		if (action === "click") await page.user.click(page.screen.getByRole("button", { name: "Task two" }));
+		else await page.user.keyboard(action);
+		await waitFor(() => assert.match(textOf('[data-hub-drawer="task"]'), /Task two/));
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.equal(has("[data-hub-drawer]"), false));
+		await onRow("two");
+	}
+	const button = page.screen.getByRole("button", { name: "Task two" });
+	const mouse = { pointerId: 1, pointerType: "mouse", button: 0, buttons: 1, clientY: 20 };
+	fireEvent.pointerDown(button, { ...mouse, clientX: 10 });
+	fireEvent.pointerMove(button, { ...mouse, clientX: 70 });
+	assert.equal(has("[data-hub-dragging], [data-hub-drag-chip]"), false);
+	fireEvent.pointerUp(button, { ...mouse, clientX: 70, buttons: 0 });
+	assert.deepEqual(hubCalls(page), []);
+});
+
+it("T227 bracket moves follow the row to each new group, then p changes its priority", async () => {
+	const page = await opened(sample);
+	await page.screen.findByText(detailed.title);
+	await chooseView("List");
+	page.screen.getByRole("button", { name: detailed.title }).focus();
+	await onRow("one");
+	const changes = [
+		["]", "BracketRight", "move-right", { column: "review" }],
+		["[", "BracketLeft", "move-left", { column: "in_progress" }],
+		["p", "KeyP", "priority-next", { priority: "urgent" }],
+	] as const;
+	for (const [index, [key, code, action, change]] of changes.entries()) {
+		await waitFor(() =>
+			assert.ok(
+				commandsAt(document.activeElement).some(({ command }) => command === `minty.work-hub.board-${action}`),
+			),
+		);
+		keyDown(key, code);
+		await waitFor(() =>
+			assert.deepEqual(hubCalls(page)[index], ["updateTask", { taskId: detailed.taskId, ...change }]),
+		);
+		const moved = { ...detailed, ...change };
+		hub.set(aHub({ projects: sample.projects, tasks: [moved, aTask("two")] }));
+		await waitFor(() =>
+			assert.ok(
+				has(`[data-hub-list-group][data-hub-column="${moved.column}"] ${first}[data-priority="${moved.priority}"]`),
+			),
+		);
+		await onRow("one");
+	}
+	assert.equal(hubCalls(page).length, 3);
 });
