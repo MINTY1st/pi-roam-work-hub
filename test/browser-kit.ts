@@ -349,3 +349,34 @@ export async function attachFile({ browser }: OpenedPage, path = resolve("LICENS
 		await browser.call("Page.setInterceptFileChooserDialog", { enabled: false });
 	}
 }
+
+/** Where a key of the tests is on the keyboard, and what it types. */
+const KEYS: Readonly<Record<string, { readonly code: string; readonly keyCode: number }>> = {
+	"[": { code: "BracketLeft", keyCode: 219 },
+	"]": { code: "BracketRight", keyCode: 221 },
+	"/": { code: "Slash", keyCode: 191 },
+	"?": { code: "Slash", keyCode: 191 },
+	Tab: { code: "Tab", keyCode: 9 },
+};
+const SHIFT = 8;
+
+/** Presses a key where the focus is, down and up, as a keyboard does. */
+export async function pressKey({ browser }: OpenedPage, key: string, isShifted = key === "?"): Promise<void> {
+	const letter = key.toUpperCase();
+	const { code, keyCode } = KEYS[key] ?? { code: `Key${letter}`, keyCode: letter.charCodeAt(0) };
+	const event = { key, code, windowsVirtualKeyCode: keyCode, modifiers: isShifted ? SHIFT : 0 };
+	const typed = key.length === 1 ? { text: key } : {};
+	await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...typed });
+	await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+}
+
+/** Drags the first `selector` to the middle of `target`, a little below its top; `held` runs before the drop. */
+export async function dragTo(
+	{ browser }: OpenedPage,
+	selector: string,
+	target: string,
+	held?: () => Promise<void>,
+): Promise<void> {
+	const { x: left, y: top, width } = await browser.box(target);
+	await browser.drag(selector, left + width / 2, top + 60, held);
+}
