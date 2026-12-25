@@ -2,11 +2,12 @@
 // that the rail's own rows, menus and ways in work beside it. Runs with `npm run test:browser`.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, sleep } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import {
 	appearance,
 	asGuest,
+	assertApart,
 	assertFits,
 	assertQuiet,
 	chatOn,
@@ -14,12 +15,14 @@ import {
 	ENTRY,
 	ghAnswers,
 	gone,
+	type Hub,
 	has,
 	holdsFocus,
 	hubOf,
 	opened,
 	openSession,
 	press,
+	providerCalls,
 	providerReports,
 	runAtGate,
 	runReaches,
@@ -246,4 +249,93 @@ it("T261 someone else on the server gets nothing of the hub", { skip: BROWSER_SK
 	);
 	await assertQuiet(guest);
 	await assertQuiet(started);
+});
+
+const STRIP = "[data-hub-run-facts]";
+const OUT = { target: "_blank", rel: "noopener noreferrer" };
+
+/** The strip stands just before the form that decides, says all of it, and lies inside `outer`. */
+async function assertStrip(started: OpenedPage, outer: string): Promise<void> {
+	const { browser } = started;
+	const strip = `${outer} ${STRIP}`;
+	await has(started, `${strip} [data-hub-fact="ci"]`);
+	await has(started, `${outer} form button[type="submit"]`);
+	const placed = await browser.evaluate<object>(`(() => {
+		const strip = document.querySelector('${strip}');
+		const submit = document.querySelector('${outer} form button[type="submit"]');
+		const [around, box] = [strip.parentElement, strip].map((one) => one.getBoundingClientRect());
+		return {
+			isNext: strip.nextElementSibling.contains(submit),
+			isAbove: box.bottom <= submit.getBoundingClientRect().top,
+			isInside: box.left >= around.left - 1 && box.right <= around.right + 1 && strip.scrollWidth <= strip.clientWidth + 1,
+		};
+	})()`);
+	assert.deepEqual(placed, { isNext: true, isAbove: true, isInside: true }, outer);
+	const links = await browser.evaluate<object[]>(
+		`[...document.querySelectorAll('${strip} a')].map(({ href, target, rel }) => ({ href, target, rel }))`,
+	);
+	assert.deepEqual(
+		links,
+		["", "/files", "/checks"].map((page) => ({ href: `${PR}${page}`, ...OUT })),
+	);
+	await assertApart(started, `${strip} :is(a, button)`);
+	await assertFits(started, outer);
+}
+
+/** Opens a run at its gate whose pull request has been asked about. */
+async function atGate() {
+	await ghAnswers({ ...OPEN_PR, statusCheckRollup: [check("SUCCESS"), check("FAILURE")] });
+	const started = await opened(DESKTOP, { withProvider: true, isQuick: true });
+	const hub = await hubOf(started);
+	await runAtGate(hub, TITLE, { branch: BRANCH, prUrl: PR });
+	return { started, browser: started.browser, hub };
+}
+
+/** Presses "Approve & continue" in `outer`, which its provider is told once. */
+async function approve(started: OpenedPage, hub: Hub, outer: string): Promise<void> {
+	await started.browser.click(`${outer} form button[type="submit"]`);
+	await runReaches(hub, "completed");
+	// Long enough for a second one to come, at the pace of the copy.
+	await sleep(400, context);
+	assert.equal(hub.snapshot.value.devflows[0]?.decisions.length, 1);
+	assert.deepEqual(await providerCalls(), ["start", "approveDesign"]);
+	await assertQuiet(started);
+}
+
+/** Headless Chromium asks before the clipboard is used: allows it on this page alone. */
+async function letCopy({ browser, origin }: OpenedPage): Promise<void> {
+	const { targetInfo } = (await browser.call("Target.getTargetInfo")) as {
+		readonly targetInfo: { readonly browserContextId: string };
+	};
+	const permissions = ["clipboardReadWrite", "clipboardSanitizedWrite"];
+	const { browserContextId } = targetInfo;
+	await browser.call("Browser.grantPermissions", { permissions, origin, browserContextId });
+}
+
+const CARD = "[data-hub-run]";
+const REQUEST = "[data-hub-gate-request]";
+
+it("T263 the facts stand just before a gate on its card, which is approved once", { skip: BROWSER_SKIP }, async () => {
+	const { started, browser, hub } = await atGate();
+	await browser.click(ENTRY);
+	await press(started, "Approvals");
+	await assertStrip(started, CARD);
+	await shot(started, "v06-facts-card");
+	await letCopy(started);
+	await browser.click(`${CARD} [data-hub-fact="branch"] button`);
+	await has(started, `${CARD} [data-hub-fact="branch"] [data-copy-state="copied"]`);
+	assert.equal(await browser.evaluate("navigator.clipboard.readText()"), BRANCH);
+	await browser.size(PHONE);
+	await assertStrip(started, CARD);
+	await shot(started, "v06-facts-card-phone");
+	await approve(started, hub, CARD);
+});
+
+it("T263 Pi Roam's inbox has the same facts before the same gate", { skip: BROWSER_SKIP }, async () => {
+	const { started, browser, hub } = await atGate();
+	await started.open("/-/~inbox?app=pi.coding.app");
+	await browser.click("[data-coding-inbox-row]");
+	await assertStrip(started, REQUEST);
+	await shot(started, "v06-facts-inbox");
+	await approve(started, hub, REQUEST);
 });
