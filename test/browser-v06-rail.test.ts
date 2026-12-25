@@ -3,14 +3,19 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage } from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import {
+	appearance,
+	asGuest,
 	assertFits,
 	assertQuiet,
+	chatOn,
 	closed,
+	ENTRY,
 	ghAnswers,
 	gone,
 	has,
+	holdsFocus,
 	hubOf,
 	opened,
 	openSession,
@@ -20,6 +25,8 @@ import {
 	runReaches,
 	sessionOn,
 	shot,
+	shows,
+	styleOf,
 } from "./browser-kit.ts";
 
 afterEach(closed);
@@ -93,6 +100,12 @@ it("T259 a run at its gate shows in the coding rail, up to its approval", { skip
 		`[...document.querySelectorAll("[data-coding-pinned], ${GROUP}, [data-coding-places]")].map((one) => Object.keys(one.dataset)[0])`,
 	);
 	assert.deepEqual(order, ["codingPinned", "hubRailRuns", "codingPlaces"]);
+	const label = ["color", "fontSize", "paddingLeft", "height"];
+	assert.deepEqual(
+		await styleOf(started, `${GROUP} [role="group"] > :first-child`, label),
+		await styleOf(started, "[data-coding-pinned-label]", label),
+		"its label is as Pinned's",
+	);
 
 	await providerReports({ branch: BRANCH, prUrl: PR });
 	for (const words of ["PR Open", "CI 1/2"]) await rowSays(started, words);
@@ -117,5 +130,120 @@ it("T259 a run at its gate shows in the coding rail, up to its approval", { skip
 	await press(started, "Back to chat");
 	await has(started, "[data-coding-pinned]");
 	await gone(started, GROUP);
+	await assertQuiet(started);
+});
+
+/** Where a session's row has its mark and its time, from the row's own start, and how wide they are. */
+const endOf = ({ browser }: OpenedPage, session: SessionId) =>
+	browser.evaluate<Record<string, readonly number[]>>(`(() => {
+		const item = document.querySelector('[data-coding-item="${session}"]');
+		const from = item.getBoundingClientRect();
+		const placed = (one) => {
+			const { left, top, height } = one.getBoundingClientRect();
+			return [left - from.left, top - from.top, height].map(Math.round);
+		};
+		return Object.fromEntries(["[data-coding-status]", "[data-coding-session-time]", "[data-coding-row-name]"].map(
+			(part) => [part, [...item.querySelectorAll(part)].flatMap(placed)],
+		));
+	})()`);
+
+const pointerAway = ({ browser }: OpenedPage) =>
+	browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 500 });
+
+it("T260 the rail's own rows, menus and ways in work beside the group", { skip: BROWSER_SKIP }, async () => {
+	const started = await opened(DESKTOP, { withProvider: true, isQuick: true, withChat: true, appearance: "off" });
+	const { browser } = started;
+	const hub = await hubOf(started);
+	const { session } = await chatOn(started);
+	const item = `[data-coding-item="${session}"]`;
+	await has(started, `${item} [data-coding-session-time]`);
+	await pointerAway(started);
+	const before = await endOf(started, session);
+	assert.equal(before["[data-coding-session-time]"]?.length, 3);
+	await runAtGate(hub, TITLE, { branch: BRANCH });
+	for (const [index, mode] of (["off", "all"] as const).entries()) {
+		await browser.click(ENTRY);
+		await appearance(started, mode);
+		await openSession(started, session);
+		await has(started, GROUP);
+		await pointerAway(started);
+		if (mode === "off") assert.deepEqual(await endOf(started, session), before);
+
+		await fromMenu(started, session, "pin");
+		await has(started, `[data-coding-pinned-item="${session}"]`);
+		await gone(started, item);
+		await fromMenu(started, session, "unpin");
+		await has(started, item);
+		await gone(started, "[data-coding-pinned]");
+
+		const name = `Search index, ${mode}`;
+		await fromMenu(started, session, "rename");
+		// The field has its name selected; a click would lose that.
+		await holdsFocus(started, "[data-coding-rename]");
+		await browser.call("Input.insertText", { text: name });
+		await browser.enter();
+		await browser.wait(`document.querySelector('${item} [data-coding-row-name]')?.textContent === "${name}"`);
+
+		await browser.click("[data-coding-new]");
+		await browser.type("[data-coding-start-composer] [data-message]", `New work, ${mode}`);
+		await browser.click("[data-coding-start-composer] [data-composer-send]");
+		await browser.wait(`document.querySelectorAll('[data-coding-item-of="session"]').length === ${index + 2}`);
+		for (const way of [ENTRY, '[data-coding-rail-actions] [aria-label^="Search"]', GROUP]) await has(started, way);
+		await shot(started, `v06-rail-beside-${mode}`);
+		await browser.click("[data-coding-rail-collapse]");
+		await has(started, "[data-coding-compact-top]");
+		await assertFits(started, "a rail put away");
+		await browser.click("[data-coding-rail-collapse]");
+		await has(started, GROUP);
+	}
+	await browser.size(PHONE);
+	await browser.click("[data-coding-rail-open]");
+	await has(started, `[data-coding-drawer] ${RUN}`);
+	await browser.settled("[data-coding-drawer]");
+	await assertRailHolds(started);
+	await assertFits(started, "a phone's drawer");
+	await shot(started, "v06-rail-phone");
+	await assertQuiet(started);
+});
+
+const HUB_REMOTE = "minty.work-hub.hub";
+const sent = ({ browser }: OpenedPage) => browser.evaluate<string[]>("window.testSent");
+const KEPT = ["chat-width", "board-view", "board-display"].map((slot) => `minty.work-hub.${slot}`);
+
+it("T261 someone else on the server gets nothing of the hub", { skip: BROWSER_SKIP }, async () => {
+	const started = await opened(DESKTOP, { withProvider: true, isQuick: true });
+	const hub = await hubOf(started);
+	const session = await sessionOn(started, "Shared work");
+	await runAtGate(hub, TITLE, { branch: BRANCH });
+	await openSession(started, session);
+	await has(started, GROUP);
+	assert.ok(
+		(await sent(started)).some((one) => one.includes(HUB_REMOTE)),
+		"the owner's page asks for the hub",
+	);
+
+	const guest = await asGuest(started, session);
+	await openSession(guest, session);
+	await has(guest, `[data-coding-row="${session}"]`);
+	for (const path of [`/?app=minty.work-hub.app`, "/-/devflow?app=minty.work-hub.app"]) {
+		await guest.open(path);
+		await shows(guest, "Not available");
+		for (const own of [GROUP, ENTRY, "[data-hub-task]"])
+			assert.equal(await guest.browser.evaluate(`document.querySelector('${own}')`), null, own);
+	}
+	const asked = await sent(guest);
+	assert.ok(asked.length > 0);
+	assert.deepEqual(
+		asked.filter((one) => one.includes(HUB_REMOTE)),
+		[],
+	);
+	const keys = await guest.browser.evaluate<string[]>(
+		`[...Object.keys(localStorage), ...Object.keys(sessionStorage)]`,
+	);
+	assert.deepEqual(
+		keys.filter((key) => KEPT.some((slot) => key.includes(slot))),
+		[],
+	);
+	await assertQuiet(guest);
 	await assertQuiet(started);
 });

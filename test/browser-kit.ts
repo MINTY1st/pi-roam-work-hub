@@ -3,16 +3,26 @@ import assert from "node:assert/strict";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	SIGN_IN_STORAGE,
+	sessionOf,
+	until,
+} from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	Browser,
 	callAnswer,
+	DESKTOP,
 	ids,
 	type OpenedPage,
 	openPage,
 	owner,
+	person,
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
@@ -25,22 +35,30 @@ import { type ExecutionState, WorkHubRemote } from "../src/own.ts";
 import type { AppearanceMode } from "../src/web/appearance.tsx";
 import { pluginCopy, providerPlugin, quicken } from "./plugin-copy.ts";
 
-/** Keeps the page's sockets, so a test can cut them. */
+/** Keeps the page's sockets, so a test can cut them, and what the page sends on them, as text. */
 const KEEP_SOCKETS = `
 	window.testSockets = [];
+	window.testSent = [];
 	window.WebSocket = class extends WebSocket {
 		constructor(...given) { super(...given); window.testSockets.push(this); }
+		send(data) {
+			window.testSent.push(typeof data === "string" ? data : new TextDecoder().decode(data));
+			super.send(data);
+		}
 	};
 `;
 
 export const ENTRY = 'a[aria-label^="Work Hub"]';
 let plugins: string[] = [];
 let page: OpenedPage | undefined;
+let guest: Browser | undefined;
 let ghFolder: string | undefined;
 const PATH = process.env.PATH;
 
 /** Closes the page and removes its plugin: for a test file's `afterEach`. */
 export async function closed(): Promise<void> {
+	await guest?.close();
+	guest = undefined;
 	await page?.close(context);
 	page = undefined;
 	for (const plugin of plugins) await rm(plugin, { recursive: true, force: true });
@@ -88,6 +106,32 @@ export async function opened(viewport: Viewport, options: OpenOptions = {}): Pro
 		await appearance(started, options.appearance);
 	}
 	return started;
+}
+
+/** The same server in a browser of its own, signed in as someone else, whom the session is shared with. */
+export async function asGuest(started: OpenedPage, session: SessionId): Promise<OpenedPage> {
+	const { server, origin } = started;
+	const { reader, token } = await server.host.root(async (scope) => {
+		const root = await (await scope.get(Things, {})).pi({}, scope);
+		const reader = await person(server, { name: "Reader", in: [root, session] }, scope);
+		const { person: id, name } = reader;
+		const asked = {
+			person: id,
+			name,
+			provider: "test",
+			subject: id,
+			label: "browser test",
+			kind: "browser",
+		} as const;
+		return { reader, token: (await (await scope.get(SignIns, {})).issue(asked, scope)).token };
+	}, context);
+	const browser = await Browser.start();
+	guest = browser;
+	await browser.size(DESKTOP);
+	await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_SOCKETS });
+	await browser.open(`${origin}/_pi-roam/signed-in`);
+	await browser.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
+	return { ...started, browser, as: reader, open: (path) => browser.open(`${origin}${path}`) };
 }
 
 /** What the provider was asked, in order. */

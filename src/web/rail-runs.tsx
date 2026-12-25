@@ -23,7 +23,9 @@ export function RailRuns() {
 	return (
 		<SideNavigation.Root aria-labelledby={label} data-hub-rail-runs="">
 			<SideNavigation.Group aria-labelledby={label} role="group">
-				<SideNavigation.GroupLabel id={label}>{text("railRuns")}</SideNavigation.GroupLabel>
+				<SideNavigation.GroupLabel className={styles.railLabel} id={label}>
+					{text("railRuns")}
+				</SideNavigation.GroupLabel>
 				<SideNavigation.List>
 					{rows.map((row) => (
 						<RailRunItem key={row.run.runId} row={row} />
