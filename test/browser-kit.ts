@@ -1,6 +1,7 @@
 // The hub in Chromium on a real server, for the browser tests: opening it, finding one's way, and what must hold there.
 import assert from "node:assert/strict";
-import { readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
@@ -19,7 +20,8 @@ import {
 	type Viewport,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { WorkHubRemote } from "../src/own.ts";
+import type { OperationId } from "../src/contract.ts";
+import { type ExecutionState, WorkHubRemote } from "../src/own.ts";
 import type { AppearanceMode } from "../src/web/appearance.tsx";
 import { pluginCopy, providerPlugin, quicken } from "./plugin-copy.ts";
 
@@ -34,6 +36,8 @@ const KEEP_SOCKETS = `
 export const ENTRY = 'a[aria-label^="Work Hub"]';
 let plugins: string[] = [];
 let page: OpenedPage | undefined;
+let ghFolder: string | undefined;
+const PATH = process.env.PATH;
 
 /** Closes the page and removes its plugin: for a test file's `afterEach`. */
 export async function closed(): Promise<void> {
@@ -41,6 +45,9 @@ export async function closed(): Promise<void> {
 	page = undefined;
 	for (const plugin of plugins) await rm(plugin, { recursive: true, force: true });
 	plugins = [];
+	if (ghFolder) await rm(ghFolder, { recursive: true, force: true });
+	ghFolder = undefined;
+	process.env.PATH = PATH;
 }
 
 /** The server's owner, renamed from this computer's account: a screenshot may be published. */
@@ -87,6 +94,37 @@ export async function opened(viewport: Viewport, options: OpenOptions = {}): Pro
 export async function providerCalls(): Promise<string[]> {
 	const [, provider = assert.fail("no provider")] = plugins;
 	return (await readFile(join(provider, "calls"), "utf8")).trim().split("\n");
+}
+
+/** What the provider reports of the design from now on, besides what it always does. */
+export async function providerReports(more: object): Promise<void> {
+	const [, provider = assert.fail("no provider")] = plugins;
+	await writeFile(join(provider, "report"), JSON.stringify(more));
+}
+
+/** Puts a `gh` that answers this first on the server's path, until `closed`. */
+export async function ghAnswers(answer: object): Promise<void> {
+	ghFolder ??= await mkdtemp(join(tmpdir(), "work-hub-gh-"));
+	const program = join(ghFolder, "gh");
+	await writeFile(program, `#!/bin/sh\ncat <<'END'\n${JSON.stringify(answer)}\nEND\n`);
+	await chmod(program, 0o755);
+	process.env.PATH = `${ghFolder}:${PATH}`;
+}
+
+/** A task of a new project whose managed run has come to its gate, reporting `more` of its design. */
+export async function runAtGate(hub: Hub, title: string, more: object) {
+	await providerReports(more);
+	const { projectId } = await hub.createProject({ title: "Payments" }, context);
+	const { taskId } = await hub.createTask({ projectId, title }, context);
+	const operationId = "operation-gate" as OperationId;
+	const { runId } = await hub.startManagedRun({ taskId, goal: "Up to the pull request", operationId }, context);
+	await runReaches(hub, "awaiting_approval");
+	return { projectId, taskId, runId };
+}
+
+export async function runReaches(hub: Hub, state: ExecutionState): Promise<void> {
+	const isThere = ({ devflows: [run] }: typeof hub.snapshot.value) => run?.executionState === state;
+	await until(hub.snapshot, isThere, within(state, context));
 }
 
 /** A session of the owner's, made as the page's own "New session" does. */
