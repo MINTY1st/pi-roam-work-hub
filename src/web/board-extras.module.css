@@ -1,0 +1,218 @@
+.group {
+	min-inline-size: 0;
+}
+
+.group > h2 {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding-block: 0.375rem;
+}
+
+.group > ul {
+	gap: 0;
+}
+
+.row {
+	position: relative;
+	display: grid;
+	grid-template-columns: auto auto minmax(5rem, 1fr) minmax(0, max-content);
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+	box-sizing: border-box;
+	min-block-size: 2.25rem;
+	padding-inline: 0.375rem;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	font-size: 0.8125rem;
+}
+
+.row:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.row:focus-within {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: -2px;
+}
+
+.row [data-hub-issue-key] {
+	grid-column: 2;
+	max-inline-size: 9rem;
+}
+
+.row [data-hub-task-open] {
+	min-inline-size: 0;
+	font-weight: 500;
+}
+
+.row [data-hub-task-open] > span,
+.row [data-hub-issue-key],
+.details [data-project-tone] > span,
+.details [data-hub-tags] {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.details {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-inline-size: 0;
+	font-size: 0.75rem;
+	white-space: nowrap;
+}
+
+.details [data-project-tone],
+.details [data-hub-tags] {
+	max-inline-size: 8rem;
+}
+
+.details button {
+	position: relative;
+	z-index: var(--semantic-number-layer-raised);
+}
+
+.details > div,
+.details [data-hub-pr] {
+	flex-wrap: nowrap;
+	gap: 0.25rem;
+	border: 0;
+}
+
+@media (width < 48rem) {
+	.row {
+		grid-template-columns: auto auto minmax(0, 1fr);
+		row-gap: 0.25rem;
+		padding-block: 0.375rem;
+	}
+
+	.details {
+		grid-column: 1 / -1;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+	}
+
+	.details > div,
+	.details [data-hub-pr] {
+		flex-wrap: wrap;
+	}
+}
+
+.display {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-inline-size: calc(100vw - 1rem);
+	max-block-size: var(--available-height);
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.display > label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-large);
+	cursor: pointer;
+}
+
+.dot {
+	display: inline-block;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	margin-inline-start: 0.25rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-text-information);
+}
+
+[data-hub-board] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+[data-hub-board="dragging"],
+[data-hub-board="dragging"] [data-hub-task-open] {
+	cursor: grabbing;
+	user-select: none;
+}
+
+[data-hub-board] [data-hub-task][data-hub-dragging] {
+	opacity: 0.45;
+	border: 1px dashed var(--semantic-color-border-secondary);
+}
+
+[data-hub-board] [data-hub-column][data-hub-drop="over"] {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: -2px;
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+[data-hub-drag-chip] {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: var(--semantic-number-layer-raised);
+	pointer-events: none;
+	overflow: hidden;
+	max-inline-size: min(24rem, 60vw);
+	padding: 0.375rem 0.625rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+@media (forced-colors: active) {
+	[data-hub-board] [data-hub-column][data-hub-drop="over"] {
+		outline: 2px solid currentColor;
+	}
+
+	[data-hub-board] [data-hub-dragging] {
+		outline: 1px dashed currentColor;
+	}
+}
+
+/* The card-wide title must not capture a press on a PR chip. */
+[data-hub-board] [data-hub-task]:not([data-hub-row]) [data-hub-pr-fact] {
+	position: relative;
+	z-index: var(--semantic-number-layer-raised);
+}
+
+[data-hub-board] [data-hub-task][aria-busy="true"] {
+	opacity: 0.7;
+}
+
+[data-hub-shortcuts] {
+	inline-size: min(24rem, calc(100vw - 2rem));
+}
+
+.shortcuts {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0;
+	font-size: 0.8125rem;
+}
+
+.shortcuts dd {
+	margin: 0;
+	text-align: end;
+}
+
+.shortcuts kbd {
+	padding: 0.0625rem 0.25rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 0.25rem;
+	font-size: 0.75rem;
+}

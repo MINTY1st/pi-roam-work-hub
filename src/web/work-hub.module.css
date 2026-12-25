@@ -830,14 +830,42 @@
 		color: var(--wh-secondary);
 	}
 
-	[data-hub-skin] .navigation [aria-current="page"].hubLink {
-		--semantic-color-background-fill-secondary: var(--wh-selected);
+	[data-hub-skin] .navigation [aria-current="page"].hubLink,
+	[data-hub-skin] .appearanceOptions button[aria-pressed="true"] {
+		--button-fill: var(--wh-selected);
+		--button-fill-hover: var(--wh-selected);
+		--button-fill-active: var(--wh-pressed);
+		box-shadow: none;
 		background: var(--wh-selected);
 		color: var(--wh-text);
 		font-weight: 500;
 	}
 
+	[data-hub-skin] .navigation .hubLink:focus-visible,
+	[data-hub-skin] .appearanceOptions button:focus-visible {
+		outline: 2px solid var(--wh-focus);
+		outline-offset: 1px;
+	}
+
+	@media (forced-colors: active) {
+		/* Forced colours suppress both backgrounds and inset shadows. */
+		[data-hub-skin] .navigation [aria-current="page"].hubLink,
+		[data-hub-skin] .appearanceOptions button[aria-pressed="true"] {
+			border: 1px solid currentColor;
+			forced-color-adjust: auto;
+		}
+	}
+
+	[data-hub-skin] .appearance + .appearance {
+		margin-block-start: 0;
+	}
+
 	@media (width < 48rem) {
+		/* The first switch already reserves its width with a negative end margin. */
+		[data-hub-skin] .appearance + .appearance {
+			margin-inline-start: var(--choices-width);
+		}
+
 		[data-hub-skin] .navigation > .views {
 			flex: none;
 			max-inline-size: none;

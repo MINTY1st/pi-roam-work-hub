@@ -22,6 +22,11 @@ Three screens: Board, Projects and Approvals.
 
 - **Appearance.** Choose **All of Pi Roam** (the default), **Work Hub only**, or **Standard** to restore Pi Roam's original look. Use **Appearance** in the hub's navigation or run **Work Hub: Switch appearance** to cycle through the choices. The browser remembers your choice on this device.
 - **Board.** The hub opens here. Tasks stand in four columns (Backlog, In progress, Review, Done), in a lane per project. A card opens the task in a drawer. A task can link to the Pi Roam session it is worked on in.
+- **Keyboard.** Press `j` or `k` to focus the next or previous task, then `Enter` to open it. Use `c` to create a task, `/` to search and `?` for shortcuts. On a focused task, `[` and `]` move it one column left or right. `p` cycles priority up and `Shift+p` cycles it down. Change the shortcuts in Pi Roam's key settings.
+- **Drag and drop.** Drag a card to another column in the same lane. Moving a task never starts a pipeline. You can also use the arrow buttons on the card.
+- **List and display.** Switch to **List** for one row per task. Open **Display** to sort by priority or due date, show or hide priorities, dates and tags, or hide empty columns. The browser remembers the view and settings on this device.
+- **In the rail.** Only the owner sees the Work Hub section in the coding rail. It lists up to five active runs, with those awaiting approval first. Open a run there, copy its branch or follow its links to the pull request and session.
+- **Chat width.** Only **All of Pi Roam** offers a choice of Standard, Wide or Full under **Appearance**. The setting applies to conversations, not the start screen.
 - **Projects.** Background, settled specs, a decision log (context, decision, rationale, alternatives), tasks and pipelines. **Copy Markdown brief** copies a whole project as Markdown.
 - **Approvals.** The inbox of every project's pipeline runs, those that need you first. A run goes through the stages of its preset (see below). Each run shows its tests, its must-fix findings and its pull request. When a run waits for approval, the owner approves it or requests changes with a note.
 - **Brief intake.** Paste notes, meeting minutes or a chat brainstorm in Markdown. List items under a Specs, Decisions or Tasks heading, and check boxes anywhere, become a project's specs, decision records and tasks. The preview follows as you type, and you can correct it before you create the project. It can record a pipeline run too.
@@ -29,7 +34,7 @@ Three screens: Board, Projects and Approvals.
 - **Tasks that follow their pipeline.** A managed run moves its task to In progress when a provider takes it up, and to Review when it reaches the PR stage or completes. It never moves a task back, and never to Done: that stays with you.
 - **In Pi Roam's inbox.** The gate of a pipeline run also waits in Pi Roam's own Inbox, for the owner who started the run. Decide it there, or press **Open in Work Hub** for the whole run. A gate decided in one place is over in the other.
 - **Beside the chat.** In a session, press **+** (Add a view) and pick **Work Hub**. The board, the projects and the approvals open next to the conversation, with the session's own tasks first.
-- **Pull requests as they are.** A run with a GitHub pull request shows its state, its checks and whether it conflicts.
+- **Pull requests as they are.** Before you approve, check the branch, pull request, CI results and conflicts together. Copy the branch or PR link, or jump to the diff or checks when available.
 
 The entry in the title bar, and the one in the coding rail, show how many approvals wait. The texts are in English and Japanese. On a phone the board shows one column at a time.
 
@@ -154,6 +159,9 @@ What is found has the project's title and status, the number of tasks in each co
 
 ## Limitations
 
+- Dragging works on a desktop Board with a mouse only. There is no reordering within a column. Use the move buttons on a phone or in List view. The pane beside a chat has no Board shortcuts, dragging or List view.
+- The rail shows at most five active runs. Open **Approvals** for the full list.
+- Direct links to the diff and checks are for `github.com` only, even if you enable other hosts for sync. Worktree paths are not shown.
 - In **Work Hub only**, menus and popovers that Pi Roam opens outside the hub keep their standard appearance.
 - Work Hub uses Pi Roam's `AnswerFoot` replacement slot in every mode. It hands the footer back to Pi Roam outside **All of Pi Roam**, but another plugin cannot replace it at the same time.
 - The hub is one per Pi, shared by all its owners.

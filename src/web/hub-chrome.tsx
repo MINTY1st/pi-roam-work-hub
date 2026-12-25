@@ -17,6 +17,7 @@ import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { messages } from "../i18n/messages.ts";
 import { workHubPlugin } from "../plugin.ts";
 import { SwitchAppearance } from "./appearance.tsx";
+import { boardCommands } from "./board-commands.ts";
 import { hubPath, useOwnedHub, useTexts } from "./hub-kit.tsx";
 import { InboxRequestSettler } from "./inbox-request-form.tsx";
 import styles from "./work-hub.module.css";
@@ -39,6 +40,7 @@ export function hubCommands(self: FacetSelf): void {
 	command(self, OpenWorkHub);
 	command(self, OpenHandoff);
 	command(self, SwitchAppearance);
+	boardCommands(self);
 }
 
 /** The approvals waiting for the owner, or undefined where there is no hub to enter. */

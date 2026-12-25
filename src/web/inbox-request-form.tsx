@@ -17,6 +17,7 @@ import {
 import { hubSkin, useAppearance } from "./appearance.tsx";
 import { Gate } from "./gate-form.tsx";
 import { HubContext, HubLink, useHub, useOwnedHub, useTexts } from "./hub-kit.tsx";
+import { RunFacts } from "./run-facts.tsx";
 import styles from "./work-hub.module.css";
 
 export type GateApprovalFormProps = RequestFormProps<GateApprovalInput, GateApprovalAnswer>;
@@ -106,7 +107,12 @@ function LiveGate({ request, input, canAnswer, answer }: GateApprovalFormProps) 
 			resolve();
 		}
 	};
-	return <Gate decideWith={decide} disabled={!canAnswer && asked === undefined} run={run} />;
+	return (
+		<>
+			<RunFacts run={run} />
+			<Gate decideWith={decide} disabled={!canAnswer && asked === undefined} run={run} />
+		</>
+	);
 }
 
 /** The hub's decision as the request's answer: one operation, so that the server never decides it again. */

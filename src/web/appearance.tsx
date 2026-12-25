@@ -6,6 +6,8 @@ import { useLayoutEffect } from "react";
 import { messages } from "../i18n/messages.ts";
 import { workHubPlugin } from "../plugin.ts";
 import skin from "./appearance.module.css";
+import { SwitchChatWidth } from "./board-commands.ts";
+import { CHAT_WIDTHS, useChatWidth } from "./board-prefs.ts";
 import { useTexts } from "./hub-kit.tsx";
 import styles from "./work-hub.module.css";
 
@@ -41,13 +43,19 @@ export function AppearanceHold() {
 
 function AppliedAppearance() {
 	const [mode, choose] = useAppearance();
+	const [width, chooseWidth] = useChatWidth();
+	const nextWidth = CHAT_WIDTHS[CHAT_WIDTHS.indexOf(width) + 1] ?? "standard";
+	useCommand(SwitchChatWidth, mode === "all" ? () => chooseWidth(nextWidth) : undefined);
 	useCommand(SwitchAppearance, () => choose(nextMode(mode)));
 	useLayoutEffect(() => {
 		if (mode !== "all") return;
 		const root = document.documentElement;
-		root.classList.add(skin.full);
-		return () => root.classList.remove(skin.full);
-	}, [mode]);
+		const classes = [skin.full];
+		if (width === "wide") classes.push(skin.chatWide);
+		if (width === "full") classes.push(skin.chatFull);
+		root.classList.add(...classes);
+		return () => root.classList.remove(...classes);
+	}, [mode, width]);
 	return null;
 }
 
@@ -59,23 +67,53 @@ export function AppearanceSwitch() {
 	const text = useTexts();
 	if (!owner) return null;
 	return (
-		<fieldset className={styles.appearance} aria-label={text("appearance")} data-hub-appearance={mode}>
-			<span>{text("appearance")}</span>
+		<>
+			<fieldset className={styles.appearance} aria-label={text("appearance")} data-hub-appearance={mode}>
+				<span>{text("appearance")}</span>
+				<div className={styles.appearanceOptions}>
+					{APPEARANCE_MODES.map((option) => (
+						<Button
+							key={option}
+							density="compact"
+							hierarchy={option === mode ? "secondary" : "tertiary"}
+							aria-pressed={option === mode}
+							data-hub-appearance-option={option}
+							onClick={() => choose(option)}
+						>
+							{text(labels[option])}
+						</Button>
+					))}
+				</div>
+				<span className={styles.appearanceNote}>{text("appearanceNote")}</span>
+			</fieldset>
+			{mode === "all" ? <ChatWidthSwitch /> : null}
+		</>
+	);
+}
+
+const widthLabels = { standard: "chatWidthStandard", wide: "chatWidthWide", full: "chatWidthFull" } as const;
+
+function ChatWidthSwitch() {
+	const [width, choose] = useChatWidth();
+	const text = useTexts();
+	return (
+		<fieldset className={styles.appearance} aria-label={text("chatWidth")} data-hub-chat-width={width}>
+			<span>{text("chatWidth")}</span>
 			<div className={styles.appearanceOptions}>
-				{APPEARANCE_MODES.map((option) => (
+				{CHAT_WIDTHS.map((option) => (
 					<Button
 						key={option}
 						density="compact"
-						hierarchy={option === mode ? "secondary" : "tertiary"}
-						aria-pressed={option === mode}
-						data-hub-appearance-option={option}
+						hierarchy={option === width ? "secondary" : "tertiary"}
+						aria-pressed={option === width}
+						data-hub-chat-width-option={option}
+						aria-label={`${text("chatWidth")}: ${text(widthLabels[option])}`}
 						onClick={() => choose(option)}
 					>
-						{text(labels[option])}
+						{text(widthLabels[option])}
 					</Button>
 				))}
 			</div>
-			<span className={styles.appearanceNote}>{text("appearanceNote")}</span>
 		</fieldset>
 	);
 }

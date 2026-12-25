@@ -232,6 +232,12 @@
 	:root.full [data-transcript-session] {
 		--semantic-dimension-size-max-width-content-medium: 46rem;
 	}
+	:root.full.chatWide :is([data-coding-session], [data-transcript-session]) {
+		--semantic-dimension-size-max-width-content-medium: 72rem;
+	}
+	:root.full.chatFull :is([data-coding-session], [data-transcript-session]) {
+		--semantic-dimension-size-max-width-content-medium: 100vw;
+	}
 	:root.full [data-transcript-user="own"] {
 		--semantic-color-background-fill-secondary: var(--wh-card);
 		--semantic-dimension-radius-small: 16px;
