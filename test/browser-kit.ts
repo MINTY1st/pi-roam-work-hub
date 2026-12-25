@@ -349,8 +349,8 @@ export async function styleOf(
 	})()`);
 }
 
-/** Opens a finished turn. The same scripted worker stays available for follow-up questions. */
-export async function chatOn(started: OpenedPage): Promise<{ session: SessionId }> {
+/** Opens a finished turn, which `more` ends. The same scripted worker stays available for follow-up questions. */
+export async function chatOn(started: OpenedPage, more: readonly string[] = []): Promise<{ session: SessionId }> {
 	const { browser, server } = started;
 	const workspace = await server.host.root(async (within) => (await within.get(Things, {})).pi({}, within), context);
 	const answer = [
@@ -364,6 +364,7 @@ export async function chatOn(started: OpenedPage): Promise<{ session: SessionId 
 		"```",
 		"",
 		"See the [index notes](https://example.com/index).",
+		...more.flatMap((paragraph) => ["", paragraph]),
 	].join("\n");
 	const script = [callAnswer("codemode", { code: "return { entries: 24 };" }), answer, "The index is ready."];
 	const provider = await testModelProvider(server, { workspace, by: started.as, script }, context);

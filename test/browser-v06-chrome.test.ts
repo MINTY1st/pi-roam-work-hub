@@ -4,15 +4,20 @@ import { afterEach, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage } from "@earendil-works/pi-roam/v1/testing";
 import {
 	appearance,
+	assertFits,
 	assertQuiet,
+	chatOn,
 	closed,
 	ENTRY,
+	gone,
 	has,
 	holdsFocus,
 	opened,
+	openSession,
 	press,
 	pressKey,
 	shot,
+	shows,
 	styleOf,
 } from "./browser-kit.ts";
 
@@ -143,3 +148,69 @@ it(
 		await assertQuiet(started);
 	},
 );
+
+const ANSWER = "[data-transcript-answer]";
+const DRAFT = "And which entries are missing?";
+const HD = { ...DESKTOP, width: 1920, height: 900 };
+
+/** Where the conversation's texts and the composer stand, in their view. */
+const columnOf = ({ browser }: OpenedPage) =>
+	browser.evaluate<Record<"view" | "text" | "left" | "right" | "fieldLeft" | "fieldRight", number>>(`(() => {
+		const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+		const [view, text, field] = ["[data-transcript]", "${ANSWER}", "[data-composer-field]"].map(box);
+		return {
+			view: view.width, text: text.width, left: text.left - view.left, right: view.right - text.right,
+			fieldLeft: text.left - field.left, fieldRight: field.right - text.right,
+		};
+	})()`);
+const SCROLLED = `document.querySelector("[data-transcript-scroller]").scrollTop`;
+
+/** Goes to the next chat width by the command, with the chat staying where it is. */
+async function switchWidth(started: OpenedPage): Promise<void> {
+	const { browser } = started;
+	await browser.click("[data-command-menu-button]");
+	await browser.type('[data-command-menu] [role="combobox"]', "Switch chat width");
+	await shows(started, "Work Hub: Switch chat width");
+	await browser.enter();
+	await gone(started, "[data-command-menu]");
+}
+
+async function assertColumn(started: OpenedPage, wanted: number, name: string): Promise<void> {
+	await started.browser.wait(
+		`Math.abs(document.querySelector("${ANSWER}").getBoundingClientRect().width - ${wanted}) <= 1`,
+	);
+	const { left, right, fieldLeft, fieldRight } = await columnOf(started);
+	assert.ok(Math.abs(left - right) <= 1, `${name}: centred, ${left} and ${right}`);
+	assert.ok(Math.abs(fieldLeft - 16) <= 1 && Math.abs(fieldRight - 16) <= 1, `${name}: ${fieldLeft}, ${fieldRight}`);
+	await assertFits(started, name);
+}
+
+it("T262 a chat is as wide as chosen, with its draft and its place kept", { skip: BROWSER_SKIP }, async () => {
+	const started = await opened(HD, { withChat: true });
+	const { browser } = started;
+	const paragraph = (_: unknown, index: number) => `Entry ${index}: ${"the index reads the catalog. ".repeat(9)}`;
+	const { session } = await chatOn(started, Array.from({ length: 30 }, paragraph));
+	await browser.type("[data-message]", DRAFT);
+	await browser.wait(`${SCROLLED} > 900`);
+	await browser.evaluate(`${SCROLLED} = 600`);
+	const { view } = await columnOf(started);
+	const widths = { standard: 736, wide: 1152, full: view - 64 };
+	for (const name of ["standard", "wide", "full"] as const) {
+		if (name !== "standard") await switchWidth(started);
+		await assertColumn(started, widths[name], name);
+		assert.equal(await browser.text("[data-message]"), DRAFT, name);
+		assert.equal(await browser.evaluate(SCROLLED), 600, `${name}: scrolled as before`);
+		await shot(started, `v06-chat-${name}`);
+	}
+	await browser.reload();
+	await has(started, ANSWER);
+	await assertColumn(started, widths.full, "reloaded");
+	await browser.click(ENTRY);
+	await has(started, '[data-hub-chat-width="full"]');
+	await appearance(started, "off");
+	await openSession(started, session);
+	await has(started, ANSWER);
+	// Pi Roam's own column is 832px with its padding of 32px at each side.
+	await assertColumn(started, 832 - 64, "off");
+	await assertQuiet(started);
+});
