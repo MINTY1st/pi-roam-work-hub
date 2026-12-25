@@ -148,6 +148,14 @@ export async function press({ browser }: OpenedPage, name: string): Promise<void
 export const shows = ({ browser }: OpenedPage, words: string) =>
 	browser.wait(`document.body.innerText.includes(${JSON.stringify(words)})`);
 
+/** Waits until the first `selector` is seen, is no more, or has the focus. */
+export const has = ({ browser }: OpenedPage, selector: string) =>
+	browser.wait(`document.querySelector(${JSON.stringify(selector)})?.checkVisibility() === true`);
+export const gone = ({ browser }: OpenedPage, selector: string) =>
+	browser.wait(`document.querySelector(${JSON.stringify(selector)}) === null`);
+export const holdsFocus = ({ browser }: OpenedPage, selector: string) =>
+	browser.wait(`document.activeElement?.matches(${JSON.stringify(selector)})`);
+
 /** Nothing on the page is wider than the page. */
 export async function assertFits({ browser }: OpenedPage, where: string): Promise<void> {
 	const wide = await browser.evaluate<string[]>(`[...document.querySelectorAll("body, [data-hub-content], main")]

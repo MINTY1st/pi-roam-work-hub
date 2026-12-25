@@ -13,7 +13,10 @@ import {
 	closed,
 	dragTo,
 	ENTRY,
+	gone,
 	type Hub,
+	has,
+	holdsFocus,
 	hubOf,
 	opened,
 	press,
@@ -32,12 +35,6 @@ const WIDE = { ...DESKTOP, width: 1280, height: 800 };
 const card = (taskId: TaskId) => `[data-hub-task="${taskId}"]`;
 const title = (taskId: TaskId) => `${card(taskId)} [data-hub-task-open]`;
 const column = (name: string, lane = "") => `${lane} [data-hub-column="${name}"]`.trim();
-const has = ({ browser }: OpenedPage, selector: string) =>
-	browser.wait(`document.querySelector(${JSON.stringify(selector)})?.checkVisibility() === true`);
-const gone = ({ browser }: OpenedPage, selector: string) =>
-	browser.wait(`document.querySelector(${JSON.stringify(selector)}) === null`);
-const holdsFocus = ({ browser }: OpenedPage, selector: string) =>
-	browser.wait(`document.activeElement?.matches(${JSON.stringify(selector)})`);
 const titlesIn = ({ browser }: OpenedPage, selector: string) =>
 	browser.evaluate<string[]>(
 		`[...document.querySelectorAll(${JSON.stringify(`${selector} [data-hub-task-open]`)})].map((one) => one.innerText)`,
